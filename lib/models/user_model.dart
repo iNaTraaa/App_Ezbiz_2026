@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 class UserModel {
   String? id;
   String? fullName;

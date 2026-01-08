@@ -1,68 +1,99 @@
-import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:get/get.dart';
 import 'package:ezbiz/models/user_model.dart';
 import 'package:ezbiz/modules/auth/services/auth_service.dart';
-import 'package:get/get.dart';
-// StateManager dùng GetX
+import 'package:ezbiz/modules/auth/views/login.dart'; 
+import '../../home/views/home_page.dart';
 
 class AuthController extends GetxController {
+  final AuthService _authService = AuthService();
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
   var isLoading = false.obs;
   var currentUser = Rxn<UserModel>();
-  final AuthService _authService = AuthService();
+  
+  // Lắng nghe User của Firebase (dùng để điều hướng)
+  late Rx<User?> _firebaseUser;
 
-  // Xử lí đăng kí
-  Future<void> handleRegister(
-    String name,
-    String email,
-    String mst,
-    String password,
-  ) async {
-    isLoading.value = true;
-    UserModel newUser = UserModel(
-      fullName: name,
-      email: email,
-      mst: mst,
-      password: password,
-    );
-    String? result = await _authService.register(newUser);
-    isLoading.value = false;
-    if (result == 'Đăng kí thành công') {
-      Get.back(); // Quay lại trang login
-      Get.snackbar("Thành công", result, snackPosition: SnackPosition.BOTTOM);
+  @override
+  void onInit() {
+    super.onInit();
+    _firebaseUser = Rx<User?>(_auth.currentUser);
+    _firebaseUser.bindStream(_auth.authStateChanges());
+    ever(_firebaseUser, _initialScreen);
+  }
+
+  // Hàm điều hướng ban đầu và xử lý Profile
+  Future<void> _initialScreen(User? user) async {
+    if (user == null) {
+      print(" Người dùng chưa đăng nhập.");
+      currentUser.value = null;
     } else {
-      Get.snackbar("Thất bại", result, snackPosition: SnackPosition.BOTTOM);
+      print(" Đang lấy dữ liệu cho: ${user.email}");
+      // Tự động cập nhật Profile khi User tồn tại
+      currentUser.value = await _authService.getProfile();
     }
   }
 
-  //  Xử lí đăng nhập
-  Future<void> handleLogin(String email, String password) async {
+  // Xử lý Đăng ký 
+  Future<void> handleRegister(UserModel user, String password) async {
     try {
       isLoading.value = true;
-      String? token = await _authService.login(email, password);
-
-      if (token == null) {
-        Get.snackbar(
-          "Lỗi",
-          "Email hoặc mật khẩu không đúng",
-          backgroundColor: Colors.red,
-          colorText: Colors.white,
-        );
-        return;
-      }
-
-      // Nếu lấy được token, tiếp tục lấy profile
-      final userProfile = await _authService.getProfile(token);
-      if (userProfile != null) {
-        currentUser.value = userProfile;
-        Get.offAllNamed('/home');
+      String result = await _authService.register(user, password);
+      
+      if (result == "Đăng ký thành công!") {
+        Get.snackbar("Thành công", "Chào mừng hộ kinh doanh mới!");
       } else {
-        Get.snackbar(
-          "Lỗi hệ thống",
-          "Đăng nhập thành công nhưng không thể lấy thông tin người dùng",
-          backgroundColor: Colors.orange,
-        );
+        Get.snackbar("Thất bại", result);
       }
     } finally {
       isLoading.value = false;
     }
+  }
+
+
+Future<void> handleGoogleSignIn() async {
+  try {
+    isLoading.value = true;
+    UserCredential? result = await _authService.signInWithGoogle();
+
+    if (result != null) {
+      // Đăng nhập thành công, điều hướng về Home
+      Get.offAll(() => const HomePage());
+    } else {
+      // User hủy hoặc có lỗi (nhưng không crash)
+      print("Đăng nhập Google bị hủy hoặc không thành công");
+    }
+  } catch (e) {
+    Get.snackbar("Lỗi", "Đăng nhập Google thất bại: $e");
+  } finally {
+    isLoading.value = false;
+  }
+}
+
+
+  // Xử lý Đăng nhập 
+  Future<void> handleLogin(String email, String password) async {
+    try {
+      isLoading.value = true;
+      String? result = await _authService.login(email, password);
+
+      if (result == "success") {
+        // Sau khi login, ever() sẽ kích hoạt _initialScreen để lấy profile
+        Get.offAll(() => const HomePage());
+      } else {
+        Get.snackbar("Lỗi", "Email hoặc mật khẩu không đúng", 
+          snackPosition: SnackPosition.BOTTOM);
+      }
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  // Đăng xuất 
+  Future<void> logout() async {
+    await _authService.signOut();
+    currentUser.value = null;
+    Get.offAll(() => const LoginPage());
   }
 }

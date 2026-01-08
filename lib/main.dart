@@ -1,8 +1,17 @@
+// main.dart
 import 'package:flutter/material.dart';
-// Thay 'ezbiz' bằng tên project của bạn trong pubspec.yaml
-import 'package:ezbiz/modules/auth/views/login.dart'; 
+import 'package:get/get.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
+import 'package:ezbiz/modules/home/views/splash_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Khởi tạo Firebase và chờ cho đến khi hoàn tất
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
   runApp(const MyApp());
 }
 
@@ -11,15 +20,14 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return GetMaterialApp( 
       title: 'EZ Biz App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         primarySwatch: Colors.blue,
         useMaterial3: true,
       ),
-      // Thiết lập trang Đăng nhập là trang mặc định
-      home: LoginPage(), 
+      home: const SplashScreen(), 
     );
   }
 }
