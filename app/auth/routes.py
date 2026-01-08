@@ -4,7 +4,10 @@ from ..database import database
 from passlib.context import CryptContext
 from datetime import datetime, timedelta
 from jose import jwt
-
+import firebase_admin
+from firebase_admin import credentials, auth
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 router = APIRouter()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -14,6 +17,35 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 SECRET_KEY = "123456" 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
+
+
+
+if not firebase_admin._apps:
+    # Đảm bảo đường dẫn tới file JSON xác thực của bạn là chính xác
+    cred = credentials.Certificate("ezbiz_admsdk.json")
+    firebase_admin.initialize_app(cred)
+
+app = FastAPI()
+security = HTTPBearer()
+
+def verify_firebase_token(res: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        # res.credentials lấy ra chuỗi token từ header "Authorization: Bearer <token>"
+        # Xác thực ID Token gửi từ Flutter thông qua Firebase Admin SDK
+        decoded_token = auth.verify_id_token(res.credentials)
+        return decoded_token # Trả về dictionary chứa uid, email, name...
+    except Exception: # Trong Python dùng 'except', không dùng 'catch'
+        raise HTTPException(
+            status_code=401, 
+            detail="Token không hợp lệ hoặc đã hết hạn"
+        )
+
+@app.get("/users/me")
+def get_user_info(user_data: dict = Depends(verify_firebase_token)):
+    # user_data chứa thông tin lấy được từ Firebase Token sau khi verify thành công
+    return {"message": "Thành công", "user": user_data}
+
+
 
 def create_access_token(data: dict):
     to_encode = data.copy()
