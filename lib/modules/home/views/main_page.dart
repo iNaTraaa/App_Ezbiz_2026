@@ -1,0 +1,66 @@
+import 'package:ezbiz/components/body_main_page.dart';
+import 'package:ezbiz/components/fab_bottom_nav_bar.dart';
+import 'package:ezbiz/components/header.dart';
+import 'package:ezbiz/modules/warehouse/views/product.dart';
+import 'package:flutter/material.dart';
+
+class MainPage extends StatefulWidget {
+  const MainPage({super.key});
+
+  @override
+  State<MainPage> createState() => _MainPageState();
+}
+
+class _MainPageState extends State<MainPage> {
+  int _currentIndex = 0;
+
+  // Tiêu đề index 0 để trống vì đã có phần "Chào bạn..."
+  final List<String> _title = ["", "Phân Tích", "Nhà Kho", "Cá nhân"];
+
+  final List<Widget> _screens = [
+    const BodyMainPage(),
+    const Center(child: Text("Màn hình Phân tích")),
+    const ProductBody(),
+    const Center(child: Text("Màn hình Cá nhân")),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      // Sử dụng Column để đặt Header lên trên cùng
+      body: Column(
+        children: [
+          // Truyền tiêu đề và logic hiển thị lời chào vào Header
+          Header(
+            title: _title[_currentIndex],
+            showGreeting:
+                _currentIndex == 0, // Chỉ hiện lời chào khi ở Tab đầu tiên
+          ),
+
+          // Nội dung trang chiếm phần diện tích còn lại
+          Expanded(child: _screens[_currentIndex]),
+        ],
+      ),
+
+      // Nút bấm ở giữa (Component CustomFab)
+      floatingActionButton: Fab(
+        onPressed: () {
+          print("Nút AI được nhấn!");
+        },
+      ),
+
+      // Căn lề cho nút FAB lọt vào khe của thanh BottomNav
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+
+      // Thanh điều hướng (Component CustomBottomNavBar)
+      bottomNavigationBar: BottomNavBar(
+        currentIndex: _currentIndex,
+        onTap: (index) {
+          setState(() {
+            _currentIndex = index;
+          });
+        },
+      ),
+    );
+  }
+}

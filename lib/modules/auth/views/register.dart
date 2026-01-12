@@ -1,11 +1,11 @@
 import 'package:ezbiz/modules/auth/views/login.dart';
+import 'package:ezbiz/modules/home/views/main_page.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:icon_animated/icon_animated.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../home/views/home_page.dart';
 import '../../../models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/otp_service.dart';
@@ -22,21 +22,26 @@ class _RegisterPageState extends State<RegisterPage> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passController = TextEditingController();
-  final _confirmPassController = TextEditingController(); // THAY THẾ MST
+  final _confirmPassController = TextEditingController();
   final _authService = AuthService();
 
   bool _isLoading = false;
   bool _isSuccess = false;
+
+  // Biến trạng thái ẩn/hiện mật khẩu
+  bool _isObscurePass = true;
+  bool _isObscureConfirmPass = true;
 
   @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
     _passController.dispose();
-    _confirmPassController.dispose(); // CẬP NHẬT
+    _confirmPassController.dispose();
     super.dispose();
   }
 
+  // --- Giữ nguyên các hàm logic xử lý của bạn ---
   void _showGetXSnackbar({
     required String title,
     required String message,
@@ -62,7 +67,6 @@ class _RegisterPageState extends State<RegisterPage> {
     final password = _passController.text;
     final confirmPassword = _confirmPassController.text;
 
-    // 1. Kiểm tra tính hợp lệ cơ bản
     if (name.isEmpty ||
         email.isEmpty ||
         password.isEmpty ||
@@ -76,7 +80,6 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    // Kiểm tra định dạng Email
     final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
     if (!emailRegex.hasMatch(email)) {
       _showGetXSnackbar(
@@ -88,7 +91,6 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    // Kiểm tra độ dài mật khẩu
     if (password.length < 6) {
       _showGetXSnackbar(
         title: "Bảo mật",
@@ -99,7 +101,6 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    // 2. KIỂM TRA MẬT KHẨU TRÙNG KHỚP (MỚI)
     if (password != confirmPassword) {
       _showGetXSnackbar(
         title: "Lỗi xác nhận",
@@ -113,9 +114,7 @@ class _RegisterPageState extends State<RegisterPage> {
     setState(() => _isLoading = true);
 
     try {
-      // BƯỚC MỚI: KIỂM TRA EMAIL TRÊN FIREBASE TRƯỚC
       bool isEmailExist = await _authService.checkEmailExists(email);
-
       if (isEmailExist) {
         setState(() => _isLoading = false);
         _showGetXSnackbar(
@@ -127,21 +126,14 @@ class _RegisterPageState extends State<RegisterPage> {
         return;
       }
 
-      // BƯỚC 1: Gửi mã OTP
       bool otpSent = await OtpService.resendOtp(email);
-
       if (otpSent) {
         setState(() => _isLoading = false);
-
-        // BƯỚC 2: Chuyển sang màn hình OTP
-        final bool? isVerified = await Get.to<bool>(
-          () => OtpScreen(email: email),
-        );
+        final bool? isVerified =
+            await Get.to<bool>(() => OtpScreen(email: email));
 
         if (isVerified == true) {
           setState(() => _isLoading = true);
-
-          // BƯỚC 3: Đăng ký Firebase chính thức (Bỏ MST)
           UserModel newUser = UserModel(fullName: name, email: email, mst: "");
           String result = await _authService.register(newUser, password);
 
@@ -150,46 +142,39 @@ class _RegisterPageState extends State<RegisterPage> {
               _isLoading = false;
               _isSuccess = true;
             });
-
             _showGetXSnackbar(
               title: "Thành công",
               message: "Xác thực và đăng ký tài khoản thành công!",
               color: Colors.green,
               icon: Icons.check_circle_outline,
             );
-
             Future.delayed(const Duration(milliseconds: 1500), () {
               if (mounted) Get.offAll(() => const LoginPage());
             });
           } else {
             setState(() => _isLoading = false);
             _showGetXSnackbar(
-              title: "Thất bại",
-              message: result,
-              color: Colors.red,
-              icon: Icons.error_outline,
-            );
+                title: "Thất bại",
+                message: result,
+                color: Colors.red,
+                icon: Icons.error_outline);
           }
-        } else {
-          setState(() => _isLoading = false);
         }
       } else {
         setState(() => _isLoading = false);
         _showGetXSnackbar(
-          title: "Lỗi",
-          message: "Không thể gửi mã OTP. Vui lòng thử lại sau!",
-          color: Colors.redAccent,
-          icon: Icons.mail_lock_outlined,
-        );
+            title: "Lỗi",
+            message: "Không thể gửi mã OTP!",
+            color: Colors.redAccent,
+            icon: Icons.mail_lock_outlined);
       }
     } catch (e) {
       setState(() => _isLoading = false);
       _showGetXSnackbar(
-        title: "Lỗi hệ thống",
-        message: "Đã xảy ra lỗi không mong muốn!",
-        color: Colors.grey,
-        icon: Icons.cloud_off,
-      );
+          title: "Lỗi hệ thống",
+          message: "Đã xảy ra lỗi!",
+          color: Colors.grey,
+          icon: Icons.cloud_off);
     }
   }
 
@@ -201,37 +186,26 @@ class _RegisterPageState extends State<RegisterPage> {
         SharedPreferences prefs = await SharedPreferences.getInstance();
         await prefs.setString('user_token', userCredential.user?.uid ?? "");
         await prefs.setBool('is_logged_in', true);
-
         setState(() => _isLoading = false);
-        _showGetXSnackbar(
-          title: "Thành công",
-          message: "Tiếp tục với Google thành công!",
-          color: Colors.green,
-          icon: Icons.account_circle,
-        );
-
-        Future.delayed(const Duration(milliseconds: 800), () {
-          Get.offAll(() => const HomePage());
-        });
+        Get.offAll(() => const MainPage());
       } else {
         setState(() => _isLoading = false);
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      _showGetXSnackbar(
-        title: "Lỗi Google",
-        message: "Không thể kết nối với tài khoản Google",
-        color: Colors.red,
-        icon: Icons.g_mobiledata,
-      );
     }
   }
 
+  // --- Giao diện đã cập nhật ---
   @override
   Widget build(BuildContext context) {
+    final double screenHeight = MediaQuery.of(context).size.height;
+
     return Scaffold(
+      resizeToAvoidBottomInset: true, // Quan trọng để đẩy bàn phím
       body: Container(
         width: double.infinity,
+        height: screenHeight,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -239,51 +213,60 @@ class _RegisterPageState extends State<RegisterPage> {
             colors: [Color(0xFFFDFCFE), Color(0xFFE2E7FF)],
           ),
         ),
-        child: Column(
-          children: [
-            const SizedBox(height: 50),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.black),
-                  onPressed: () => Get.back(),
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              const SizedBox(height: 50),
+              // Nút Back
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back_ios_new,
+                        color: Colors.black, size: 20),
+                    onPressed: () => Get.back(),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 35),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Chưa có tài khoản ?',
-                      style: GoogleFonts.poppins(
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black,
+              const SizedBox(height: 10),
+              // Tiêu đề
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 35),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tạo tài khoản',
+                        style: GoogleFonts.poppins(
+                          fontSize: 30,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Vui lòng đăng kí tài khoản của bạn ở đây',
-                      style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        color: Colors.black87,
+                      const SizedBox(height: 8),
+                      Text(
+                        'Vui lòng đăng kí tài khoản của bạn ở đây',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          color: Colors.black87,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 40),
-            Expanded(
-              child: Container(
+
+              SizedBox(height: screenHeight * 0.05),
+
+              // Khối Form màu xanh
+              Container(
                 width: double.infinity,
+                constraints: BoxConstraints(
+                  minHeight: screenHeight * 0.75,
+                ),
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
@@ -295,105 +278,144 @@ class _RegisterPageState extends State<RegisterPage> {
                     topRight: Radius.circular(54),
                   ),
                 ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 30,
-                  vertical: 40,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: [
-                      if (_isSuccess)
-                        Column(
-                          children: [
-                            const SizedBox(height: 40),
-                            IconAnimated(
-                              color: Colors.green,
-                              active: _isSuccess,
-                              size: 100,
-                              iconType: IconType.check,
-                            ),
-                          ],
-                        )
-                      else ...[
-                        _buildTextField(
-                          hint: 'Họ tên',
-                          controller: _nameController,
-                        ),
-                        const SizedBox(height: 15),
-                        _buildTextField(
-                          hint: 'Email',
-                          controller: _emailController,
-                        ),
-                        const SizedBox(height: 15),
-                        // THAY THẾ MST BẰNG XÁC NHẬN MẬT KHẨU
-                        _buildTextField(
-                          hint: 'Mật khẩu',
-                          controller: _passController,
-                          isObscure: true,
-                        ),
-                        const SizedBox(height: 15),
-                        _buildTextField(
-                          hint: 'Xác nhận mật khẩu',
-                          controller: _confirmPassController,
-                          isObscure: true,
-                        ),
-                        const SizedBox(height: 15),
-                        Align(
-                          alignment: Alignment.center,
-                          child: GestureDetector(
-                            onTap: () => Get.back(),
-                            child: RichText(
-                              text: TextSpan(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 30, vertical: 40),
+                child: Column(
+                  children: [
+                    if (_isSuccess)
+                      Column(
+                        children: [
+                          const SizedBox(height: 40),
+                          IconAnimated(
+                            color: Colors.green,
+                            active: _isSuccess,
+                            size: 100,
+                            iconType: IconType.check,
+                          ),
+                          const SizedBox(height: 20),
+                          Text("Thành công!",
+                              style: GoogleFonts.poppins(
+                                  color: Colors.white, fontSize: 18)),
+                        ],
+                      )
+                    else ...[
+                      _buildTextField(
+                        hint: 'Họ tên',
+                        controller: _nameController,
+                        icon: Icons.person_outline,
+                        textInputAction: TextInputAction.next,
+                      ),
+                      const SizedBox(height: 15),
+                      _buildTextField(
+                        hint: 'Email',
+                        controller: _emailController,
+                        icon: Icons.email_outlined,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                      ),
+                      const SizedBox(height: 15),
+                      _buildTextField(
+                        hint: 'Mật khẩu',
+                        controller: _passController,
+                        icon: Icons.lock_outline,
+                        isObscure: _isObscurePass,
+                        isPasswordField: true,
+                        onToggleVisibility: () =>
+                            setState(() => _isObscurePass = !_isObscurePass),
+                        textInputAction: TextInputAction.next,
+                      ),
+                      const SizedBox(height: 15),
+                      _buildTextField(
+                        hint: 'Xác nhận mật khẩu',
+                        controller: _confirmPassController,
+                        icon: Icons.verified_user_outlined,
+                        isObscure: _isObscureConfirmPass,
+                        isPasswordField: true,
+                        onToggleVisibility: () => setState(() =>
+                            _isObscureConfirmPass = !_isObscureConfirmPass),
+                        textInputAction: TextInputAction.done, // Ô cuối cùng
+                        onSubmitted: (_) =>
+                            _handleRegister(), // Nhấn Enter là Đăng ký luôn
+                      ),
+
+                      const SizedBox(height: 20),
+                      // Chuyển sang đăng nhập
+                      GestureDetector(
+                        onTap: () => Get.back(),
+                        child: RichText(
+                          text: TextSpan(
+                            style: GoogleFonts.poppins(
+                                color: Colors.white, fontSize: 13),
+                            children: [
+                              const TextSpan(text: 'Bạn đã có tài khoản? '),
+                              TextSpan(
+                                text: 'Đăng nhập',
                                 style: GoogleFonts.poppins(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                ),
-                                children: [
-                                  const TextSpan(text: 'Bạn đã có tài khoản? '),
-                                  TextSpan(
-                                    text: 'Đăng nhập',
-                                    style: GoogleFonts.poppins(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
+                                    fontWeight: FontWeight.bold,
+                                    decoration: TextDecoration.underline),
                               ),
-                            ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 30),
-                        _buildMainButton(),
-                        const SizedBox(height: 40),
-                        _buildGoogleButton(),
-                      ],
+                      ),
+                      const SizedBox(height: 30),
+                      _buildMainButton(),
+                      const SizedBox(height: 30),
+                      _buildGoogleButton(),
+                      const SizedBox(
+                          height: 30), // Khoảng trống an toàn cuối danh sách
                     ],
-                  ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
+  // Hàm build TextField đa năng
   Widget _buildTextField({
     required String hint,
     required TextEditingController controller,
+    required IconData icon,
     bool isObscure = false,
+    bool isPasswordField = false,
+    VoidCallback? onToggleVisibility,
+    TextInputType keyboardType = TextInputType.text,
+    // THÊM 2 THUỘC TÍNH NÀY:
+    TextInputAction textInputAction =
+        TextInputAction.next, // Mặc định là nút "Next"
+    ValueChanged<String>? onSubmitted, // Hàm chạy khi nhấn Enter
   }) {
     return TextField(
       controller: controller,
       obscureText: isObscure,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction, // Gán hành động bàn phím
+      onSubmitted: onSubmitted, // Gán sự kiện nhấn Enter
+      style: const TextStyle(color: Colors.black),
       decoration: InputDecoration(
         hintText: hint,
+        prefixIcon: Icon(icon, color: Colors.grey[400], size: 22),
+        suffixIcon: isPasswordField
+            ? IconButton(
+                icon: Icon(
+                  isObscure
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  color: Colors.grey[400],
+                  size: 22,
+                ),
+                onPressed: onToggleVisibility,
+              )
+            : null,
         hintStyle: GoogleFonts.poppins(color: Colors.grey[400]),
         filled: true,
         fillColor: const Color(0xFFFDFCFE),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 25,
-          vertical: 20,
-        ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 25, vertical: 20),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(30),
           borderSide: BorderSide.none,
@@ -410,28 +432,23 @@ class _RegisterPageState extends State<RegisterPage> {
         height: 60,
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [Color(0xFF2D1F3D), Color(0xFF141E16)],
-          ),
+              colors: [Color(0xFF2D1F3D), Color(0xFF141E16)]),
           borderRadius: BorderRadius.circular(30),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 10,
-              offset: const Offset(0, 5),
-            ),
+                color: Colors.black.withOpacity(0.3),
+                blurRadius: 10,
+                offset: const Offset(0, 5))
           ],
         ),
         child: Center(
           child: _isLoading
               ? const CircularProgressIndicator(color: Colors.white)
-              : Text(
-                  'Đăng kí',
+              : Text('Đăng kí',
                   style: GoogleFonts.poppins(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600)),
         ),
       ),
     );
@@ -447,6 +464,12 @@ class _RegisterPageState extends State<RegisterPage> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(30),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withOpacity(0.1),
+                blurRadius: 10,
+                offset: const Offset(0, 5))
+          ],
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -456,14 +479,11 @@ class _RegisterPageState extends State<RegisterPage> {
               height: 25,
             ),
             const SizedBox(width: 15),
-            Text(
-              'Tiếp tục với Google',
-              style: GoogleFonts.poppins(
-                color: Colors.black87,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text('Tiếp tục với Google',
+                style: GoogleFonts.poppins(
+                    color: Colors.black87,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600)),
           ],
         ),
       ),

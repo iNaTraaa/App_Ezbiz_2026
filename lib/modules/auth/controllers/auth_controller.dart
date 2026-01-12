@@ -1,9 +1,10 @@
+import 'package:ezbiz/modules/home/views/main_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
 import 'package:ezbiz/models/user_model.dart';
 import 'package:ezbiz/modules/auth/services/auth_service.dart';
 import 'package:ezbiz/modules/auth/views/login.dart'; 
-import '../../home/views/home_page.dart';
+
 
 class AuthController extends GetxController {
   final AuthService _authService = AuthService();
@@ -59,7 +60,7 @@ Future<void> handleGoogleSignIn() async {
 
     if (result != null) {
       // Đăng nhập thành công, điều hướng về Home
-      Get.offAll(() => const HomePage());
+      Get.offAll(() => const MainPage());
     } else {
       // User hủy hoặc có lỗi (nhưng không crash)
       print("Đăng nhập Google bị hủy hoặc không thành công");
@@ -80,7 +81,7 @@ Future<void> handleGoogleSignIn() async {
 
       if (result == "success") {
         // Sau khi login, ever() sẽ kích hoạt _initialScreen để lấy profile
-        Get.offAll(() => const HomePage());
+        Get.offAll(() => const MainPage());
       } else {
         Get.snackbar("Lỗi", "Email hoặc mật khẩu không đúng", 
           snackPosition: SnackPosition.BOTTOM);
