@@ -19,7 +19,7 @@ class ProductDetailPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // --- 1. Custom Top Bar (Back & Edit) ---
+              // Custom Top Bar 
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -42,7 +42,7 @@ class ProductDetailPage extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              // --- 2. Phần thông tin trên (Ảnh + Thông số) ---
+              // Phần thông tin (Ảnh + Thông số) 
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -67,14 +67,11 @@ class ProductDetailPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SizedBox(height: 10),
-
-                        // --- THÊM PHẦN PHÂN LOẠI Ở ĐÂY ---
                         Text(
-                          // Thêm chữ "Phân loại: " vào trước biến product.category
                           "Phân loại: ${product.category}",
                           style: const TextStyle(
                             color: Color.fromARGB(
-                                255, 0, 0, 0), // Màu tím xanh chủ đạo
+                                255, 0, 0, 0), 
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                             letterSpacing: 0.5,
@@ -136,7 +133,7 @@ class ProductDetailPage extends StatelessWidget {
 
               const SizedBox(height: 40),
 
-              // --- 3. Phần Mô tả ---
+              // Phần mô tả 
               const Center(
                 child: Text("Mô tả",
                     style:

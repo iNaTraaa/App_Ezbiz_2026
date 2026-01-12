@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezbiz/modules/auth/views/login.dart';
-import '../../home/views/home_page.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -17,7 +16,7 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    // Chỉ cần gọi duy nhất hàm này để xử lý điều hướng
+    // Hàm xử lý điều hướng
     _checkLoginStatus();
   }
 

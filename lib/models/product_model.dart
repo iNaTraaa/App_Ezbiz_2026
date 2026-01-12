@@ -2,7 +2,7 @@ class Product {
   String id;
   String name;
   String sku;
-  String category; // Để String thay vì String? vì chúng ta luôn có giá trị mặc định
+  String category; 
   double price;
   int stock;
   String provider;
@@ -13,7 +13,7 @@ class Product {
     required this.id,
     required this.name,
     required this.sku,
-    this.category = 'Chưa phân loại', // Gán mặc định ở constructor
+    this.category = 'Chưa phân loại',
     required this.price,
     required this.stock,
     required this.provider,
@@ -26,7 +26,6 @@ class Product {
       id: documentId,
       name: data['name'] ?? '',
       sku: data['sku'] ?? '',
-      // Đảm bảo lấy được category, nếu null trên DB thì dùng giá trị mặc định
       category: data['category'] ?? 'Chưa phân loại', 
       price: (data['price'] ?? 0).toDouble(),
       stock: data['stock'] ?? 0,
@@ -49,7 +48,7 @@ class Product {
     };
   }
 
-  // Getter hiển thị linh hoạt
+  // Getter 
   String get displayName {
     if (name.isNotEmpty) {
       return name;

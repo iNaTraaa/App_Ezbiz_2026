@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-// --- Component 1: Nút FAB Gradient ---
 class Fab extends StatelessWidget {
   final VoidCallback onPressed;
   const Fab({super.key, required this.onPressed});
@@ -22,7 +21,7 @@ class Fab extends StatelessWidget {
         onPressed: onPressed,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        shape: const CircleBorder(), // Giúp hiệu ứng bấm (ripple) hình tròn
+        shape: const CircleBorder(),
         child: const Icon(
           Icons.auto_awesome_outlined,
           size: 35,
@@ -33,7 +32,7 @@ class Fab extends StatelessWidget {
   }
 }
 
-// --- Component 2: Thanh Bottom Navigation ---
+//  Thanh Bottom Navigation
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
   final Function(int) onTap;

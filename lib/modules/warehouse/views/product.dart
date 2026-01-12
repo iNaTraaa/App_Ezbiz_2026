@@ -24,27 +24,27 @@ class _ProductBodyState extends State<ProductBody> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Thanh phân loại (Tags) có đếm số lượng và tương tác
+          // Thanh phân loại có đếm số lượng và tương tác
           const SizedBox(height: 10),
           _buildCategoryTags(),
 
-          // 2. Phần Bán chạy nhất (Hiển thị sản phẩm theo danh mục đã chọn)
+          // Phần Bán chạy nhất (Hiển thị sản phẩm theo danh mục đã chọn)
           _buildSectionHeader("Bán chạy nhất", context),
           _buildProductHorizontalList(
               DatabaseService().getFilteredProducts(_selectedCategory)),
 
-          // 3. Phần Tất cả sản phẩm (Hiển thị sản phẩm theo danh mục đã chọn)
+          // Phần Tất cả sản phẩm (Hiển thị sản phẩm theo danh mục đã chọn)
           _buildSectionHeader("Tất cả sản phẩm", context),
           _buildProductHorizontalList(
               DatabaseService().getFilteredProducts(_selectedCategory)),
 
-          const SizedBox(height: 100), // Khoảng trống FAB
+          const SizedBox(height: 100),
         ],
       ),
     );
   }
 
-  // --- UI: Tiêu đề mục ---
+  // Tiêu đề mục
   Widget _buildSectionHeader(String title, BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
@@ -74,7 +74,7 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // --- UI: Danh sách Tags phân loại lấy động + Đếm số lượng + Tương tác lọc ---
+  // Danh sách Tags phân loại lấy động + Đếm số lượng + Tương tác lọc 
   Widget _buildCategoryTags() {
     return SizedBox(
       height: 45,
@@ -83,7 +83,7 @@ class _ProductBodyState extends State<ProductBody> {
         builder: (context, catSnapshot) {
           return StreamBuilder<Map<String, int>>(
             stream:
-                DatabaseService().categoryCounts, // Stream đếm số lượng từ CRUD
+                DatabaseService().categoryCounts, 
             builder: (context, countSnapshot) {
               List<String> displayCategories = ["Phân loại"];
               if (catSnapshot.hasData) {
@@ -167,7 +167,7 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // --- LOGIC + UI: Danh sách sản phẩm cuộn ngang có nhận tham số Stream để lọc ---
+  // Logic danh sách sản phẩm cuộn ngang có nhận tham số Stream để lọc
   Widget _buildProductHorizontalList(Stream<List<Product>> productStream) {
     return SizedBox(
       height: 280,
@@ -200,7 +200,7 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // --- UI: Chi tiết từng thẻ sản phẩm ---
+  // Chi tiết từng thẻ sản phẩm 
   Widget _buildProductCard(Product product, BuildContext context) {
     return Container(
       width: 150,
@@ -255,14 +255,13 @@ class _ProductBodyState extends State<ProductBody> {
     Get.dialog(
       Dialog(
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(30)), // Bo góc đồng bộ với app
+            borderRadius: BorderRadius.circular(30)),
         backgroundColor: Colors.white,
         child: Padding(
           padding: const EdgeInsets.all(25),
           child: Column(
-            mainAxisSize: MainAxisSize.min, // Dialog co giãn theo nội dung
+            mainAxisSize: MainAxisSize.min,
             children: [
-              // 1. Icon cảnh báo nổi bật
               Container(
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
@@ -274,7 +273,7 @@ class _ProductBodyState extends State<ProductBody> {
               ),
               const SizedBox(height: 20),
 
-              // 2. Tiêu đề
+              // Tiêu đề
               const Text(
                 "Xác nhận xóa?",
                 style: TextStyle(
@@ -284,7 +283,7 @@ class _ProductBodyState extends State<ProductBody> {
               ),
               const SizedBox(height: 10),
 
-              // 3. Nội dung thông báo
+              // Nội dung thông báo
               const Text(
                 "Dữ liệu sản phẩm sẽ bị xóa vĩnh viễn khỏi kho hàng.",
                 textAlign: TextAlign.center,
@@ -292,7 +291,7 @@ class _ProductBodyState extends State<ProductBody> {
               ),
               const SizedBox(height: 30),
 
-              // 4. Hàng nút bấm
+              // Hàng nút bấm
               Row(
                 children: [
                   // Nút Hủy

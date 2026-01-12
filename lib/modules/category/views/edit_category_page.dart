@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 class EditCategoryPage extends StatefulWidget {
-  final Category category; // Nhận dữ liệu danh mục cần sửa
+  final Category category; 
 
   const EditCategoryPage({super.key, required this.category});
 
@@ -24,7 +24,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
     _nameController = TextEditingController(text: widget.category.name);
   }
 
-  // --- Logic Cập Nhật Danh Mục ---
+  // Logic cập nhật danh mục
   void _handleUpdateCategory() async {
     String newName = _nameController.text.trim();
 
@@ -51,7 +51,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
 
       await _dbService.updateCategory(updatedCategory);
 
-      Get.back(); // Quay về trang chi tiết hoặc danh sách
+      Get.back(); 
       Get.snackbar("Thành công", "Đã cập nhật tên danh mục",
           backgroundColor: Colors.green, colorText: Colors.white);
     } catch (e) {
@@ -71,7 +71,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
             : Column(
                 children: [
                   const SizedBox(height: 10),
-                  // --- Header ---
+                  // Header 
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
@@ -107,7 +107,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
 
                           const SizedBox(height: 40),
 
-                          // --- Khung nhập liệu ---
+                          // Form nhập liệu
                           Container(
                             padding: const EdgeInsets.all(20),
                             decoration: BoxDecoration(
@@ -132,7 +132,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
 
                           const SizedBox(height: 50),
 
-                          // --- Nút Cập nhật ---
+                          // Button cập nhật 
                           SizedBox(
                             width: double.infinity,
                             height: 55,
@@ -140,7 +140,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
                               onPressed: _handleUpdateCategory,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors
-                                    .black, // Màu đen để phân biệt với nút Thêm
+                                    .black,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(30),
                                 ),

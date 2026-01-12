@@ -41,7 +41,6 @@ class _RegisterPageState extends State<RegisterPage> {
     super.dispose();
   }
 
-  // --- Giữ nguyên các hàm logic xử lý của bạn ---
   void _showGetXSnackbar({
     required String title,
     required String message,
@@ -196,13 +195,13 @@ class _RegisterPageState extends State<RegisterPage> {
     }
   }
 
-  // --- Giao diện đã cập nhật ---
+
   @override
   Widget build(BuildContext context) {
     final double screenHeight = MediaQuery.of(context).size.height;
 
     return Scaffold(
-      resizeToAvoidBottomInset: true, // Quan trọng để đẩy bàn phím
+      resizeToAvoidBottomInset: true, // Đẩy bàn phím (tránh mất field nhập)
       body: Container(
         width: double.infinity,
         height: screenHeight,
@@ -333,9 +332,9 @@ class _RegisterPageState extends State<RegisterPage> {
                         isPasswordField: true,
                         onToggleVisibility: () => setState(() =>
                             _isObscureConfirmPass = !_isObscureConfirmPass),
-                        textInputAction: TextInputAction.done, // Ô cuối cùng
+                        textInputAction: TextInputAction.done,
                         onSubmitted: (_) =>
-                            _handleRegister(), // Nhấn Enter là Đăng ký luôn
+                            _handleRegister(), 
                       ),
 
                       const SizedBox(height: 20),
@@ -363,7 +362,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       const SizedBox(height: 30),
                       _buildGoogleButton(),
                       const SizedBox(
-                          height: 30), // Khoảng trống an toàn cuối danh sách
+                          height: 30), 
                     ],
                   ],
                 ),
@@ -375,7 +374,7 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
-  // Hàm build TextField đa năng
+  // Hàm build TextField 
   Widget _buildTextField({
     required String hint,
     required TextEditingController controller,
@@ -384,17 +383,16 @@ class _RegisterPageState extends State<RegisterPage> {
     bool isPasswordField = false,
     VoidCallback? onToggleVisibility,
     TextInputType keyboardType = TextInputType.text,
-    // THÊM 2 THUỘC TÍNH NÀY:
     TextInputAction textInputAction =
-        TextInputAction.next, // Mặc định là nút "Next"
-    ValueChanged<String>? onSubmitted, // Hàm chạy khi nhấn Enter
+        TextInputAction.next, 
+    ValueChanged<String>? onSubmitted, 
   }) {
     return TextField(
       controller: controller,
       obscureText: isObscure,
       keyboardType: keyboardType,
-      textInputAction: textInputAction, // Gán hành động bàn phím
-      onSubmitted: onSubmitted, // Gán sự kiện nhấn Enter
+      textInputAction: textInputAction, 
+      onSubmitted: onSubmitted, 
       style: const TextStyle(color: Colors.black),
       decoration: InputDecoration(
         hintText: hint,

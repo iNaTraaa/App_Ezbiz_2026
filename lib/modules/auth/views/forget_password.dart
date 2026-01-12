@@ -41,7 +41,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
     setState(() => _isLoading = true);
 
-    // 1. Kiểm tra email có tồn tại trên hệ thống không
+    // Kiểm tra email có tồn tại trên hệ thống không
     bool exists = await _authService.checkEmailExists(email);
     if (!exists) {
       setState(() => _isLoading = false);
@@ -54,18 +54,18 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       return;
     }
 
-    // 2. Gửi OTP
+    // Gửi OTP
     bool sent = await OtpService.resendOtp(email);
     setState(() => _isLoading = false);
 
     if (sent) {
-      // 3. Chuyển sang OTP Screen và đợi xác thực thành công
+      // Chuyển sang OTP Screen và đợi xác thực thành công
       final bool? isVerified = await Get.to(
         () => OtpScreen(email: email, isForgotPassword: true),
       );
 
       if (isVerified == true) {
-        // 4. Nếu xác thực OTP đúng, chuyển sang trang đổi mật khẩu mới
+        // Nếu xác thực OTP đúng, chuyển sang trang đổi mật khẩu mới
         Get.to(() => ResetPasswordPage(email: email));
       }
     }
@@ -150,7 +150,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         borderRadius: BorderRadius.circular(30),
                         borderSide: BorderSide.none,
                       ),
-                      // Hiệu ứng khi nhấn vào ô nhập liệu
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(30),
                         borderSide: const BorderSide(

@@ -8,7 +8,7 @@ class DatabaseService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // --- Hàm bổ trợ: Lấy collection "inventory" của riêng người dùng hiện tại ---
+  // Lấy collection "inventory" của riêng từng người dùng
   CollectionReference get _productCollection {
     final User? user = _auth.currentUser;
     if (user == null) {
@@ -18,7 +18,7 @@ class DatabaseService {
     return _db.collection('users').doc(user.uid).collection('inventory');
   }
 
-  // 1. CREATE: Thêm sản phẩm mới vào kho riêng
+  // Create: Thêm sản phẩm mới vào kho
   Future<void> addProduct(Product product) async {
     try {
       await _productCollection.add(product.toMap());
@@ -28,8 +28,8 @@ class DatabaseService {
     }
   }
 
-  // 2. READ: Lấy danh sách sản phẩm (Realtime)
-  // Chỉ lấy những gì nằm trong thư mục inventory của người dùng này
+  // Read: Lấy danh sách sản phẩm 
+  // Chỉ lấy những gì nằm trong thư mục inventory của người dùng 
   Stream<List<Product>> get products {
     return _productCollection.snapshots().map((snapshot) {
       return snapshot.docs.map((doc) {
@@ -38,7 +38,7 @@ class DatabaseService {
     });
   }
 
-  // 3. UPDATE: Cập nhật thông tin sản phẩm
+  // Update: Cập nhật thông tin sản phẩm
   Future<void> updateProduct(Product product) async {
     try {
       await _productCollection.doc(product.id).update(product.toMap());
@@ -48,7 +48,7 @@ class DatabaseService {
     }
   }
 
-  // 4. DELETE: Xóa sản phẩm khỏi kho
+  // Delete: Xóa sản phẩm khỏi kho
   Future<void> deleteProduct(String id) async {
     try {
       await _productCollection.doc(id).delete();
@@ -58,18 +58,18 @@ class DatabaseService {
     }
   }
 
-  // --- Hàm bổ trợ lấy Collection Nhà cung cấp của riêng User ---
+  // Lấy colection supplier của riêng từng người dùng
   CollectionReference get _supplierCollection {
     final User? user = _auth.currentUser;
     return _db.collection('users').doc(user!.uid).collection('suppliers');
   }
 
-  // 1. CREATE: Thêm nhà cung cấp
+  // Create: Thêm nhà cung cấp
   Future<void> addSupplier(Supplier supplier) async {
     await _supplierCollection.add(supplier.toMap());
   }
 
-  // 2. READ: Lấy danh sách nhà cung cấp (Stream)
+  // Read: Lấy danh sách nhà cung cấp 
   Stream<List<Supplier>> get suppliers {
     return _supplierCollection.snapshots().map((snapshot) {
       return snapshot.docs.map((doc) {
@@ -78,12 +78,12 @@ class DatabaseService {
     });
   }
 
-  // 3. UPDATE: Sửa nhà cung cấp
+  // Update: Sửa nhà cung cấp
   Future<void> updateSupplier(Supplier supplier) async {
     await _supplierCollection.doc(supplier.id).update(supplier.toMap());
   }
 
-  // 4. DELETE: Xóa nhà cung cấp
+  // Delete: Xóa nhà cung cấp
   Future<void> deleteSupplier(String id) async {
     await _supplierCollection.doc(id).delete();
   }
@@ -104,13 +104,13 @@ class DatabaseService {
   // Hàm Nhập kho: Cộng dồn số lượng vào sản phẩm hiện có
   Future<void> restockProduct(String productId, int addedQuantity) async {
     try {
-      // 1. Lấy dữ liệu hiện tại của sản phẩm
+      // Lấy dữ liệu hiện tại của sản phẩm
       DocumentSnapshot doc = await _productCollection.doc(productId).get();
 
       if (doc.exists) {
         int currentStock = (doc.data() as Map<String, dynamic>)['stock'] ?? 0;
 
-        // 2. Cập nhật số lượng mới (Số cũ + Số nhập thêm)
+        // Cập nhật số lượng mới 
         await _productCollection.doc(productId).update({
           'stock': currentStock + addedQuantity,
         });
@@ -121,8 +121,8 @@ class DatabaseService {
     }
   }
 
-  // --- Collection Danh mục ---
-  // --- 1. Collection Danh mục ---
+
+  //  Collection Danh mục 
   // Lấy đường dẫn đến bộ sưu tập categories của người dùng hiện tại
   CollectionReference get _categoryCollection {
     final User? user = _auth.currentUser;
@@ -130,24 +130,24 @@ class DatabaseService {
     return _db.collection('users').doc(user.uid).collection('categories');
   }
 
-  // --- 2. Các thao tác Thêm, Sửa, Xóa Danh mục ---
-  // Thêm danh mục mới chỉ với tên
+  // 
+  // Create: Thêm danh mục mới chỉ với tên
   Future<void> addCategory(String name) async {
     await _categoryCollection.add({'name': name});
   }
 
-  // Cập nhật thông tin danh mục
+  // Update: Cập nhật thông tin danh mục
   Future<void> updateCategory(Category category) async {
     await _categoryCollection.doc(category.id).update(category.toMap());
   }
 
-  // Xóa danh mục theo ID
+  // Delete: Xóa danh mục theo ID
   Future<void> deleteCategory(String id) async {
     await _categoryCollection.doc(id).delete();
   }
 
-  // --- 3. Các Stream lấy dữ liệu Danh mục ---
-  // Stream lấy danh sách tất cả danh mục để hiển thị lên UI
+  // Các Stream lấy dữ liệu Danh mục 
+  // Stream lấy danh sách tất cả danh mục để hiển thị 
   Stream<List<Category>> get categories {
     return _categoryCollection.snapshots().map((snapshot) {
       return snapshot.docs.map((doc) {
@@ -156,7 +156,7 @@ class DatabaseService {
     });
   }
 
-  // Stream đếm số lượng sản phẩm trong từng danh mục (hiện số cạnh tên Tag)
+  // Stream đếm số lượng sản phẩm trong từng danh mục 
   Stream<Map<String, int>> get categoryCounts {
     return products.map((productList) {
       Map<String, int> counts = {};
@@ -168,7 +168,7 @@ class DatabaseService {
     });
   }
 
-  // --- 4. Các Stream lọc Sản phẩm theo Danh mục ---
+  // Các Stream lọc Sản phẩm theo Danh mục 
   // Dùng cho trang CategoryDetailPage: Lấy sản phẩm theo tên danh mục
   Stream<List<Product>> getProductsByCategory(String categoryName) {
     final User? user = _auth.currentUser;
@@ -186,12 +186,12 @@ class DatabaseService {
     });
   }
 
-  // FIX LỖI CHO PRODUCTBODY: Hàm lọc sản phẩm linh hoạt
+  // Hàm lọc sản phẩm 
   Stream<List<Product>> getFilteredProducts(String category) {
     final User? user = _auth.currentUser;
     var query = _db.collection('users').doc(user!.uid).collection('inventory');
 
-    // Nếu chọn "Phân loại", trả về toàn bộ sản phẩm (không dùng .where)
+    // Nếu chọn "Phân loại", trả về toàn bộ sản phẩm 
     if (category == "Phân loại") {
       return query.snapshots().map((snapshot) {
         return snapshot.docs
@@ -201,7 +201,7 @@ class DatabaseService {
       });
     }
 
-    // Nếu chọn danh mục cụ thể, thực hiện lọc dữ liệu
+    // Nếu chọn danh mục cụ thể => lọc dữ liệu
     return query
         .where('category', isEqualTo: category)
         .snapshots()

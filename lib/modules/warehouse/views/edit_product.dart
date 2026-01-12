@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:ezbiz/models/product_model.dart';
 import 'package:ezbiz/models/supplier_model.dart';
-import 'package:ezbiz/models/category_model.dart'; // Import model danh mục
+import 'package:ezbiz/models/category_model.dart';
 import 'package:ezbiz/modules/category/views/add_category_page.dart';
 import 'package:ezbiz/modules/supplier/views/add_supplier_page.dart';
 import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
@@ -35,9 +35,9 @@ class _EditProductPageState extends State<EditProductPage> {
   File? _newImageFile;
   bool _isLoading = false;
 
-  // Biến lưu thông tin chọn (thay thế controller)
+  // Biến lưu thông tin chọn
   String? _selectedSupplierName;
-  String? _selectedCategoryName; // Biến mới cho danh mục
+  String? _selectedCategoryName;
 
   @override
   void initState() {
@@ -60,7 +60,7 @@ class _EditProductPageState extends State<EditProductPage> {
         : widget.product.category;
   }
 
-  // --- 1. Logic Chọn Nhà Cung Cấp ---
+  // Logic chọn nhà cung cấp
   void _showSupplierPicker() async {
     final supplierList = await _dbService.suppliers.first;
     _showSupplierSelectionSheet(supplierList);
@@ -127,7 +127,7 @@ class _EditProductPageState extends State<EditProductPage> {
     );
   }
 
-  // --- 2. Logic Chọn Danh Mục (MỚI) ---
+  // Logic chọn danh mục
   void _showCategoryPicker() async {
     final categoryList = await _dbService.categories.first;
     _showCategorySelectionSheet(categoryList);
@@ -334,7 +334,7 @@ class _EditProductPageState extends State<EditProductPage> {
                     const SizedBox(height: 25),
                     _buildSectionTitle("Thông tin chi tiết"),
                     _buildInputGroup([
-                      // --- BỘ CHỌN DANH MỤC (MỚI) ---
+                      // Chọn danh mục
                       GestureDetector(
                         onTap: _showCategoryPicker,
                         child: Container(
@@ -364,7 +364,7 @@ class _EditProductPageState extends State<EditProductPage> {
                           ),
                         ),
                       ),
-                      // --- BỘ CHỌN NHÀ CUNG CẤP ---
+                      // Chọn nhà cung cấp
                       GestureDetector(
                         onTap: _showSupplierPicker,
                         child: Container(
@@ -421,7 +421,6 @@ class _EditProductPageState extends State<EditProductPage> {
                       height: 55,
                       child: TextButton.icon(
                         onPressed: _handleDeleteProduct,
-                        // icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
                         label: const Text("Xóa sản phẩm này",
                             style: TextStyle(
                                 color: Colors.redAccent,
@@ -444,7 +443,7 @@ class _EditProductPageState extends State<EditProductPage> {
     );
   }
 
-  // --- Widgets phụ trợ ---
+  // Widgets phụ trợ
   Widget _buildSectionTitle(String title) {
     return Align(
         alignment: Alignment.centerLeft,

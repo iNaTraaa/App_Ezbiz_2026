@@ -19,9 +19,6 @@ class Header extends StatelessWidget {
       child: SafeArea(
         child: Row(
           children: [
-            // --- CỘT TRÁI: Chứa Avatar + Lời chào ---
-            // Nếu hiện lời chào (Trang chủ), ta cho flex lớn (vd: 5) để không bị mất tên.
-            // Nếu ẩn lời chào, ta cho flex nhỏ (vd: 1) để Tiêu đề có thể căn giữa.
             Expanded(
               flex: showGreeting ? 5 : 1,
               child: Row(
@@ -46,11 +43,10 @@ class Header extends StatelessWidget {
                     ),
                   ),
 
-                  // CHỈ HIỆN KHI Ở TRANG CHỦ (showGreeting = true)
+                  // Chỉ hiện khi ở trang chủ (showGreeting = true)
                   if (showGreeting) ...[
                     const SizedBox(width: 10),
                     Flexible(
-                      // Flexible giúp nội dung tên có thể kéo dài tối đa phần flex cho phép
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
@@ -68,7 +64,7 @@ class Header extends StatelessWidget {
                                 fontWeight: FontWeight.bold,
                                 color: Colors.black,
                               ),
-                              // Chỉ dùng ellipsis nếu tên quá dài vượt quá màn hình
+                              // Dùng ellipsis nếu tên quá dài vượt quá màn hình
                               overflow: TextOverflow.visible,
                               softWrap: false,
                             ),
@@ -81,9 +77,7 @@ class Header extends StatelessWidget {
               ),
             ),
 
-            // --- CỘT GIỮA: Tiêu đề ---
-            // Ở trang chủ (title rỗng), ta cho flex nhỏ để cột trái được rộng.
-            // Ở các trang khác, ta cho flex lớn để tiêu đề nổi bật ở giữa.
+            //  Tiêu đề 
             Expanded(
               flex: showGreeting ? 1 : 4,
               child: Text(
@@ -97,8 +91,7 @@ class Header extends StatelessWidget {
               ),
             ),
 
-            // --- CỘT PHẢI: Icon thông báo ---
-            // Giữ flex bằng 1 để cân bằng với cột trái khi tiêu đề ở giữa.
+            //  Icon thông báo 
             Expanded(
               flex: 1,
               child: Align(

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:ezbiz/models/product_model.dart';
 import 'package:ezbiz/models/supplier_model.dart';
-import 'package:ezbiz/models/category_model.dart'; // 1. Thêm model Category
+import 'package:ezbiz/models/category_model.dart';
 import 'package:ezbiz/modules/category/views/add_category_page.dart';
 import 'package:ezbiz/modules/supplier/views/add_supplier_page.dart';
 import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
@@ -33,7 +33,7 @@ class _AddProductPageState extends State<AddProductPage> {
   bool _isLoading = false;
 
   String? _selectedSupplierName;
-  String? _selectedCategoryName; // 3. Biến lưu danh mục được chọn
+  String? _selectedCategoryName; 
 
   Future<void> _pickImage() async {
     final XFile? pickedFile = await _picker.pickImage(
@@ -53,7 +53,7 @@ class _AddProductPageState extends State<AddProductPage> {
     }
   }
 
-  // --- Logic Chọn Nhà Cung Cấp ---
+  // Logic chọn nhà cung cấp
   void _showSupplierPicker() async {
     final supplierList = await _dbService.suppliers.first;
     _showSupplierSelectionSheet(supplierList);
@@ -120,7 +120,7 @@ class _AddProductPageState extends State<AddProductPage> {
     );
   }
 
-  // --- 4. Logic Chọn Danh Mục (MỚI) ---
+  // Logic chọn danh mục mới
   void _showCategoryPicker() async {
     final categoryList = await _dbService.categories.first;
     _showCategorySelectionSheet(categoryList);
@@ -187,7 +187,7 @@ class _AddProductPageState extends State<AddProductPage> {
     );
   }
 
-  // --- Logic Quét mã ---
+  // Logic quét mã
   void _showScanOptions() {
     Get.bottomSheet(
       Container(
@@ -279,7 +279,7 @@ class _AddProductPageState extends State<AddProductPage> {
       price: double.tryParse(_priceController.text) ?? 0,
       stock: int.tryParse(_stockController.text) ?? 0,
       provider: _selectedSupplierName ?? "Chưa có nhà cung cấp",
-      category: _selectedCategoryName ?? "Chưa phân loại", // 5. Lưu Category
+      category: _selectedCategoryName ?? "Chưa phân loại",
       description: _descController.text,
       imageUrl: base64String,
     );
@@ -370,7 +370,7 @@ class _AddProductPageState extends State<AddProductPage> {
                     const SizedBox(height: 25),
                     _buildSectionTitle("Thông tin chi tiết"),
                     _buildInputGroup([
-                      // --- BỘ CHỌN DANH MỤC (MỚI) ---
+                      // Chọn danh mục
                       GestureDetector(
                         onTap: _showCategoryPicker,
                         child: Container(
@@ -399,7 +399,7 @@ class _AddProductPageState extends State<AddProductPage> {
                         ),
                       ),
 
-                      // --- BỘ CHỌN NHÀ CUNG CẤP ---
+                      // Chọn nhà cung cấp
                       GestureDetector(
                         onTap: _showSupplierPicker,
                         child: Container(

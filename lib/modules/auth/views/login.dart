@@ -31,7 +31,7 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  // --- Giữ nguyên các hàm xử lý logic của bạn ---
+  // Hàm xử lý đăng nhập
   void _handleLogin() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
@@ -72,6 +72,7 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  // Xử lý đăng nhập bằng Google
   Future<void> _handleGoogleSignIn() async {
     setState(() => _isLoading = true);
     try {
@@ -92,6 +93,7 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  // Hàm lưu sự kiện và chuyển trang
   Future<void> _saveSessionAndNavigate() async {
     final user = FirebaseAuth.instance.currentUser;
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -109,6 +111,7 @@ class _LoginPageState extends State<LoginPage> {
     });
   }
 
+  // Thông báo bằng GetXSnackBar
   void _showGetXSnackbar({
     required String title,
     required String message,
@@ -218,7 +221,7 @@ class _LoginPageState extends State<LoginPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Ô Email có thêm Icon
+                    // Field nhập email
                     _buildTextField(
                       hint: 'Email',
                       controller: _emailController,
@@ -227,7 +230,7 @@ class _LoginPageState extends State<LoginPage> {
                       textInputAction: TextInputAction.next,
                     ),
                     const SizedBox(height: 20),
-                    // Ô Mật khẩu có nút ẩn/hiện và Icon
+                    // Field nhập mật khẩu
                     _buildTextField(
                       hint: 'Mật khẩu',
                       controller: _passwordController,
@@ -270,7 +273,7 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  // Cập nhật hàm build TextField đồng bộ với RegisterPage
+  // Hàm build TextField đồng bộ với RegisterPage
   Widget _buildTextField({
     required String hint,
     required TextEditingController controller,
@@ -279,17 +282,16 @@ class _LoginPageState extends State<LoginPage> {
     bool isPasswordField = false,
     VoidCallback? onToggleVisibility,
     TextInputType keyboardType = TextInputType.text,
-    // THÊM 2 THUỘC TÍNH NÀY:
     TextInputAction textInputAction =
-        TextInputAction.next, // Mặc định là nút "Next"
-    ValueChanged<String>? onSubmitted, // Hàm chạy khi nhấn Enter
+        TextInputAction.next, 
+    ValueChanged<String>? onSubmitted, 
   }) {
     return TextField(
       controller: controller,
       obscureText: isObscure,
       keyboardType: keyboardType,
-      textInputAction: textInputAction, // Gán hành động bàn phím
-      onSubmitted: onSubmitted, // Gán sự kiện nhấn Enter
+      textInputAction: textInputAction, 
+      onSubmitted: onSubmitted, 
       style: const TextStyle(color: Colors.black),
       decoration: InputDecoration(
         hintText: hint,

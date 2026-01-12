@@ -57,7 +57,7 @@ class AuthService {
 // Kiểm tra email có tồn tại chưa 
 Future<bool> checkEmailExists(String email) async {
   try {
-    // Phương thức này sẽ trả về danh sách các phương thức đăng nhập của email này
+    // Phương thức sẽ trả về danh sách các phương thức đăng nhập của email 
     final list = await _auth.fetchSignInMethodsForEmail(email);
     // Nếu list không trống => email tồn tại
     return list.isNotEmpty;

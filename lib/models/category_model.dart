@@ -5,14 +5,11 @@ class Category {
   Category({
     required this.id,
     required this.name,
-  
   });
 
   Map<String, dynamic> toMap() {
     return {
       'name': name,
-
-  
     };
   }
 
@@ -20,7 +17,6 @@ class Category {
     return Category(
       id: id,
       name: data['name'] ?? '',
-
     );
   }
 }

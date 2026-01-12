@@ -27,7 +27,7 @@ class _MainPageState extends State<MainPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Sử dụng Column để đặt Header lên trên cùng
+      // Dùng Column để đặt Header trên cùng
       body: Column(
         children: [
           // Truyền tiêu đề và logic hiển thị lời chào vào Header

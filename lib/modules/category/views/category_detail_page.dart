@@ -29,7 +29,6 @@ class CategoryDetailPage extends StatelessWidget {
         stream: DatabaseService().getProductsByCategory(category.name),
         builder: (context, snapshot) {
           if (!snapshot.hasData || snapshot.data!.isEmpty) return const Center(child: Text("Không có sản phẩm nào"));
-          
           final products = snapshot.data!;
           return ListView.builder(
             padding: const EdgeInsets.all(16),

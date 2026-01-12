@@ -20,7 +20,6 @@ class AllProductsPage extends StatelessWidget {
         elevation: 0,
         foregroundColor: Colors.black,
         centerTitle: true,
-        // Thay đổi icon back theo ý bạn muốn ở lượt trước
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black),
           onPressed: () => Get.back(),
@@ -62,11 +61,10 @@ class AllProductsPage extends StatelessWidget {
     );
   }
 
-  // --- Widget thẻ sản phẩm có tích hợp Nhấn Giữ ---
+  // Widget thẻ sản phẩm 
   Widget _buildProductItem(BuildContext context, Product product) {
     return GestureDetector(
       onTap: () => Get.to(() => ProductDetailPage(product: product)),
-      // 1. TÍCH HỢP NHẤN GIỮ ĐỂ XÓA
       onLongPress: () => _showDeleteDialog(context, product),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,7 +109,7 @@ class AllProductsPage extends StatelessWidget {
     );
   }
 
-  // --- 2. DIALOG XÁC NHẬN XÓA NÂNG CẤP ---
+  // Dialog xác nhận xóa
   void _showDeleteDialog(BuildContext context, Product product) {
     Get.dialog(
       Dialog(
@@ -170,7 +168,7 @@ class AllProductsPage extends StatelessWidget {
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () async {
-                        Get.back(); // Đóng dialog trước
+                        Get.back(); 
                         await DatabaseService().deleteProduct(product.id);
                         Get.snackbar(
                           "Thành công",

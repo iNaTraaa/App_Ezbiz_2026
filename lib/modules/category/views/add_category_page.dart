@@ -14,7 +14,7 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
   final DatabaseService _dbService = DatabaseService();
   bool _isLoading = false;
 
-  // --- Logic Lưu Danh Mục ---
+  //Logic lưu danh mục
   void _handleSaveCategory() async {
     String name = _nameController.text.trim();
 
@@ -48,7 +48,7 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
             : Column(
                 children: [
                   const SizedBox(height: 10),
-                  // --- Header ---
+                  // Header
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
@@ -81,7 +81,7 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
                           
                           const SizedBox(height: 40),
                           
-                          // --- Khung nhập liệu ---
+                          // Form nhập liệu
                           Container(
                             padding: const EdgeInsets.all(20),
                             decoration: BoxDecoration(
@@ -106,7 +106,7 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
                           
                           const SizedBox(height: 50),
                           
-                          // --- Nút Lưu ---
+                          // Button lưu
                           SizedBox(
                             width: double.infinity,
                             height: 55,

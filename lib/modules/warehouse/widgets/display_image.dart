@@ -17,12 +17,12 @@ class DisplayImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // --- TRƯỜNG HỢP 1: NULL HOẶC RỖNG (Hiển thị Icon mặc định) ---
+    // Trường hợp 1: Null || Rỗng (Hiển thị Icon mặc định)
     if (imageUrl == null || imageUrl!.isEmpty) {
       return Container(
         width: width,
         height: height,
-        color: Colors.grey.shade300, // Nền xám nhạt
+        color: Colors.grey.shade300, 
         child: const Center(
           child: Icon(Icons.image, color: Colors.white, size: 40),
         ),
@@ -30,26 +30,26 @@ class DisplayImage extends StatelessWidget {
     }
 
     try {
-      // --- TRƯỜNG HỢP 2: LINK URL (Bắt đầu bằng http) ---
+      // Trường hợp 2: Link url (Bắt đầu bằng http)
       if (imageUrl!.startsWith('http')) {
         return Image.network(
           imageUrl!,
           width: width,
           height: height,
           fit: fit,
-          // HIỂN THỊ KHI ĐANG LOAD ẢNH
+          // Hiển thị đang load ảnh
           loadingBuilder: (context, child, loadingProgress) {
             if (loadingProgress == null) return child;
             return const Center(
               child: CircularProgressIndicator(strokeWidth: 2),
             );
           },
-          // HIỂN THỊ KHI LINK ẢNH LỖI
+          // Hiển thị link ảnh lỗi
           errorBuilder: (context, error, stackTrace) => _buildErrorWidget(),
         );
       }
 
-      // --- TRƯỜNG HỢP 3: CHUỖI BASE64 (Dữ liệu Firestore) ---
+      // Trường hợp 3: Chuỗi BASE64 (Dữ liệu Firestore)
       return Image.memory(
         base64Decode(imageUrl!),
         width: width,

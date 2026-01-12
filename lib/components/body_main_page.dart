@@ -12,11 +12,11 @@ class BodyMainPage extends StatelessWidget {
       padding: const EdgeInsets.all(20.0),
       child: Column(
         children: [
-          // 1. Phần Thẻ Số Dư (Chỉ giữ phần thông tin chính)
+          // Số dư
           _buildBalanceCard(),
           const SizedBox(height: 20),
 
-          // 2. Phần Grid Menu các chức năng
+          // Menu các chức năng
           GridView.count(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -38,7 +38,6 @@ class BodyMainPage extends StatelessWidget {
                 "Quản lí nhập/\nxuất kho",
                 Colors.red,
                 onTap: () {
-                  // Chèn logic quản lý kho ở đây
                 },
               ),
               _buildMenuItem(
@@ -46,7 +45,6 @@ class BodyMainPage extends StatelessWidget {
                 "Quản lí nhà\ncung cấp",
                 Colors.purple,
                 onTap: () {
-                  // ĐIỀU HƯỚNG SANG TRANG QUẢN LÝ NHÀ CUNG CẤP
                   Get.to(() => const SupplierListPage());
                 },
               ),
@@ -72,13 +70,13 @@ class BodyMainPage extends StatelessWidget {
     );
   }
 
-  // Widget con cho Thẻ số dư - Đã bo góc hoàn chỉnh
+  // Widget Số dư
   Widget _buildBalanceCard() {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(25),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF5F9), // Màu nền hồng nhạt
+        color: const Color(0xFFFFF5F9), 
         borderRadius: BorderRadius.circular(25),
         boxShadow: [
           BoxShadow(
@@ -115,11 +113,11 @@ class BodyMainPage extends StatelessWidget {
     );
   }
 
-  // Widget con cho từng ô Menu - Đã thêm tính năng nhấn (onTap)
+  // Widget cho từng ô Menu 
   Widget _buildMenuItem(IconData icon, String title, Color color,
       {VoidCallback? onTap}) {
     return GestureDetector(
-      onTap: onTap, // Nhận sự kiện khi người dùng nhấn
+      onTap: onTap, 
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
