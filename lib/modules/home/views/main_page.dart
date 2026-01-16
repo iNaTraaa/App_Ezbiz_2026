@@ -1,6 +1,7 @@
 import 'package:ezbiz/components/body_main_page.dart';
 import 'package:ezbiz/components/fab_bottom_nav_bar.dart';
 import 'package:ezbiz/components/header.dart';
+import 'package:ezbiz/modules/profile/views/profile_page.dart';
 import 'package:ezbiz/modules/warehouse/views/product.dart';
 import 'package:flutter/material.dart';
 
@@ -21,7 +22,7 @@ class _MainPageState extends State<MainPage> {
     const BodyMainPage(),
     const Center(child: Text("Màn hình Phân tích")),
     const ProductBody(),
-    const Center(child: Text("Màn hình Cá nhân")),
+    const ProfilePage(),
   ];
 
   @override

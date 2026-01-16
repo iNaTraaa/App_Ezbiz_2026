@@ -1,5 +1,6 @@
 import 'package:ezbiz/models/category_model.dart';
 import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -139,8 +140,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
                             child: ElevatedButton(
                               onPressed: _handleUpdateCategory,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors
-                                    .black,
+                                backgroundColor: const Color(0xFF2211C2),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(30),
                                 ),

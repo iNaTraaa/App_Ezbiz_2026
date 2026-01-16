@@ -3,9 +3,23 @@ class UserModel {
   String? fullName;
   String? email;
   String? mst;
-  String? password;
+  String? aiProfile;
+  String? momoNo;
+  String? bankName;
+  String? bankNo;
+  String? bankOwner;
 
-  UserModel({this.id, this.fullName, this.email, this.mst, this.password});
+  UserModel({
+    this.id,
+    this.fullName,
+    this.email,
+    this.mst,
+    this.aiProfile,
+    this.momoNo,
+    this.bankName,
+    this.bankNo,
+    this.bankOwner,
+  });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
@@ -13,6 +27,11 @@ class UserModel {
       fullName: json['fullName'],
       email: json['email'],
       mst: json['mst'],
+      aiProfile: json['ai_profile'],
+      momoNo: json['momo_no'],
+      bankName: json['bank_name'],
+      bankNo: json['bank_no'],
+      bankOwner: json['bank_owner'],
     );
   }
 
@@ -21,7 +40,11 @@ class UserModel {
       'fullName': fullName,
       'email': email,
       'mst': mst,
-      'password': password,
-      };
+      'ai_profile': aiProfile,
+      'momo_no': momoNo,
+      'bank_name': bankName,
+      'bank_no': bankNo,
+      'bank_owner': bankOwner,
+    };
   }
 }

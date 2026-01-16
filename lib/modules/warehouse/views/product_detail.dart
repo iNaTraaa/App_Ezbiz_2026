@@ -1,163 +1,230 @@
 import 'package:ezbiz/models/product_model.dart';
+import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
 import 'package:ezbiz/modules/warehouse/views/edit_product.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 
-class ProductDetailPage extends StatelessWidget {
+class ProductDetailPage extends StatefulWidget {
   final Product product;
 
   const ProductDetailPage({super.key, required this.product});
 
   @override
+  State<ProductDetailPage> createState() => _ProductDetailPageState();
+}
+
+class _ProductDetailPageState extends State<ProductDetailPage> {
+  late Product _currentProduct;
+  final Color primaryColor = const Color(0xFF2211C2);
+
+  @override
+  void initState() {
+    super.initState();
+    _currentProduct = widget.product;
+  }
+
+  // Hàm định dạng tiền tệ VNĐ
+  String _formatCurrency(double amount) {
+    return NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(amount);
+  }
+
+  // Hàm xử lý khi nhấn nút Sửa
+  void _onEditProduct() async {
+    final result = await Get.to(() => EditProductPage(product: _currentProduct));
+    
+    // Nếu có dữ liệu mới trả về, cập nhật lại giao diện
+    if (result != null && result is Product) {
+      setState(() {
+        _currentProduct = result;
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Custom Top Bar 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  GestureDetector(
-                    onTap: () => Get.back(),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.arrow_back,
-                            size: 22, color: Color.fromARGB(255, 0, 0, 0)),
-                      ],
+      backgroundColor: const Color(0xFFF8F9FA),
+      appBar: AppBar(
+        title: const Text("Chi tiết sản phẩm", 
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.white,
+        elevation: 0.5,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black, size: 20),
+          onPressed: () => Get.back(),
+        ),
+        actions: [
+          IconButton(
+            icon: Icon(Icons.edit_outlined, color: primaryColor),
+            onPressed: _onEditProduct,
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // --- PHẦN 1: HÌNH ẢNH SẢN PHẨM ---
+            Container(
+              width: double.infinity,
+              height: 300,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(40),
+                  bottomRight: Radius.circular(40),
+                ),
+              ),
+              child: Center(
+                child: Hero(
+                  tag: _currentProduct.id,
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(30),
+                      child: DisplayImage(
+                        imageUrl: _currentProduct.imageUrl,
+                        width: 250,
+                        height: 250,
+                      ),
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.edit_note,
-                        size: 30, color: Colors.black),
-                    onPressed: () =>
-                        Get.to(() => EditProductPage(product: product)),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 20),
+            ),
 
-              // Phần thông tin (Ảnh + Thông số) 
-              Row(
+            Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Nhãn Phân loại
                   Container(
-                    width: 160,
-                    height: 220,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(30),
+                      color: primaryColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    child: DisplayImage(
-                      imageUrl: product.imageUrl,
-                      width: 160,
-                      height: 220,
-                    ),
-                  ),
-                  const SizedBox(width: 25),
-
-                  // Thông tin bên phải
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 10),
-                        Text(
-                          "Phân loại: ${product.category}",
-                          style: const TextStyle(
-                            color: Color.fromARGB(
-                                255, 0, 0, 0), 
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-
-                        Text(
-                          product.name,
-                          style: const TextStyle(
-                              fontSize: 24, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 15),
-
-                        // Label Nhà cung cấp
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 15, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF2F0F5),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            product.provider,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w600, fontSize: 13),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          "Giá: ${product.price} vnđ",
-                          style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.lightBlue),
-                        ),
-                        const SizedBox(height: 15),
-
-                        // Hiển thị SKU
-                        Row(
-                          children: [
-                            // const Icon(Icons.qr_code_2_rounded,
-                            //     color: Colors.grey, size: 20),
-                            // const SizedBox(width: 8),
-                            Text(
-                              "SKU: ${product.sku.isNotEmpty ? product.sku : 'N/A'}",
-                              style: const TextStyle(
-                                  color: Colors.grey,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500),
-                            ),
-                          ],
-                        ),
-                      ],
+                    child: Text(
+                      _currentProduct.category,
+                      style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold, fontSize: 12),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  
+                  // Tên sản phẩm & Giá
+                  Text(
+                    _currentProduct.name,
+                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _formatCurrency(_currentProduct.price),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.redAccent[700]),
+                  ),
+                  
+                  const SizedBox(height: 25),
+                  const Divider(color: Colors.black12),
+                  const SizedBox(height: 25),
+
+                  // --- PHẦN 2: THÔNG SỐ CHI TIẾT (SKU, TỒN KHO, NHÀ CUNG CẤP) ---
+                  Row(
+                    children: [
+                      _buildInfoTile(Icons.qr_code_scanner, "Mã SKU", _currentProduct.sku.isNotEmpty ? _currentProduct.sku : "N/A"),
+                      _buildInfoTile(Icons.inventory_2_outlined, "Tồn kho", "${_currentProduct.stock}"),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  _buildFullWidthInfoTile(Icons.storefront_outlined, "Nhà cung cấp", _currentProduct.provider),
+
+                  const SizedBox(height: 35),
+
+                  // --- PHẦN 3: MÔ TẢ ---
+                  const Text(
+                    "Mô tả sản phẩm",
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10)],
+                    ),
+                    child: Text(
+                      _currentProduct.description.isEmpty 
+                          ? "Sản phẩm này hiện chưa có mô tả chi tiết từ nhà quản lý." 
+                          : _currentProduct.description,
+                      style: TextStyle(fontSize: 15, color: Colors.grey[800], height: 1.6),
+                    ),
+                  ),
+                  const SizedBox(height: 30),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-              const SizedBox(height: 40),
+  // Widget hiển thị ô thông tin (Chia đôi màn hình)
+  Widget _buildInfoTile(IconData icon, String label, String value) {
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.only(right: 10),
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.black.withOpacity(0.03)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: primaryColor, size: 24),
+            const SizedBox(height: 10),
+            Text(label, style: TextStyle(color: Colors.grey[600], fontSize: 12)),
+            const SizedBox(height: 4),
+            Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          ],
+        ),
+      ),
+    );
+  }
 
-              // Phần mô tả 
-              const Center(
-                child: Text("Mô tả",
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              ),
-              const Divider(thickness: 1, color: Colors.black12),
-              const SizedBox(height: 15),
-
-              Text(
-                product.name,
-                style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                product.description.isEmpty
-                    ? "Chưa có mô tả cho sản phẩm này."
-                    : product.description,
-                style: const TextStyle(
-                    fontSize: 16, color: Colors.black87, height: 1.5),
-              ),
+  // Widget hiển thị ô thông tin (Toàn chiều rộng)
+  Widget _buildFullWidthInfoTile(IconData icon, String label, String value) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.black.withOpacity(0.03)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: primaryColor.withOpacity(0.1), shape: BoxShape.circle),
+            child: Icon(icon, color: primaryColor, size: 22),
+          ),
+          const SizedBox(width: 15),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: TextStyle(color: Colors.grey[600], fontSize: 12)),
+              const SizedBox(height: 2),
+              Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             ],
           ),
-        ),
+        ],
       ),
     );
   }

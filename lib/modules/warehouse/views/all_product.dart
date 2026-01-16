@@ -5,55 +5,97 @@ import 'package:ezbiz/modules/warehouse/views/product_detail.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 
-class AllProductsPage extends StatelessWidget {
+class AllProductsPage extends StatefulWidget {
   const AllProductsPage({super.key});
+
+  @override
+  State<AllProductsPage> createState() => _AllProductsPageState();
+}
+
+class _AllProductsPageState extends State<AllProductsPage> {
+  String searchQuery = "";
+  final TextEditingController _searchController = TextEditingController();
+  final Color primaryColor = const Color(0xFF2211C2);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text("Tất cả sản phẩm",
+        title: const Text("Kho Sản Phẩm",
             style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
-        elevation: 0,
-        foregroundColor: Colors.black,
+        elevation: 0.5,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
+          icon: const Icon(Icons.arrow_back_ios_new,
+              color: Colors.black, size: 20),
           onPressed: () => Get.back(),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(60),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) =>
+                  setState(() => searchQuery = value.toLowerCase()),
+              decoration: InputDecoration(
+                hintText: "Tìm tên sản phẩm, SKU...",
+                prefixIcon: Icon(Icons.search, color: primaryColor),
+                filled: true,
+                fillColor: Colors.grey[100],
+                contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        backgroundColor: const Color(0xFF2211C2),
+        backgroundColor: primaryColor,
         onPressed: () => Get.to(() => const AddProductPage()),
-        child: const Icon(Icons.add, color: Colors.white, size: 30),
+        child: const Icon(Icons.add, color: Colors.white),
       ),
       body: StreamBuilder<List<Product>>(
         stream: DatabaseService().products,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+                child: CircularProgressIndicator(color: Color(0xFF2211C2)));
           }
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(child: Text("Không có sản phẩm nào trong kho"));
+            return _buildEmptyState();
           }
 
-          final products = snapshot.data!;
+          // Lọc sản phẩm theo tìm kiếm
+          final products = snapshot.data!
+              .where((p) =>
+                  p.name.toLowerCase().contains(searchQuery) ||
+                  p.sku.toLowerCase().contains(searchQuery))
+              .toList();
+
+          if (products.isEmpty) {
+            return const Center(child: Text("Không tìm thấy sản phẩm phù hợp"));
+          }
 
           return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              childAspectRatio: 0.65,
-              crossAxisSpacing: 15,
-              mainAxisSpacing: 15,
+              childAspectRatio: 0.72, // Điều chỉnh tỉ lệ để thẻ cân đối hơn
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
             ),
             itemCount: products.length,
             itemBuilder: (context, index) {
               final item = products[index];
-              return _buildProductItem(context, item);
+              return _buildProductCard(context, item);
             },
           );
         },
@@ -61,144 +103,170 @@ class AllProductsPage extends StatelessWidget {
     );
   }
 
-  // Widget thẻ sản phẩm 
-  Widget _buildProductItem(BuildContext context, Product product) {
+  // Widget thẻ sản phẩm thiết kế mới
+  Widget _buildProductCard(BuildContext context, Product product) {
     return GestureDetector(
       onTap: () => Get.to(() => ProductDetailPage(product: product)),
       onLongPress: () => _showDeleteDialog(context, product),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(25),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            )
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Ảnh sản phẩm + Nhãn tồn kho
+            Expanded(
+              flex: 3,
+              child: Stack(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[50],
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+                    child: ClipRRect(
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                      child: DisplayImage(
+                        imageUrl: product.imageUrl,
+                        width: double.infinity,
+                        height: double.infinity,
+                      ),
+                    ),
+                  ),
+                  // Nhãn tồn kho (Low Stock Badge)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: product.stock <= 10
+                            ? Colors.redAccent
+                            : primaryColor.withOpacity(0.8),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        "Tồn: ${product.stock}",
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(25),
-                child: DisplayImage(
-                  imageUrl: product.imageUrl,
-                  width: double.infinity,
-                  height: double.infinity,
+            ),
+
+            // Thông tin chữ
+            Expanded(
+              flex: 2,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          product.name,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 14),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          product.provider,
+                          style:
+                              TextStyle(color: Colors.grey[600], fontSize: 11),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                    Text(
+                      NumberFormat.currency(locale: 'vi_VN', symbol: '₫')
+                          .format(product.price),
+                      style: TextStyle(
+                          color: primaryColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            product.name,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            product.provider,
-            style: const TextStyle(color: Colors.grey, fontSize: 12),
-            maxLines: 1,
-          ),
-          Text(
-            "${product.price} vnđ",
-            style: const TextStyle(
-                color: Color(0xFF2211C2),
-                fontWeight: FontWeight.bold,
-                fontSize: 14),
-          ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.inventory_2_outlined, size: 80, color: Colors.grey[300]),
+          const SizedBox(height: 16),
+          const Text("Kho hàng đang trống",
+              style: TextStyle(
+                  color: Colors.grey,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500)),
         ],
       ),
     );
   }
 
-  // Dialog xác nhận xóa
+  // Dialog xác nhận xóa (Giữ nguyên logic của bạn nhưng tối ưu UI)
   void _showDeleteDialog(BuildContext context, Product product) {
     Get.dialog(
-      Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-        backgroundColor: Colors.white,
-        child: Padding(
-          padding: const EdgeInsets.all(25),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Icon cảnh báo
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.delete_forever_rounded,
-                    color: Colors.redAccent, size: 40),
-              ),
-              const SizedBox(height: 20),
-
-              // Tiêu đề
-              const Text(
-                "Xác nhận xóa?",
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 10),
-
-              // Nội dung
-              Text(
-                "Bạn có chắc muốn xóa sản phẩm '${product.name}'? Thao tác này không thể hoàn tác.",
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: Colors.grey, fontSize: 14, height: 1.5),
-              ),
-              const SizedBox(height: 30),
-
-              // Nút bấm
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Get.back(),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        side: BorderSide(color: Colors.grey.shade300),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15)),
-                      ),
-                      child: const Text("Hủy",
-                          style: TextStyle(color: Colors.black54)),
-                    ),
-                  ),
-                  const SizedBox(width: 15),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        Get.back(); 
-                        await DatabaseService().deleteProduct(product.id);
-                        Get.snackbar(
-                          "Thành công",
-                          "Đã xóa sản phẩm khỏi kho",
-                          backgroundColor: Colors.green,
-                          colorText: Colors.white,
-                          snackPosition: SnackPosition.TOP,
-                          margin: const EdgeInsets.all(15),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        backgroundColor: Colors.redAccent,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15)),
-                      ),
-                      child: const Text("Xóa ngay",
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ],
-              )
-            ],
-          ),
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+            SizedBox(width: 10),
+            Text("Xác nhận xóa"),
+          ],
         ),
+        content: Text(
+            "Bạn có chắc muốn xóa sản phẩm '${product.name}' khỏi kho không?"),
+        actions: [
+          TextButton(onPressed: () => Get.back(), child: const Text("Hủy")),
+          ElevatedButton(
+            onPressed: () async {
+              Get.back();
+              await DatabaseService().deleteProduct(product.id);
+              Get.snackbar("Thành công", "Đã xóa sản phẩm",
+                  backgroundColor: Colors.black87, colorText: Colors.white);
+            },
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10))),
+            child: const Text("Xóa ngay"),
+          ),
+        ],
       ),
-      transitionCurve: Curves.easeInOutBack,
     );
   }
 }

@@ -6,6 +6,8 @@ class Supplier {
   String address;
   String description;
   String? imageUrl; // Chuỗi Base64
+  final List<String> categories;
+  final double debt;
 
   Supplier({
     required this.id,
@@ -15,8 +17,11 @@ class Supplier {
     required this.address,
     required this.description,
     this.imageUrl,
+    required this.categories,
+    required this.debt,
   });
 
+  // --- PHẦN SỬA LỖI TẠI ĐÂY ---
   // Chuyển sang Map để lưu Firestore
   Map<String, dynamic> toMap() {
     return {
@@ -26,6 +31,8 @@ class Supplier {
       'address': address,
       'description': description,
       'imageUrl': imageUrl,
+      'categories': categories, // BẮT BUỘC PHẢI CÓ DÒNG NÀY ĐỂ LƯU
+      'debt': debt, // BẮT BUỘC PHẢI CÓ DÒNG NÀY ĐỂ LƯU
     };
   }
 
@@ -39,6 +46,9 @@ class Supplier {
       address: data['address'] ?? '',
       description: data['description'] ?? '',
       imageUrl: data['imageUrl'],
+      // Phải đảm bảo key 'category' khớp chính xác với key trong toMap()
+      categories: List<String>.from(data['categories'] ?? []),
+      debt: (data['debt'] ?? 0).toDouble(),
     );
   }
 }

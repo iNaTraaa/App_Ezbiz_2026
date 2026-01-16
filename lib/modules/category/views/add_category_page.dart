@@ -57,15 +57,15 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
                           onTap: () => Get.back(),
                           child: const Row(
                             children: [
-                              Icon(Icons.arrow_back_ios, size: 20, color: Colors.grey),
-                              Text("Back", style: TextStyle(color: Colors.grey, fontSize: 18)),
+                              Icon(Icons.arrow_back,
+                                  size: 25, color: Colors.black),
                             ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                  
+
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -74,13 +74,16 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
                         children: [
                           const SizedBox(height: 20),
                           const Text("Thêm danh mục",
-                              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                              style: TextStyle(
+                                  fontSize: 26, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 10),
-                          const Text("Phân loại sản phẩm giúp bạn quản lý kho dễ dàng hơn.",
-                              style: TextStyle(color: Colors.grey, fontSize: 14)),
-                          
+                          const Text(
+                              "Phân loại sản phẩm giúp bạn quản lý kho dễ dàng hơn.",
+                              style:
+                                  TextStyle(color: Colors.grey, fontSize: 14)),
+
                           const SizedBox(height: 40),
-                          
+
                           // Form nhập liệu
                           Container(
                             padding: const EdgeInsets.all(20),
@@ -92,10 +95,11 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
                               controller: _nameController,
                               autofocus: true,
                               decoration: InputDecoration(
-                                hintText: "Tên danh mục (Vd: Điện tử, Đồ gia dụng...)",
+                                hintText: "Tên danh mục (Vd: Nước, sữa, mì...)",
                                 fillColor: Colors.white,
                                 filled: true,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 20, vertical: 18),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(30),
                                   borderSide: BorderSide.none,
@@ -103,9 +107,9 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
                               ),
                             ),
                           ),
-                          
+
                           const SizedBox(height: 50),
-                          
+
                           // Button lưu
                           SizedBox(
                             width: double.infinity,

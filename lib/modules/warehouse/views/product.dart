@@ -74,7 +74,7 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // Danh sách Tags phân loại lấy động + Đếm số lượng + Tương tác lọc 
+  // Danh sách Tags phân loại lấy động + Đếm số lượng + Tương tác lọc
   Widget _buildCategoryTags() {
     return SizedBox(
       height: 45,
@@ -82,8 +82,7 @@ class _ProductBodyState extends State<ProductBody> {
         stream: DatabaseService().categories,
         builder: (context, catSnapshot) {
           return StreamBuilder<Map<String, int>>(
-            stream:
-                DatabaseService().categoryCounts, 
+            stream: DatabaseService().categoryCounts,
             builder: (context, countSnapshot) {
               List<String> displayCategories = ["Phân loại"];
               if (catSnapshot.hasData) {
@@ -200,7 +199,7 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // Chi tiết từng thẻ sản phẩm 
+  // Chi tiết từng thẻ sản phẩm
   Widget _buildProductCard(Product product, BuildContext context) {
     return Container(
       width: 150,
@@ -209,7 +208,7 @@ class _ProductBodyState extends State<ProductBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GestureDetector(
-            onLongPress: () => _confirmDelete(context, product.id),
+            // onLongPress: () => _confirmDelete(context, product.id),
             onTap: () => Get.to(() => ProductDetailPage(product: product)),
             child: Container(
               height: 180,
@@ -242,7 +241,7 @@ class _ProductBodyState extends State<ProductBody> {
             overflow: TextOverflow.ellipsis,
           ),
           Text(
-            "${product.price} vnđ",
+            "${CurrencyFormat.format(product.price)}",
             style: const TextStyle(
                 fontWeight: FontWeight.w600, color: Colors.lightBlue),
           ),
@@ -254,8 +253,7 @@ class _ProductBodyState extends State<ProductBody> {
   void _confirmDelete(BuildContext context, String id) {
     Get.dialog(
       Dialog(
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(30)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
         backgroundColor: Colors.white,
         child: Padding(
           padding: const EdgeInsets.all(25),

@@ -1,90 +1,197 @@
 import 'package:ezbiz/models/product_model.dart';
 import 'package:ezbiz/models/supplier_model.dart';
 import 'package:ezbiz/modules/supplier/views/edit_supplier_page.dart';
-// Đảm bảo bạn đã import trang chi tiết sản phẩm
-import 'package:ezbiz/modules/warehouse/views/product_detail.dart'; 
+import 'package:ezbiz/modules/warehouse/views/product_detail.dart';
 import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:intl/intl.dart';
 
-class SupplierDetailPage extends StatelessWidget {
+class SupplierDetailPage extends StatefulWidget {
   final Supplier supplier;
   const SupplierDetailPage({super.key, required this.supplier});
 
   @override
+  State<SupplierDetailPage> createState() => _SupplierDetailPageState();
+}
+
+class _SupplierDetailPageState extends State<SupplierDetailPage> {
+  late Supplier _currentSupplier;
+  final Color primaryColor = const Color(0xFF2211C2);
+
+  @override
+  void initState() {
+    super.initState();
+    _currentSupplier = widget.supplier;
+  }
+
+  // --- LOGIC XỬ LÝ SỰ KIỆN ---
+  void _onEditSupplier() async {
+    final result =
+        await Get.to(() => EditSupplierPage(supplier: _currentSupplier));
+    if (result != null && result is Supplier) {
+      setState(() {
+        _currentSupplier = result;
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: Text(supplier.name),
+        title: const Text("Hồ sơ Nhà cung cấp",
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
+        elevation: 0.5,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new,
+              color: Colors.black, size: 20),
+          onPressed: () => Get.back(),
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.edit_note, size: 28),
-            onPressed: () {
-              Get.to(() => EditSupplierPage(supplier: supplier));
-            },
+            onPressed: _onEditSupplier,
+            // Bạn có thể chọn Icons.edit_square hoặc Icons.edit tùy sở thích
+            icon: Icon(Icons.edit, color: Colors.black, size: 24),
+            tooltip: "Chỉnh sửa", // Hiển thị chữ khi nhấn giữ (tốt cho UX)
           ),
+          const SizedBox(width: 8), // Khoảng cách nhỏ với mép màn hình
         ],
       ),
       body: Column(
         children: [
-          // 1. Thông tin nhà cung cấp
+          // --- PHẦN 1: THÔNG TIN CƠ BẢN ---
           Container(
-            padding: const EdgeInsets.all(20),
-            child: Row(
+            color: Colors.white,
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 25),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: DisplayImage(
-                      imageUrl: supplier.imageUrl, width: 100, height: 100),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Hero(
+                      tag: _currentSupplier.id,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(15),
+                        child: DisplayImage(
+                            imageUrl: _currentSupplier.imageUrl,
+                            width: 80,
+                            height: 80),
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_currentSupplier.name,
+                              style: const TextStyle(
+                                  fontSize: 22, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 8),
+                          // Hiển thị danh mục bằng chữ đậm màu tím
+                          _currentSupplier.categories.isEmpty
+                              ? const Text("Chưa phân loại",
+                                  style: TextStyle(color: Colors.grey))
+                              : Text(
+                                  _currentSupplier.categories.join(" • "),
+                                  style: TextStyle(
+                                      color: primaryColor,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14),
+                                ),
+                        ],
+                      ),
+                    )
+                  ],
                 ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(supplier.name,
-                          style: const TextStyle(
-                              fontSize: 22, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 5),
-                      Text("SĐT: ${supplier.phone}",
-                          style: const TextStyle(color: Colors.grey)),
-                      Text("Địa chỉ: ${supplier.address}",
-                          style: const TextStyle(color: Colors.grey),
-                          maxLines: 2),
-                      Text(
-                        "Email: ${supplier.email}",
-                        style: const TextStyle(color: Colors.grey),
-                        maxLines: 2,
-                      )
-                    ],
-                  ),
-                )
+                const SizedBox(height: 25),
+
+                // Thay thế Quick Action Icons bằng khối thông tin liên hệ trực tiếp
+                _buildInfoRow("Số điện thoại", _currentSupplier.phone,
+                    isActionable: true,
+                    onTap: () => launchUrl(
+                        Uri(scheme: 'tel', path: _currentSupplier.phone))),
+                const SizedBox(height: 12),
+                _buildInfoRow("Email liên hệ", _currentSupplier.email,
+                    isActionable: true,
+                    onTap: () => launchUrl(
+                        Uri(scheme: 'mailto', path: _currentSupplier.email))),
               ],
             ),
           ),
-          const Divider(),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 10),
-            child: Text("Sản phẩm cung cấp",
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+
+          const SizedBox(height: 10),
+
+          // --- PHẦN 2: ĐỊA CHỈ & TÀI CHÍNH ---
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  _buildInfoRow("Địa chỉ trụ sở", _currentSupplier.address),
+                  const Divider(height: 30, color: Color(0xFFEEEEEE)),
+                  _buildInfoRow(
+                      "Công nợ hiện tại",
+                      NumberFormat.currency(locale: 'vi_VN', symbol: '₫')
+                          .format(_currentSupplier.debt),
+                      valueColor: (_currentSupplier.debt) > 0
+                          ? Colors.redAccent
+                          : Colors.green,
+                      isBold: true),
+                ],
+              ),
+            ),
           ),
 
-          // 2. Danh sách sản phẩm
+          // --- PHẦN 3: DANH SÁCH SẢN PHẨM ---
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 25, 20, 15),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text("DANH MỤC SẢN PHẨM",
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.2,
+                        color: Colors.grey)),
+                StreamBuilder<List<Product>>(
+                    stream: DatabaseService()
+                        .getProductsBySupplier(_currentSupplier.name),
+                    builder: (context, snapshot) {
+                      int count = snapshot.data?.length ?? 0;
+                      return Text("$count mặt hàng",
+                          style: const TextStyle(
+                              color: Colors.grey, fontSize: 13));
+                    }),
+              ],
+            ),
+          ),
+
           Expanded(
             child: StreamBuilder<List<Product>>(
-              stream: DatabaseService().getProductsBySupplier(supplier.name),
+              stream: DatabaseService()
+                  .getProductsBySupplier(_currentSupplier.name),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (!snapshot.hasData || snapshot.data!.isEmpty) {
                   return const Center(
-                      child: Text("Nhà cung cấp này chưa có sản phẩm trong kho"));
+                      child: Text("Không có sản phẩm nào",
+                          style: TextStyle(color: Colors.grey)));
                 }
 
                 final products = snapshot.data!;
@@ -93,36 +200,101 @@ class SupplierDetailPage extends StatelessWidget {
                   itemCount: products.length,
                   itemBuilder: (context, index) {
                     final p = products[index];
-                    
-                    return ListTile(
-                      // --- THÊM SỰ KIỆN NHẤN TẠI ĐÂY ---
-                      onTap: () {
-                        Get.to(() => ProductDetailPage(product: p));
-                      },
-                      contentPadding: const EdgeInsets.symmetric(vertical: 5),
-                      leading: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: DisplayImage(
-                            imageUrl: p.imageUrl, width: 50, height: 50),
-                      ),
-                      title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text("Tồn kho: ${p.stock}"),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text("${p.price}đ",
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, color: Colors.blue)),
-                          const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey),
-                        ],
-                      ),
-                    );
+                    return _buildProductItem(p);
                   },
                 );
               },
             ),
           )
         ],
+      ),
+    );
+  }
+
+  // --- CÁC WIDGET PHỤ TRỢ (ĐÃ LOẠI BỎ ICON) ---
+
+  // Hiển thị một hàng thông tin Nhãn: Giá trị
+  Widget _buildInfoRow(String label, String value,
+      {Color? valueColor,
+      bool isBold = false,
+      bool isActionable = false,
+      VoidCallback? onTap}) {
+    return InkWell(
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(label,
+                style: const TextStyle(color: Colors.grey, fontSize: 13)),
+          ),
+          Expanded(
+            child: Text(
+              value.isEmpty ? "Chưa cập nhật" : value,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
+                color: isActionable
+                    ? Colors.black
+                    : (valueColor ?? Colors.black87),
+                decoration: isActionable
+                    ? TextDecoration.underline
+                    : TextDecoration.none,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Hiển thị từng sản phẩm trong danh sách
+  Widget _buildProductItem(Product p) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: InkWell(
+        onTap: () => Get.to(() => ProductDetailPage(product: p)),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: DisplayImage(imageUrl: p.imageUrl, width: 50, height: 50),
+            ),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(p.name,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 15)),
+                  const SizedBox(height: 4),
+                  Text("Tồn kho: ${p.stock}",
+                      style: TextStyle(
+                          color: p.stock < 10
+                              ? Colors.redAccent
+                              : Colors.grey[600],
+                          fontSize: 12,
+                          fontWeight: p.stock < 10
+                              ? FontWeight.bold
+                              : FontWeight.normal)),
+                ],
+              ),
+            ),
+            Text(
+              NumberFormat.currency(locale: 'vi_VN', symbol: '₫')
+                  .format(p.price),
+              style:
+                  TextStyle(fontWeight: FontWeight.bold, color: primaryColor),
+            ),
+          ],
+        ),
       ),
     );
   }

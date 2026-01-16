@@ -1,4 +1,4 @@
-import 'package:ezbiz/modules/home/views/profile_page.dart';
+import 'package:ezbiz/modules/profile/views/profile_page.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:ezbiz/models/supplier_model.dart';
+import 'package:ezbiz/modules/category/views/add_category_page.dart';
 import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
@@ -21,61 +22,152 @@ class _EditSupplierPageState extends State<EditSupplierPage> {
   late TextEditingController _emailController;
   late TextEditingController _addressController;
   late TextEditingController _descController;
+  late TextEditingController _debtController;
 
+  // THAY ĐỔI: Chuyển từ String sang List để chứa nhiều danh mục
+  List<String> _selectedCategories = []; 
   File? _newImageFile;
   bool _isLoading = false;
+  final Color primaryColor = const Color(0xFF2211C2);
 
   @override
   void initState() {
     super.initState();
-    // Khởi tạo các controller với dữ liệu cũ
     _nameController = TextEditingController(text: widget.supplier.name);
     _phoneController = TextEditingController(text: widget.supplier.phone);
     _emailController = TextEditingController(text: widget.supplier.email);
     _addressController = TextEditingController(text: widget.supplier.address);
     _descController = TextEditingController(text: widget.supplier.description);
+    _debtController = TextEditingController(text: widget.supplier.debt.toString());
+    
+    // Khởi tạo danh sách danh mục từ dữ liệu hiện có của nhà cung cấp
+    _selectedCategories = List<String>.from(widget.supplier.categories);
   }
 
-  Future<void> _pickImage() async {
-    final pickedFile = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 600,
-      imageQuality: 20,
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _addressController.dispose();
+    _descController.dispose();
+    _debtController.dispose();
+    super.dispose();
+  }
+
+  // --- HÀM CHỌN NHIỀU DANH MỤC (Multi-select Bottom Sheet) ---
+  void _showCategoryPicker() {
+    Get.bottomSheet(
+      StatefulBuilder(builder: (context, setSheetState) {
+        return Container(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.only(topLeft: Radius.circular(30), topRight: Radius.circular(30)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(10))),
+              const SizedBox(height: 15),
+              const Text("Chọn các phân loại", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Divider(),
+              Flexible(
+                child: StreamBuilder<List<String>>(
+                  stream: DatabaseService().getExistingCategories(),
+                  builder: (context, snapshot) {
+                    List<String> categories = snapshot.data ?? [];
+                    return ListView(
+                      shrinkWrap: true,
+                      children: [
+                        ...categories.map((cat) => CheckboxListTile(
+                          title: Text(cat),
+                          value: _selectedCategories.contains(cat),
+                          activeColor: primaryColor,
+                          onChanged: (bool? value) {
+                            // Cập nhật trạng thái cho cả BottomSheet và Trang chính
+                            setSheetState(() {
+                              if (value == true) {
+                                _selectedCategories.add(cat);
+                              } else {
+                                _selectedCategories.remove(cat);
+                              }
+                            });
+                            setState(() {}); 
+                          },
+                        )),
+                        const Divider(),
+                        ListTile(
+                          leading: const Icon(Icons.add_circle_outline, color: Colors.orange),
+                          title: const Text("Thêm danh mục mới", style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                          onTap: () {
+                            Get.back();
+                            Get.to(() => const AddCategoryPage());
+                          },
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: () => Get.back(),
+                    style: ElevatedButton.styleFrom(backgroundColor: primaryColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                    child: const Text("XÁC NHẬN", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              )
+            ],
+          ),
+        );
+      }),
+      isScrollControlled: true,
     );
-    if (pickedFile != null) setState(() => _newImageFile = File(pickedFile.path));
   }
 
+  // --- CẬP NHẬT DỮ LIỆU ---
   void _updateSupplier() async {
-    if (_nameController.text.isEmpty || _phoneController.text.isEmpty) {
-      Get.snackbar("Lỗi", "Tên và số điện thoại không được để trống");
+    if (_nameController.text.trim().isEmpty || _phoneController.text.trim().isEmpty) {
+      Get.snackbar("Thiếu thông tin", "Tên và Số điện thoại là bắt buộc", 
+          backgroundColor: Colors.orange, colorText: Colors.white);
       return;
     }
 
     setState(() => _isLoading = true);
-    
-    // Nếu có chọn ảnh mới thì convert sang Base64, nếu không thì giữ lại imageUrl cũ
-    String? finalImageUrl = widget.supplier.imageUrl;
-    if (_newImageFile != null) {
-      finalImageUrl = base64Encode(_newImageFile!.readAsBytesSync());
-    }
-
-    Supplier updatedSupplier = Supplier(
-      id: widget.supplier.id, // Quan trọng: Phải giữ nguyên ID cũ
-      name: _nameController.text,
-      phone: _phoneController.text,
-      email: _emailController.text,
-      address: _addressController.text,
-      description: _descController.text,
-      imageUrl: finalImageUrl,
-    );
 
     try {
+      String? finalImageUrl = widget.supplier.imageUrl;
+      if (_newImageFile != null) {
+        finalImageUrl = base64Encode(_newImageFile!.readAsBytesSync());
+      }
+
+      Supplier updatedSupplier = Supplier(
+        id: widget.supplier.id,
+        name: _nameController.text.trim(),
+        phone: _phoneController.text.trim(),
+        email: _emailController.text.trim(),
+        address: _addressController.text.trim(),
+        description: _descController.text.trim(),
+        imageUrl: finalImageUrl,
+        // Gửi danh sách đã chọn (nếu trống thì để mặc định)
+        categories: _selectedCategories.isEmpty ? ["Chưa phân loại"] : _selectedCategories,
+        debt: double.tryParse(_debtController.text) ?? 0.0,
+      );
+
       await DatabaseService().updateSupplier(updatedSupplier);
-      Get.back(); // Quay lại trang chi tiết
-      Get.snackbar("Thành công", "Đã cập nhật thông tin", 
-          backgroundColor: Colors.green, colorText: Colors.white);
+
+      // Trả dữ liệu mới về trang trước
+      Get.back(result: updatedSupplier);
+
+      Get.snackbar("Thành công", "Đã cập nhật thông tin nhà cung cấp",
+          backgroundColor: Colors.green, colorText: Colors.white, snackPosition: SnackPosition.BOTTOM);
     } catch (e) {
-      Get.snackbar("Lỗi", "Không thể cập nhật: $e");
+      Get.snackbar("Lỗi", "Cập nhật thất bại: $e", backgroundColor: Colors.red, colorText: Colors.white);
     } finally {
       setState(() => _isLoading = false);
     }
@@ -85,62 +177,133 @@ class _EditSupplierPageState extends State<EditSupplierPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text("Sửa Nhà Cung Cấp"), foregroundColor: Colors.black, backgroundColor: Colors.white, elevation: 0),
-      body: _isLoading ? const Center(child: CircularProgressIndicator()) : SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            GestureDetector(
-              onTap: _pickImage,
-              child: Container(
-                height: 120, width: 120,
-                decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(60)),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(60),
-                  child: _newImageFile != null 
-                    ? Image.file(_newImageFile!, fit: BoxFit.cover)
-                    : DisplayImage(imageUrl: widget.supplier.imageUrl, width: 120, height: 120),
+      appBar: AppBar(
+        title: const Text("Sửa Nhà Cung Cấp", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black)),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(icon: const Icon(Icons.close, color: Colors.black), onPressed: () => Get.back()),
+      ),
+      body: Stack(
+        children: [
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 10, 24, 120),
+            child: Column(
+              children: [
+                // Ảnh đại diện (giữ nguyên logic của bạn)
+                Center(
+                  child: Stack(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: primaryColor.withOpacity(0.1), width: 5)),
+                        child: CircleAvatar(
+                          radius: 60,
+                          backgroundColor: Colors.grey[100],
+                          backgroundImage: _newImageFile != null ? FileImage(_newImageFile!) : null,
+                          child: _newImageFile == null 
+                              ? ClipOval(child: DisplayImage(imageUrl: widget.supplier.imageUrl, width: 120, height: 120)) 
+                              : null,
+                        ),
+                      ),
+                      Positioned(bottom: 0, right: 4,
+                        child: GestureDetector(
+                          onTap: () async {
+                            final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 600, imageQuality: 50);
+                            if (picked != null) setState(() => _newImageFile = File(picked.path));
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(color: primaryColor, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                            child: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(height: 30),
+
+                _buildField(_nameController, "Tên nhà cung cấp", Icons.business_outlined),
+                _buildField(_phoneController, "Số điện thoại", Icons.phone_android_outlined, isPhone: true),
+
+                // HIỂN THỊ DANH SÁCH DANH MỤC DẠNG CHIP
+                GestureDetector(
+                  onTap: _showCategoryPicker,
+                  child: Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(color: const Color(0xFFF2F0F5), borderRadius: BorderRadius.circular(20)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text("Phân loại hàng cung cấp", style: TextStyle(color: Colors.grey, fontSize: 11)),
+                        const SizedBox(height: 8),
+                        _selectedCategories.isEmpty
+                            ? Text("Nhấn để chọn danh mục", style: TextStyle(color: Colors.grey[600], fontSize: 15))
+                            : Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: _selectedCategories.map((cat) => Chip(
+                                      label: Text(cat, style: const TextStyle(fontSize: 12, color: Colors.white)),
+                                      backgroundColor: primaryColor,
+                                      deleteIcon: const Icon(Icons.close, size: 14, color: Colors.white),
+                                      onDeleted: () {
+                                        setState(() {
+                                          _selectedCategories.remove(cat);
+                                        });
+                                      },
+                                    )).toList(),
+                              ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                _buildField(_emailController, "Email liên hệ", Icons.email_outlined),
+                _buildField(_addressController, "Địa chỉ trụ sở", Icons.map_outlined),
+                _buildField(_debtController, "Số tiền nợ (VNĐ)", Icons.account_balance_wallet_outlined, isPhone: true),
+                _buildField(_descController, "Ghi chú thêm", Icons.notes_outlined, maxLines: 3),
+              ],
+            ),
+          ),
+          
+          // Nút Lưu cố định ở dưới cùng
+          Positioned(
+            bottom: 20, left: 24, right: 24,
+            child: SizedBox(
+              height: 55,
+              child: ElevatedButton(
+                onPressed: _isLoading ? null : _updateSupplier,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryColor, elevation: 4,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                ),
+                child: _isLoading 
+                    ? const CircularProgressIndicator(color: Colors.white) 
+                    : const Text("LƯU THAY ĐỔI", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
               ),
             ),
-            const SizedBox(height: 10),
-            const Text("Chạm để thay ảnh", style: TextStyle(color: Colors.grey, fontSize: 12)),
-            const SizedBox(height: 30),
-            _buildField(_nameController, "Tên nhà cung cấp", Icons.business),
-            _buildField(_phoneController, "Số điện thoại", Icons.phone, isPhone: true),
-            _buildField(_emailController, "Email", Icons.email),
-            _buildField(_addressController, "Địa chỉ", Icons.location_on),
-            _buildField(_descController, "Ghi chú", Icons.description, maxLines: 3),
-            const SizedBox(height: 40),
-            SizedBox(
-              width: double.infinity, height: 55,
-              child: ElevatedButton(
-                onPressed: _updateSupplier,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.black, // Màu khác để phân biệt với nút Thêm
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30))
-                ),
-                child: const Text("Cập Nhật Thông Tin", style: TextStyle(color: Colors.white, fontSize: 18)),
-              ),
-            )
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildField(TextEditingController controller, String hint, IconData icon, {bool isPhone = false, int maxLines = 1}) {
+  Widget _buildField(TextEditingController controller, String label, IconData icon, {bool isPhone = false, int maxLines = 1}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: TextField(
         controller: controller,
-        keyboardType: isPhone ? TextInputType.phone : TextInputType.text,
+        keyboardType: isPhone ? TextInputType.number : TextInputType.text,
         maxLines: maxLines,
         decoration: InputDecoration(
-          prefixIcon: Icon(icon, color: Colors.grey),
-          hintText: hint,
+          labelText: label, labelStyle: const TextStyle(color: Colors.grey, fontSize: 14),
+          prefixIcon: Icon(icon, color: Colors.grey[600], size: 22),
           filled: true, fillColor: const Color(0xFFF2F0F5),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: primaryColor.withOpacity(0.5))),
+          contentPadding: const EdgeInsets.symmetric(vertical: 15),
         ),
       ),
     );

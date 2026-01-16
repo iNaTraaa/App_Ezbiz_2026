@@ -1,4 +1,6 @@
 import 'package:ezbiz/modules/category/views/category_list_page.dart';
+import 'package:ezbiz/modules/checkout/views/checkout_page.dart';
+import 'package:ezbiz/modules/import_export/views/inventory_history_page.dart';
 import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -38,6 +40,7 @@ class BodyMainPage extends StatelessWidget {
                 "Quản lí nhập/\nxuất kho",
                 Colors.red,
                 onTap: () {
+                  Get.to(() => const InventoryHistoryPage());
                 },
               ),
               _buildMenuItem(
@@ -50,8 +53,11 @@ class BodyMainPage extends StatelessWidget {
               ),
               _buildMenuItem(
                 Icons.assignment_outlined,
-                "Lập phiếu\nnhập xuất",
+                "Lập phiếu\nbán hàng",
                 Colors.teal,
+                onTap: () {
+                  Get.to(() => const CheckoutPage());
+                },
               ),
               _buildMenuItem(
                 Icons.bar_chart_outlined,
@@ -76,7 +82,7 @@ class BodyMainPage extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(25),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF5F9), 
+        color: const Color(0xFFFFF5F9),
         borderRadius: BorderRadius.circular(25),
         boxShadow: [
           BoxShadow(
@@ -113,11 +119,11 @@ class BodyMainPage extends StatelessWidget {
     );
   }
 
-  // Widget cho từng ô Menu 
+  // Widget cho từng ô Menu
   Widget _buildMenuItem(IconData icon, String title, Color color,
       {VoidCallback? onTap}) {
     return GestureDetector(
-      onTap: onTap, 
+      onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,

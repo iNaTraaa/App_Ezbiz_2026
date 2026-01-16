@@ -1,0 +1,362 @@
+import 'package:ezbiz/models/product_model.dart';
+import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/warehouse/views/add_product.dart';
+import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+class StockTransactionPage extends StatefulWidget {
+  const StockTransactionPage({super.key});
+
+  @override
+  State<StockTransactionPage> createState() => _StockTransactionPageState();
+}
+
+class _StockTransactionPageState extends State<StockTransactionPage> {
+  final DatabaseService _dbService = DatabaseService();
+  final TextEditingController _qtyController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+
+  Product? _selectedProduct;
+  String _transactionType = 'import'; // 'import' hoặc 'export'
+  double _totalValue = 0;
+  bool _isLoading = false;
+
+  // Logic tính toán tiền
+  void _calculateTotal(String value) {
+    int qty = int.tryParse(value) ?? 0;
+    if (_selectedProduct != null) {
+      setState(() {
+        _totalValue = qty * _selectedProduct!.price;
+      });
+    }
+  }
+
+  // Logic xử lý lưu giao dịch
+  void _handleConfirm() async {
+    if (_selectedProduct == null) {
+      Get.snackbar("Lỗi", "Vui lòng chọn sản phẩm",
+          backgroundColor: Colors.orange);
+      return;
+    }
+    int qty = int.tryParse(_qtyController.text) ?? 0;
+    if (qty <= 0) {
+      Get.snackbar("Lỗi", "Số lượng phải lớn hơn 0",
+          backgroundColor: Colors.orange);
+      return;
+    }
+
+    // Kiểm tra tồn kho nếu là xuất
+    if (_transactionType == 'export' && qty > _selectedProduct!.stock) {
+      Get.snackbar("Lỗi",
+          "Không đủ hàng trong kho (Hiện có: ${_selectedProduct!.stock})",
+          backgroundColor: Colors.redAccent, colorText: Colors.white);
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      await _dbService.processStockChange(
+        product: _selectedProduct!,
+        quantity: qty,
+        type: _transactionType,
+        note: _noteController.text,
+      );
+      Get.back();
+      Get.snackbar("Thành công", "Giao dịch kho đã được ghi lại",
+          backgroundColor: Colors.green, colorText: Colors.white);
+    } catch (e) {
+      Get.snackbar("Lỗi", "Giao dịch thất bại: $e");
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.black),
+          onPressed: () => Get.back(),
+        ),
+        title: const Text("Giao dịch kho",
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Chọn loại dịch vụ
+                  _buildTypeSelector(),
+                  const SizedBox(height: 30),
+
+                  // Chọn sản phẩm
+                  _buildSectionTitle("Sản phẩm"),
+                  _buildProductPicker(),
+                  const SizedBox(height: 25),
+
+                  // Nhập số lượng || ghi chú
+                  _buildSectionTitle("Thông tin chi tiết"),
+                  _buildInputGroup([
+                    _buildQuantityField(),
+                    _buildTextField(_noteController, "Ghi chú"),
+                  ]),
+                  const SizedBox(height: 30),
+
+                  // Tính tiền
+                  _buildSummaryCard(),
+                  const SizedBox(height: 40),
+
+                  // Button xác nhận
+                  _buildConfirmButton(),
+                ],
+              ),
+            ),
+    );
+  }
+
+  // Widgets components
+  Widget _buildTypeSelector() {
+    return Row(
+      children: [
+        _typeButton("Nhập kho", 'import', Colors.green),
+        const SizedBox(width: 15),
+        _typeButton("Xuất kho", 'export', Colors.orange),
+      ],
+    );
+  }
+
+  Widget _typeButton(String label, String type, Color color) {
+    bool isSelected = _transactionType == type;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _transactionType = type),
+        child: Container(
+          height: 50,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected ? color : const Color(0xFFF2F0F5),
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  color: isSelected ? Colors.white : Colors.grey,
+                  fontWeight: FontWeight.bold)),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProductPicker() {
+    return GestureDetector(
+      onTap: _showProductSelectionSheet,
+      child: Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+            color: const Color(0xFFF2F0F5),
+            borderRadius: BorderRadius.circular(20)),
+        child: Row(
+          children: [
+            if (_selectedProduct != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: DisplayImage(
+                    imageUrl: _selectedProduct!.imageUrl,
+                    width: 50,
+                    height: 50),
+              )
+            else
+              const Icon(Icons.inventory_2_outlined,
+                  color: Colors.grey, size: 40),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_selectedProduct?.name ?? "Chưa chọn sản phẩm",
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 16)),
+                  if (_selectedProduct != null)
+                    Text("Tồn kho hiện tại: ${_selectedProduct!.stock}",
+                        style:
+                            const TextStyle(color: Colors.blue, fontSize: 13)),
+                ],
+              ),
+            ),
+            const Icon(Icons.search, color: Colors.grey),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuantityField() {
+    return TextField(
+      controller: _qtyController,
+      keyboardType: TextInputType.number,
+      onChanged: _calculateTotal,
+      decoration: InputDecoration(
+        hintText: "Số lượng",
+        prefixIcon: const Icon(Icons.edit_calendar_outlined),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(15),
+            borderSide: BorderSide.none),
+      ),
+    );
+  }
+
+  Widget _buildSummaryCard() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: _transactionType == 'import'
+            ? Colors.green.shade50
+            : Colors.orange.shade50,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+            color: _transactionType == 'import'
+                ? Colors.green.shade100
+                : Colors.orange.shade100),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text("Tổng giá trị:",
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+          Text("${_totalValue.toStringAsFixed(0)} vnđ",
+              style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: _transactionType == 'import'
+                      ? Colors.green
+                      : Colors.orange)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConfirmButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 60,
+      child: ElevatedButton(
+        onPressed: _handleConfirm,
+        style: ElevatedButton.styleFrom(
+          // Thay đổi màu sắc dựa trên loại giao dịch
+          backgroundColor:
+              _transactionType == 'import' ? Colors.green : Colors.orange,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          elevation: 2,
+        ),
+        child: Text(
+          _transactionType == 'import'
+              ? "Xác nhận nhập kho"
+              : "Xác nhận xuất kho",
+          style: const TextStyle(
+              color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
+  }
+
+  // Chọn sản phẩm
+  void _showProductSelectionSheet() async {
+    final products = await _dbService.products.first;
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+        child: Column(
+          children: [
+            const Text("Chọn sản phẩm",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 15),
+            Expanded(
+              child: ListView(
+                children: [
+                  // Hiển thị danh sách sản phẩm hiện có
+                  ...products
+                      .map((p) => ListTile(
+                            leading: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: DisplayImage(
+                                    imageUrl: p.imageUrl,
+                                    width: 40,
+                                    height: 40)),
+                            title: Text(p.name),
+                            subtitle:
+                                Text("Giá: ${p.price}đ - Tồn: ${p.stock}"),
+                            onTap: () {
+                              setState(() {
+                                _selectedProduct = p;
+                                _calculateTotal(_qtyController.text);
+                              });
+                              Get.back();
+                            },
+                          ))
+                      .toList(),
+
+                  const Divider(),
+                  // Button thêm sản phẩm mới
+                  ListTile(
+                    leading: const Icon(Icons.add_circle_outline,
+                        color: Color(0xFF2211C2), size: 30),
+                    title: const Text("Thêm sản phẩm mới hoàn toàn",
+                        style: TextStyle(
+                            color: Color(0xFF2211C2),
+                            fontWeight: FontWeight.bold)),
+                    subtitle:
+                        const Text("Dành cho hàng mới về chưa có trong kho"),
+                    onTap: () {
+                      Get.back();
+                      Get.to(() =>
+                          const AddProductPage()); // Chuyển sang trang tạo SP
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Các widget phụ trợ khác
+  Widget _buildSectionTitle(String title) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(title,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)));
+  Widget _buildInputGroup(List<Widget> children) => Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+          color: const Color(0xFFF2F0F5),
+          borderRadius: BorderRadius.circular(25)),
+      child: Column(children: children));
+  Widget _buildTextField(TextEditingController controller, String hint) =>
+      Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: TextField(
+              controller: controller,
+              decoration: InputDecoration(
+                  hintText: hint,
+                  fillColor: Colors.white,
+                  filled: true,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: BorderSide.none))));
+}
