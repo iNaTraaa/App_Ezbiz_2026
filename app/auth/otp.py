@@ -3,12 +3,12 @@ import random
 import time
 from typing import Dict
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import FastAPI, HTTPException, BackgroundTasks, APIRouter
 from pydantic import BaseModel, EmailStr
 from fastapi_mail import ConnectionConfig, FastMail, MessageSchema, MessageType
 from datetime import datetime, timedelta
 
-
+router = APIRouter()
 #  Load file .env ngay khi khởi động
 load_dotenv()
 print(f"DEBUG: Email đang dùng là {os.getenv('MAIL_USERNAME')}")
@@ -45,7 +45,7 @@ async def send_otp_email(email: str, otp: str):
     )
     fm = FastMail(conf)
     await fm.send_message(message)
-@app.post("/auth/send-otp")
+@router.post("/auth/send-otp")
 async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
     email = data.email
     now = datetime.now()
@@ -78,7 +78,7 @@ async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
 
 
 
-@app.post("/auth/verify-otp")
+@router.post("/auth/verify-otp")
 async def verify_otp(data: VerifyOTPSchema):
     user_otp_data = otp_db.get(data.email)
     
