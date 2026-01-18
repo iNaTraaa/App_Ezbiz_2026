@@ -1,6 +1,6 @@
-import 'package:ezbiz/components/PdfInvoiceService.dart';
-import 'package:ezbiz/models/transaction_model.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/core/widgets/pdf_invoice_service.dart';
+import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
+import 'package:ezbiz/modules/import_export/controllers/transaction_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -210,7 +210,8 @@ class TransactionDetailPage extends StatelessWidget {
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () {
-                        DatabaseService().deleteTransaction(transaction.id);
+                        TransactionController()
+                            .deleteTransaction(transaction.id);
                         Get.back(); // Đóng dialog
                         Get.back(); // Quay về trang lịch sử
                         Get.snackbar("Thành công", "Đã xóa bản ghi giao dịch",

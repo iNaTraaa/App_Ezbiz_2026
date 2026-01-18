@@ -1,5 +1,6 @@
-import 'package:ezbiz/models/product_model.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/warehouse/models/product_model.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
+import 'package:ezbiz/modules/import_export/controllers/transaction_controller.dart';
 import 'package:ezbiz/modules/warehouse/views/add_product.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
@@ -13,7 +14,8 @@ class StockTransactionPage extends StatefulWidget {
 }
 
 class _StockTransactionPageState extends State<StockTransactionPage> {
-  final DatabaseService _dbService = DatabaseService();
+  final ProductController _productController = ProductController();
+  final TransactionController _transactionController = TransactionController();
   final TextEditingController _qtyController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
 
@@ -56,7 +58,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
 
     setState(() => _isLoading = true);
     try {
-      await _dbService.processStockChange(
+      await _transactionController.processStockChange(
         product: _selectedProduct!,
         quantity: qty,
         type: _transactionType,
@@ -273,7 +275,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
 
   // Chọn sản phẩm
   void _showProductSelectionSheet() async {
-    final products = await _dbService.products.first;
+    final products = await _productController.products.first;
     Get.bottomSheet(
       Container(
         padding: const EdgeInsets.all(20),

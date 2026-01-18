@@ -1,8 +1,12 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:ezbiz/config.dart';
+import 'package:ezbiz/core/constants/app_config.dart';
 
+// Lớp này dùng để gửi và xác thực mã OTP qua email
+// Sử dụng API backend để gửi và kiểm tra OTP
 class OtpService {
+  // Gửi mã OTP đến email người dùng
+  // Trả về true nếu gửi thành công, false nếu thất bại
   static Future<bool> resendOtp(String email) async {
     try {
       final response = await http.post(
@@ -14,7 +18,6 @@ class OtpService {
         print("OTP Sent Successfully");
         return true;
       } else {
-        // In ra lỗi để debug (ví dụ: lỗi 429 - spam)
         print("Failed to send OTP: ${response.body}");
         return false;
       }
@@ -24,6 +27,8 @@ class OtpService {
     }
   }
 
+  // Xác thực mã OTP người dùng nhập vào
+  // Trả về true nếu OTP đúng, false nếu sai
   static Future<bool> verifyOtp(String email, String otp) async {
     try {
       final response = await http.post(

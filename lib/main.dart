@@ -1,4 +1,4 @@
-import 'package:ezbiz/components/notify_payment_page.dart';
+import 'package:ezbiz/core/widgets/notify_payment_service.dart';
 import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/home/views/splash_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -10,15 +10,15 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 1. Khởi tạo Firebase
+  // Khởi tạo Firebase
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // 2. Inject AuthController sớm để các trang có thể sử dụng ngay
+  // Inject AuthController sớm để các trang có thể sử dụng ngay
   Get.put(AuthController());
 
-  // 3. Kiểm tra quyền sau khi UI đã ổn định hoàn toàn (Delay 1.5s để an toàn hơn)
+  //  Kiểm tra quyền sau khi UI đã ổn định hoàn toàn 
   // Việc này giúp tránh xung đột với tiến trình khởi tạo Token của Firebase Messaging
   Future.delayed(const Duration(milliseconds: 1500), () {
     NotificationService.checkAndInitNotification();
@@ -58,10 +58,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             await NotificationListenerService.isPermissionGranted() ?? false;
 
         if (isGranted) {
-          print("🔄 [SYSTEM] Quyền đã được kích hoạt thành công!");
+          print("Quyền notify listener đã được kích hoạt thành công!");
           NotificationService.checkAndInitNotification();
         } else {
-          print("⚠️ [SYSTEM] Người dùng quay lại nhưng vẫn chưa cấp quyền.");
+          print(" Người dùng quay lại nhưng vẫn chưa cấp quyền.");
         }
       });
     }
@@ -76,9 +76,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2211C2)),
         useMaterial3: true,
       ),
-
-      // 4. Đăng ký Routes để tránh lỗi "Could not find a generator for route"
-
       home: const SplashScreen(),
     );
   }

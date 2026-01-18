@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezbiz/modules/auth/views/login.dart';
 
+// Màn hình khởi động - hiển thị logo và kiểm tra trạng thái đăng nhập
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -16,24 +17,25 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    // Hàm xử lý điều hướng
+    // Gọi hàm kiểm tra trạng thái đăng nhập
     _checkLoginStatus();
   }
 
+  // Hàm kiểm tra xem người dùng đã đăng nhập chưa
   void _checkLoginStatus() async {
-    // Chờ 2 giây để hiển thị tên app
+    // Chờ 1 giây để hiển thị logo
     await Future.delayed(const Duration(seconds: 1));
 
-    // Khởi tạo SharedPreferences để đọc dữ liệu
+    // Khởi tạo SharedPreferences để đọc token đã lưu
     SharedPreferences prefs = await SharedPreferences.getInstance();
 
-    // Đọc Token và trạng thái đã lưu
+    // Lấy token và trạng thái đăng nhập đã lưu
     String? token = prefs.getString('user_token');
     bool isLoggedIn = prefs.getBool('is_logged_in') ?? false;
 
     // Kiểm tra điều kiện tự động đăng nhập
     if (token != null && isLoggedIn) {
-      // Nếu đã có token và đang ở trạng thái đăng nhập, vào thẳng HomePage
+      // Nếu đã có token và đang ở trạng thái đăng nhập, vào thẳng MainPage
       Get.offAll(() => const MainPage());
     } else {
       // Nếu không thỏa mãn, chuyển sang trang Login

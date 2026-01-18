@@ -1,10 +1,11 @@
-import 'package:ezbiz/components/body_main_page.dart';
-import 'package:ezbiz/components/fab_bottom_nav_bar.dart';
-import 'package:ezbiz/components/header.dart';
+import 'package:ezbiz/core/widgets/body_main_page.dart';
+import 'package:ezbiz/core/widgets/fab_bottom_nav_bar.dart';
+import 'package:ezbiz/core/widgets/header.dart';
 import 'package:ezbiz/modules/profile/views/profile_page.dart';
 import 'package:ezbiz/modules/warehouse/views/product.dart';
 import 'package:flutter/material.dart';
 
+// Trang chính của ứng dụng - chứa thanh điều hướng và các tab
 class MainPage extends StatefulWidget {
   const MainPage({super.key});
 
@@ -13,11 +14,13 @@ class MainPage extends StatefulWidget {
 }
 
 class _MainPageState extends State<MainPage> {
+  // Chỉ số tab hiện tại (mặc định là tab đầu tiên)
   int _currentIndex = 0;
 
-  // Tiêu đề index 0 để trống vì đã có phần "Chào bạn..."
+  // Tiêu đề của từng tab - index 0 để trống vì đã có phần "Chào bạn..."
   final List<String> _title = ["", "Phân Tích", "Nhà Kho", "Cá nhân"];
 
+  // Danh sách các màn hình tương ứng với từng tab
   final List<Widget> _screens = [
     const BodyMainPage(),
     const Center(child: Text("Màn hình Phân tích")),

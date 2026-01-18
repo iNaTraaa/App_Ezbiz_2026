@@ -1,16 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:ezbiz/models/product_model.dart';
-import 'package:ezbiz/models/supplier_model.dart';
-import 'package:ezbiz/models/category_model.dart';
+import 'package:ezbiz/modules/warehouse/models/product_model.dart';
+import 'package:ezbiz/modules/supplier/models/supplier_model.dart';
+import 'package:ezbiz/modules/category/models/category_model.dart';
 import 'package:ezbiz/modules/category/views/add_category_page.dart';
 import 'package:ezbiz/modules/supplier/views/add_supplier_page.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
+import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
+import 'package:ezbiz/modules/category/controllers/category_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:image_picker/image_picker.dart';
 
+// Trang thêm sản phẩm mới vào kho - hỗ trợ quét mã vạch và chọn ảnh
 class AddProductPage extends StatefulWidget {
   const AddProductPage({super.key});
 
@@ -19,21 +22,32 @@ class AddProductPage extends StatefulWidget {
 }
 
 class _AddProductPageState extends State<AddProductPage> {
+  // Các controller điều khiển ô nhập liệu
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _skuController = TextEditingController();
   final TextEditingController _priceController = TextEditingController();
   final TextEditingController _stockController = TextEditingController();
   final TextEditingController _descController = TextEditingController();
 
-  final DatabaseService _dbService = DatabaseService();
+  // Các controller xử lý logic với Firestore
+  final ProductController _productController = ProductController();
+  final SupplierController _supplierController = SupplierController();
+  final CategoryController _categoryController = CategoryController();
+  // Controller cho máy quét mã vạch
   final MobileScannerController scannerController = MobileScannerController();
+  // Picker chọn ảnh từ thư viện
   final ImagePicker _picker = ImagePicker();
 
+  // File ảnh sản phẩm đã chọn
   File? _imageFile;
+  // Trạng thái đang tải
   bool _isLoading = false;
+  // Màu tím chủ đạo
   final Color primaryColor = const Color(0xFF2211C2);
 
+  // Tên nhà cung cấp đã chọn
   String? _selectedSupplierName;
+  // Tên danh mục đã chọn
   String? _selectedCategoryName;
 
   @override
@@ -46,6 +60,7 @@ class _AddProductPageState extends State<AddProductPage> {
     super.dispose();
   }
 
+  // Hàm chọn ảnh sản phẩm từ thư viện (giới hạn kích thước để tiết kiệm dung lượng)
   Future<void> _pickImage() async {
     final XFile? pickedFile = await _picker.pickImage(
       source: ImageSource.gallery,
@@ -55,6 +70,7 @@ class _AddProductPageState extends State<AddProductPage> {
 
     if (pickedFile != null) {
       File file = File(pickedFile.path);
+      // Kiểm tra kích thước file không quá 1MB
       if (file.lengthSync() > 1000000) {
         Get.snackbar("Cảnh báo", "Ảnh quá lớn, vui lòng chọn ảnh khác",
             backgroundColor: Colors.orange, colorText: Colors.white);
@@ -64,9 +80,9 @@ class _AddProductPageState extends State<AddProductPage> {
     }
   }
 
-  // --- PICKER NHÀ CUNG CẤP ---
+  // Hàm hiển thị bottom sheet chọn nhà cung cấp
   void _showSupplierPicker() async {
-    final supplierList = await _dbService.suppliers.first;
+    final supplierList = await _supplierController.suppliers.first;
     _showSupplierSelectionSheet(supplierList);
   }
 
@@ -122,7 +138,7 @@ class _AddProductPageState extends State<AddProductPage> {
 
   // --- PICKER DANH MỤC ---
   void _showCategoryPicker() async {
-    final categoryList = await _dbService.categories.first;
+    final categoryList = await _categoryController.categories.first;
     _showCategorySelectionSheet(categoryList);
   }
 
@@ -292,7 +308,7 @@ class _AddProductPageState extends State<AddProductPage> {
     );
 
     try {
-      await _dbService.addProduct(newProduct);
+      await _productController.addProduct(newProduct);
       Get.back();
       Get.snackbar("Thành công", "Đã thêm sản phẩm vào kho",
           backgroundColor: Colors.green, colorText: Colors.white);

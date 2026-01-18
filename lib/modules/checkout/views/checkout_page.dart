@@ -1,7 +1,7 @@
-import 'package:ezbiz/models/cart_models.dart';
-import 'package:ezbiz/models/product_model.dart';
+import 'package:ezbiz/modules/checkout/models/cart_model.dart';
+import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/checkout/views/paymemt_page.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -160,7 +160,7 @@ class _CheckoutPageState extends State<CheckoutPage>
       final String sku = barcodes.first.rawValue!.trim();
       setState(() => _isScanning = false);
 
-      Product? product = await DatabaseService().getProductBySKU(sku);
+      Product? product = await ProductController().getProductBySKU(sku);
 
       if (product != null) {
         if (_addToCart(product)) {

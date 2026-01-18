@@ -6,7 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:icon_animated/icon_animated.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../models/user_model.dart';
+import 'package:ezbiz/modules/auth/models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/otp_service.dart';
 import './otp_screen.dart';
@@ -195,7 +195,6 @@ class _RegisterPageState extends State<RegisterPage> {
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     final double screenHeight = MediaQuery.of(context).size.height;
@@ -333,8 +332,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         onToggleVisibility: () => setState(() =>
                             _isObscureConfirmPass = !_isObscureConfirmPass),
                         textInputAction: TextInputAction.done,
-                        onSubmitted: (_) =>
-                            _handleRegister(), 
+                        onSubmitted: (_) => _handleRegister(),
                       ),
 
                       const SizedBox(height: 20),
@@ -361,8 +359,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       _buildMainButton(),
                       const SizedBox(height: 30),
                       _buildGoogleButton(),
-                      const SizedBox(
-                          height: 30), 
+                      const SizedBox(height: 30),
                     ],
                   ],
                 ),
@@ -374,7 +371,7 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
-  // Hàm build TextField 
+  // Hàm build TextField
   Widget _buildTextField({
     required String hint,
     required TextEditingController controller,
@@ -383,16 +380,15 @@ class _RegisterPageState extends State<RegisterPage> {
     bool isPasswordField = false,
     VoidCallback? onToggleVisibility,
     TextInputType keyboardType = TextInputType.text,
-    TextInputAction textInputAction =
-        TextInputAction.next, 
-    ValueChanged<String>? onSubmitted, 
+    TextInputAction textInputAction = TextInputAction.next,
+    ValueChanged<String>? onSubmitted,
   }) {
     return TextField(
       controller: controller,
       obscureText: isObscure,
       keyboardType: keyboardType,
-      textInputAction: textInputAction, 
-      onSubmitted: onSubmitted, 
+      textInputAction: textInputAction,
+      onSubmitted: onSubmitted,
       style: const TextStyle(color: Colors.black),
       decoration: InputDecoration(
         hintText: hint,

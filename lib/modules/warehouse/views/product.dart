@@ -1,12 +1,15 @@
-import 'package:ezbiz/models/category_model.dart';
-import 'package:ezbiz/models/product_model.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/category/models/category_model.dart';
+import 'package:ezbiz/modules/warehouse/models/product_model.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
+import 'package:ezbiz/modules/category/controllers/category_controller.dart';
+import 'package:ezbiz/core/utils/currency_format.dart';
 import 'package:ezbiz/modules/warehouse/views/all_product.dart';
 import 'package:ezbiz/modules/warehouse/views/product_detail.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+// Thân trang Nhà Kho - hiển thị sản phẩm theo danh mục và các mục bán chạy
 class ProductBody extends StatefulWidget {
   const ProductBody({super.key});
 
@@ -15,7 +18,7 @@ class ProductBody extends StatefulWidget {
 }
 
 class _ProductBodyState extends State<ProductBody> {
-  // Biến lưu trữ danh mục đang được chọn. Mặc định là "Phân loại"
+  // Danh mục đang được chọn để lọc sản phẩm (mặc định là "Phân loại" - tất cả)
   String _selectedCategory = "Phân loại";
 
   @override
@@ -31,12 +34,12 @@ class _ProductBodyState extends State<ProductBody> {
           // Phần Bán chạy nhất (Hiển thị sản phẩm theo danh mục đã chọn)
           _buildSectionHeader("Bán chạy nhất", context),
           _buildProductHorizontalList(
-              DatabaseService().getFilteredProducts(_selectedCategory)),
+              ProductController().getFilteredProducts(_selectedCategory)),
 
           // Phần Tất cả sản phẩm (Hiển thị sản phẩm theo danh mục đã chọn)
           _buildSectionHeader("Tất cả sản phẩm", context),
           _buildProductHorizontalList(
-              DatabaseService().getFilteredProducts(_selectedCategory)),
+              ProductController().getFilteredProducts(_selectedCategory)),
 
           const SizedBox(height: 100),
         ],
@@ -44,7 +47,7 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // Tiêu đề mục
+  // Widget tiêu đề mục với nút "Xem thêm" chuyển đến trang tất cả sản phẩm
   Widget _buildSectionHeader(String title, BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
@@ -74,15 +77,15 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // Danh sách Tags phân loại lấy động + Đếm số lượng + Tương tác lọc
+  // Widget thanh phân loại - lấy danh mục từ Firestore + đếm số lượng + cho phép lọc
   Widget _buildCategoryTags() {
     return SizedBox(
       height: 45,
       child: StreamBuilder<List<Category>>(
-        stream: DatabaseService().categories,
+        stream: CategoryController().categories,
         builder: (context, catSnapshot) {
           return StreamBuilder<Map<String, int>>(
-            stream: DatabaseService().categoryCounts,
+            stream: CategoryController().categoryCounts,
             builder: (context, countSnapshot) {
               List<String> displayCategories = ["Phân loại"];
               if (catSnapshot.hasData) {
@@ -318,7 +321,7 @@ class _ProductBodyState extends State<ProductBody> {
                       height: 50,
                       child: ElevatedButton(
                         onPressed: () {
-                          DatabaseService().deleteProduct(id);
+                          ProductController().deleteProduct(id);
                           Get.back();
                           Get.snackbar(
                               "Thông báo", "Đã xóa sản phẩm thành công",

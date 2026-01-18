@@ -1,13 +1,14 @@
-import 'package:ezbiz/models/supplier_model.dart';
+import 'package:ezbiz/modules/supplier/models/supplier_model.dart';
 import 'package:ezbiz/modules/supplier/views/add_supplier_page.dart';
 import 'package:ezbiz/modules/supplier/views/supplier_detail_page.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:intl/intl.dart';
 
+// Trang danh sách nhà cung cấp - hiển thị, tìm kiếm và quản lý nhà cung cấp
 class SupplierListPage extends StatefulWidget {
   const SupplierListPage({super.key});
 
@@ -16,10 +17,14 @@ class SupplierListPage extends StatefulWidget {
 }
 
 class _SupplierListPageState extends State<SupplierListPage> {
+  // Chuỗi tìm kiếm hiện tại
   String searchQuery = "";
+  // Controller điều khiển ô tìm kiếm
   final TextEditingController _searchController = TextEditingController();
+  // Màu tím chủ đạo
   final Color primaryColor = const Color(0xFF2211C2);
 
+  // Hàm gọi điện thoại cho nhà cung cấp
   Future<void> _makePhoneCall(String phoneNumber) async {
     final Uri launchUri = Uri(scheme: 'tel', path: phoneNumber);
     if (await canLaunchUrl(launchUri)) {
@@ -30,7 +35,7 @@ class _SupplierListPageState extends State<SupplierListPage> {
     }
   }
 
-  // Hàm xác nhận xóa
+  // Hàm hiển thị hộp thoại xác nhận trước khi xóa nhà cung cấp
   Future<bool?> _confirmDeletion(BuildContext context, String name) async {
     return await Get.dialog<bool>(
       AlertDialog(
@@ -38,9 +43,12 @@ class _SupplierListPageState extends State<SupplierListPage> {
         title: const Text("Xác nhận xóa"),
         content: Text("Bạn có chắc chắn muốn xóa nhà cung cấp '$name' không?"),
         actions: [
-          TextButton(onPressed: () => Get.back(result: false), child: const Text("Hủy")),
+          TextButton(
+              onPressed: () => Get.back(result: false),
+              child: const Text("Hủy")),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () => Get.back(result: true),
             child: const Text("Xóa"),
           ),
@@ -60,7 +68,8 @@ class _SupplierListPageState extends State<SupplierListPage> {
         elevation: 0.5,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black, size: 20),
+          icon: const Icon(Icons.arrow_back_ios_new,
+              color: Colors.black, size: 20),
           onPressed: () => Get.back(),
         ),
         bottom: PreferredSize(
@@ -69,7 +78,8 @@ class _SupplierListPageState extends State<SupplierListPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: TextField(
               controller: _searchController,
-              onChanged: (value) => setState(() => searchQuery = value.toLowerCase()),
+              onChanged: (value) =>
+                  setState(() => searchQuery = value.toLowerCase()),
               decoration: InputDecoration(
                 hintText: "Tìm tên, SĐT hoặc loại hàng...",
                 prefixIcon: Icon(Icons.search, color: primaryColor),
@@ -85,18 +95,17 @@ class _SupplierListPageState extends State<SupplierListPage> {
           ),
         ),
       ),
-
       floatingActionButton: FloatingActionButton(
         backgroundColor: const Color(0xFF2211C2),
         onPressed: () => Get.to(() => const AddSupplierPage()),
         child: const Icon(Icons.add, color: Colors.white),
       ),
-
       body: StreamBuilder<List<Supplier>>(
-        stream: DatabaseService().suppliers,
+        stream: SupplierController().suppliers,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return Center(child: CircularProgressIndicator(color: primaryColor));
+            return Center(
+                child: CircularProgressIndicator(color: primaryColor));
           }
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
             return _buildEmptyState();
@@ -106,11 +115,13 @@ class _SupplierListPageState extends State<SupplierListPage> {
           final suppliers = snapshot.data!.where((s) {
             bool matchesName = s.name.toLowerCase().contains(searchQuery);
             bool matchesPhone = s.phone.contains(searchQuery);
-            bool matchesCategory = s.categories.any((cat) => cat.toLowerCase().contains(searchQuery));
+            bool matchesCategory = s.categories
+                .any((cat) => cat.toLowerCase().contains(searchQuery));
             return matchesName || matchesPhone || matchesCategory;
           }).toList();
 
-          if (suppliers.isEmpty) return const Center(child: Text("Không tìm thấy kết quả"));
+          if (suppliers.isEmpty)
+            return const Center(child: Text("Không tìm thấy kết quả"));
 
           return ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
@@ -121,7 +132,8 @@ class _SupplierListPageState extends State<SupplierListPage> {
               return Dismissible(
                 key: Key(item.id),
                 direction: DismissDirection.endToStart,
-                confirmDismiss: (direction) => _confirmDeletion(context, item.name),
+                confirmDismiss: (direction) =>
+                    _confirmDeletion(context, item.name),
                 background: Container(
                   margin: const EdgeInsets.only(bottom: 15),
                   decoration: BoxDecoration(
@@ -134,12 +146,14 @@ class _SupplierListPageState extends State<SupplierListPage> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.delete_forever, color: Colors.white, size: 30),
-                      Text("Xóa", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))
+                      Text("Xóa",
+                          style: TextStyle(
+                              color: Colors.white, fontWeight: FontWeight.bold))
                     ],
                   ),
                 ),
                 onDismissed: (direction) async {
-                  await DatabaseService().deleteSupplier(item.id);
+                  await SupplierController().deleteSupplier(item.id);
                   Get.snackbar("Thành công", "Đã xóa nhà cung cấp ${item.name}",
                       backgroundColor: Colors.black87, colorText: Colors.white);
                 },
@@ -162,7 +176,8 @@ class _SupplierListPageState extends State<SupplierListPage> {
         children: [
           Icon(Icons.contact_phone_outlined, size: 80, color: Colors.grey[300]),
           const SizedBox(height: 16),
-          const Text("Chưa có nhà cung cấp nào", style: TextStyle(color: Colors.grey, fontSize: 16)),
+          const Text("Chưa có nhà cung cấp nào",
+              style: TextStyle(color: Colors.grey, fontSize: 16)),
         ],
       ),
     );
@@ -219,8 +234,13 @@ class _SupplierListPageState extends State<SupplierListPage> {
                     const SizedBox(height: 4),
                     // HIỂN THỊ DANH SÁCH CATEGORIES NỐI BẰNG DẤU PHẨY
                     Text(
-                      item.categories.isNotEmpty ? item.categories.join(", ") : "Chưa phân loại",
-                      style: TextStyle(color: primaryColor, fontSize: 13, fontWeight: FontWeight.w500),
+                      item.categories.isNotEmpty
+                          ? item.categories.join(", ")
+                          : "Chưa phân loại",
+                      style: TextStyle(
+                          color: primaryColor,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -228,7 +248,8 @@ class _SupplierListPageState extends State<SupplierListPage> {
                 ),
               ),
               IconButton(
-                style: IconButton.styleFrom(backgroundColor: Colors.green.withOpacity(0.1)),
+                style: IconButton.styleFrom(
+                    backgroundColor: Colors.green.withOpacity(0.1)),
                 icon: const Icon(Icons.phone, color: Colors.green, size: 22),
                 onPressed: () => _makePhoneCall(item.phone),
               ),
@@ -238,12 +259,14 @@ class _SupplierListPageState extends State<SupplierListPage> {
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Divider(height: 1, color: Color(0xFFEEEEEE)),
           ),
-          _buildInfoRow(Icons.email_outlined, "Liên hệ:", "${item.phone} • ${item.email}"),
+          _buildInfoRow(Icons.email_outlined, "Liên hệ:",
+              "${item.phone} • ${item.email}"),
           const SizedBox(height: 8),
           _buildInfoRow(
             Icons.account_balance_wallet_outlined,
             "Công nợ:",
-            NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(item.debt ?? 0),
+            NumberFormat.currency(locale: 'vi_VN', symbol: '₫')
+                .format(item.debt ?? 0),
             valueColor: (item.debt ?? 0) > 0 ? Colors.redAccent : Colors.green,
             isBold: true,
           ),
@@ -252,12 +275,14 @@ class _SupplierListPageState extends State<SupplierListPage> {
     );
   }
 
-  Widget _buildInfoRow(IconData icon, String label, String value, {bool isBold = false, Color? valueColor}) {
+  Widget _buildInfoRow(IconData icon, String label, String value,
+      {bool isBold = false, Color? valueColor}) {
     return Row(
       children: [
         Icon(icon, size: 16, color: Colors.grey),
         const SizedBox(width: 8),
-        Text(label, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+        Text(label,
+            style: const TextStyle(color: Colors.black54, fontSize: 13)),
         const SizedBox(width: 8),
         Expanded(
           child: Text(

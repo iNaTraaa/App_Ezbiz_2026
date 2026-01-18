@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:ezbiz/models/product_model.dart';
+import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/category/views/add_category_page.dart';
 import 'package:ezbiz/modules/supplier/views/add_supplier_page.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
+import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
+import 'package:ezbiz/modules/category/controllers/category_controller.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -25,7 +27,9 @@ class _EditProductPageState extends State<EditProductPage> {
   late TextEditingController _stockController;
   late TextEditingController _descController;
 
-  final DatabaseService _dbService = DatabaseService();
+  final ProductController _productController = ProductController();
+  final SupplierController _supplierController = SupplierController();
+  final CategoryController _categoryController = CategoryController();
   final MobileScannerController scannerController = MobileScannerController();
   final ImagePicker _picker = ImagePicker();
 
@@ -68,7 +72,7 @@ class _EditProductPageState extends State<EditProductPage> {
 
   // --- PICKERS (Supplier & Category) ---
   void _showSupplierPicker() async {
-    final supplierList = await _dbService.suppliers.first;
+    final supplierList = await _supplierController.suppliers.first;
     _showPickerSheet(
         "Chọn nhà cung cấp", supplierList.map((s) => s.name).toList(), (val) {
       setState(() => _selectedSupplierName = val);
@@ -76,7 +80,7 @@ class _EditProductPageState extends State<EditProductPage> {
   }
 
   void _showCategoryPicker() async {
-    final categoryList = await _dbService.categories.first;
+    final categoryList = await _categoryController.categories.first;
     _showPickerSheet("Chọn danh mục", categoryList.map((c) => c.name).toList(),
         (val) {
       setState(() => _selectedCategoryName = val);
@@ -176,7 +180,7 @@ class _EditProductPageState extends State<EditProductPage> {
         Get.back();
         setState(() => _isLoading = true);
         try {
-          await _dbService.deleteProduct(widget.product.id);
+          await _productController.deleteProduct(widget.product.id);
           Get.close(2); // Đóng cả dialog và trang edit
           Get.snackbar("Thành công", "Đã xóa sản phẩm khỏi kho",
               backgroundColor: Colors.black87, colorText: Colors.white);
@@ -216,7 +220,7 @@ class _EditProductPageState extends State<EditProductPage> {
     );
 
     try {
-      await _dbService.updateProduct(updatedProduct);
+      await _productController.updateProduct(updatedProduct);
       Get.back(result: updatedProduct); // Trả kết quả mới về trang detail
       Get.snackbar("Thành công", "Đã cập nhật thông tin sản phẩm",
           backgroundColor: Colors.green, colorText: Colors.white);

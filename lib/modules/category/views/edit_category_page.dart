@@ -1,11 +1,13 @@
-import 'package:ezbiz/models/category_model.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/category/models/category_model.dart';
+import 'package:ezbiz/modules/category/controllers/category_controller.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+// Trang chỉnh sửa danh mục - cho phép thay đổi tên danh mục đã có
 class EditCategoryPage extends StatefulWidget {
-  final Category category; 
+  // Danh mục cần chỉnh sửa được truyền từ trang trước
+  final Category category;
 
   const EditCategoryPage({super.key, required this.category});
 
@@ -14,8 +16,11 @@ class EditCategoryPage extends StatefulWidget {
 }
 
 class _EditCategoryPageState extends State<EditCategoryPage> {
+  // Controller điều khiển ô nhập tên mới
   late TextEditingController _nameController;
-  final DatabaseService _dbService = DatabaseService();
+  // Controller xử lý logic với Firestore
+  final CategoryController _categoryController = CategoryController();
+  // Trạng thái đang tải
   bool _isLoading = false;
 
   @override
@@ -25,10 +30,12 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
     _nameController = TextEditingController(text: widget.category.name);
   }
 
-  // Logic cập nhật danh mục
+  // Hàm xử lý cập nhật danh mục vào Firestore
   void _handleUpdateCategory() async {
+    // Lấy tên mới và loại bỏ khoảng trắng thừa
     String newName = _nameController.text.trim();
 
+    // Kiểm tra không được để trống
     if (newName.isEmpty) {
       Get.snackbar("Thông báo", "Tên danh mục không được để trống",
           backgroundColor: Colors.orangeAccent, colorText: Colors.white);
@@ -50,9 +57,11 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
         name: newName,
       );
 
-      await _dbService.updateCategory(updatedCategory);
+      // Gọi controller để cập nhật vào Firestore
+      await _categoryController.updateCategory(updatedCategory);
 
-      Get.back(); 
+      // Quay lại trang trước và thông báo thành công
+      Get.back();
       Get.snackbar("Thành công", "Đã cập nhật tên danh mục",
           backgroundColor: Colors.green, colorText: Colors.white);
     } catch (e) {
@@ -72,7 +81,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
             : Column(
                 children: [
                   const SizedBox(height: 10),
-                  // Header 
+                  // Header
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
@@ -133,7 +142,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
 
                           const SizedBox(height: 50),
 
-                          // Button cập nhật 
+                          // Button cập nhật
                           SizedBox(
                             width: double.infinity,
                             height: 55,

@@ -1,7 +1,8 @@
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/category/controllers/category_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+// Trang thêm danh mục mới - cho phép người dùng tạo danh mục sản phẩm
 class AddCategoryPage extends StatefulWidget {
   const AddCategoryPage({super.key});
 
@@ -10,14 +11,19 @@ class AddCategoryPage extends StatefulWidget {
 }
 
 class _AddCategoryPageState extends State<AddCategoryPage> {
+  // Controller điều khiển ô nhập tên danh mục
   final TextEditingController _nameController = TextEditingController();
-  final DatabaseService _dbService = DatabaseService();
+  // Controller xử lý logic với Firestore
+  final CategoryController _categoryController = CategoryController();
+  // Trạng thái đang tải (để hiển vòng xoay loading)
   bool _isLoading = false;
 
-  //Logic lưu danh mục
+  // Hàm xử lý lưu danh mục vào Firestore
   void _handleSaveCategory() async {
+    // Lấy tên danh mục và loại bỏ khoảng trắng thừa
     String name = _nameController.text.trim();
 
+    // Kiểm tra không được để trống
     if (name.isEmpty) {
       Get.snackbar("Thông báo", "Vui lòng nhập tên danh mục",
           backgroundColor: Colors.orangeAccent, colorText: Colors.white);
@@ -27,7 +33,9 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
     setState(() => _isLoading = true);
 
     try {
-      await _dbService.addCategory(name);
+      // Gọi controller để thêm danh mục vào Firestore
+      await _categoryController.addCategory(name);
+      // Quay lại trang trước và thông báo thành công
       Get.back();
       Get.snackbar("Thành công", "Đã thêm danh mục mới",
           backgroundColor: Colors.green, colorText: Colors.white);

@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:ezbiz/models/supplier_model.dart';
+import 'package:ezbiz/modules/supplier/models/supplier_model.dart';
 import 'package:ezbiz/modules/category/views/add_category_page.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
+import 'package:ezbiz/modules/category/controllers/category_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
@@ -75,7 +76,7 @@ class _AddSupplierPageState extends State<AddSupplierPage> {
               const Divider(),
               Flexible(
                 child: StreamBuilder<List<String>>(
-                  stream: DatabaseService().getExistingCategories(),
+                  stream: CategoryController().getExistingCategories(),
                   builder: (context, snapshot) {
                     List<String> categories = snapshot.data ?? [];
                     if (categories.isEmpty)
@@ -187,7 +188,7 @@ class _AddSupplierPageState extends State<AddSupplierPage> {
         debt: double.tryParse(_debtController.text) ?? 0.0,
       );
 
-      await DatabaseService().addSupplier(newSupplier);
+      await SupplierController().addSupplier(newSupplier);
       Get.back();
       Get.snackbar("Thành công", "Đã thêm nhà cung cấp",
           backgroundColor: Colors.green, colorText: Colors.white);

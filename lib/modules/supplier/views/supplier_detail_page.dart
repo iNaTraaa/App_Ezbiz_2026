@@ -1,8 +1,8 @@
-import 'package:ezbiz/models/product_model.dart';
-import 'package:ezbiz/models/supplier_model.dart';
+import 'package:ezbiz/modules/warehouse/models/product_model.dart';
+import 'package:ezbiz/modules/supplier/models/supplier_model.dart';
 import 'package:ezbiz/modules/supplier/views/edit_supplier_page.dart';
 import 'package:ezbiz/modules/warehouse/views/product_detail.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -168,7 +168,7 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
                         letterSpacing: 1.2,
                         color: Colors.grey)),
                 StreamBuilder<List<Product>>(
-                    stream: DatabaseService()
+                    stream: ProductController()
                         .getProductsBySupplier(_currentSupplier.name),
                     builder: (context, snapshot) {
                       int count = snapshot.data?.length ?? 0;
@@ -182,7 +182,7 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
 
           Expanded(
             child: StreamBuilder<List<Product>>(
-              stream: DatabaseService()
+              stream: ProductController()
                   .getProductsBySupplier(_currentSupplier.name),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {

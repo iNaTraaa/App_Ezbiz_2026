@@ -1,6 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart'; // Thêm để lấy UID hiện tại
-import 'package:ezbiz/models/user_model.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/auth/models/user_model.dart';
+import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -30,7 +30,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
       print("FirebaseAuth UID hiện tại: $uid");
 
       if (uid != null) {
-        UserModel? fetchedUser = await DatabaseService().getUserInfo(uid);
+        UserModel? fetchedUser = await UserController().getUserInfo(uid);
 
         if (fetchedUser != null && fetchedUser.id != null) {
           setState(() {
@@ -73,7 +73,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
     );
 
     // Gọi service
-    bool isSuccess = await DatabaseService().updateUserInfo(user!);
+    bool isSuccess = await UserController().updateUserInfo(user!);
 
     Get.back(); // Đóng loading
 

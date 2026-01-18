@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ezbiz/models/cart_models.dart';
-import 'package:ezbiz/models/order_model.dart';
+import 'package:ezbiz/modules/checkout/models/cart_model.dart';
+import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/checkout/views/success_page.dart';
 import 'package:ezbiz/modules/profile/views/payment_settings_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:ezbiz/models/user_model.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/auth/models/user_model.dart';
+import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
+import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -49,7 +50,7 @@ class _PaymentPageState extends State<PaymentPage> {
       String? uid = FirebaseAuth.instance.currentUser?.uid;
       if (uid == null) return;
 
-      UserModel? fetchedUser = await DatabaseService().getUserInfo(uid);
+      UserModel? fetchedUser = await UserController().getUserInfo(uid);
 
       // Tạo mã đơn hàng chuẩn: viết hoa, không dấu cách
       String code = "EZ${Random().nextInt(9000) + 1000}";
@@ -64,7 +65,7 @@ class _PaymentPageState extends State<PaymentPage> {
       );
 
       // Lưu đơn hàng vào Firestore
-      String? orderId = await DatabaseService().createOrder(newOrder);
+      String? orderId = await OrderController().createOrder(newOrder);
 
       if (orderId != null) {
         setState(() {
@@ -256,7 +257,7 @@ class _PaymentPageState extends State<PaymentPage> {
       body: Center(
         child: ElevatedButton(
           onPressed: () => Get.to(() => const PaymentSettingsPage()),
-          child: const Text("Cài đặt tài khoản nhận tiền"),
+          child: const Text("Thiết lập tài khoản nhận tiền"),
         ),
       ),
     );

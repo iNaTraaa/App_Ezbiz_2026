@@ -1,7 +1,7 @@
-import 'package:ezbiz/models/transaction_model.dart';
+import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
 import 'package:ezbiz/modules/import_export/views/stock_transaction_page.dart';
 import 'package:ezbiz/modules/import_export/views/transaction_detail_page.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/import_export/controllers/transaction_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -35,7 +35,8 @@ class InventoryHistoryPage extends StatelessWidget {
       ),
 
       body: StreamBuilder<List<InventoryTransaction>>(
-        stream: DatabaseService().transactionHistory, // Lấy từ CRUD.dart
+        stream: TransactionController()
+            .transactionHistory, // Lấy từ TransactionController
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -53,7 +54,8 @@ class InventoryHistoryPage extends StatelessWidget {
             itemBuilder: (context, index) {
               final trans = transactions[index];
               return GestureDetector(
-                onTap: () => Get.to(() => TransactionDetailPage(transaction: trans)),
+                onTap: () =>
+                    Get.to(() => TransactionDetailPage(transaction: trans)),
                 child: _buildHistoryCard(trans),
               );
             },
@@ -88,11 +90,13 @@ class InventoryHistoryPage extends StatelessWidget {
           _buildInfoRow("Thời gian:",
               DateFormat('HH:mm - dd/MM/yyyy').format(trans.timestamp)),
           const SizedBox(height: 8),
-          
+
           // Loại giao dịch kèm số lượng cụ thể (+/-)
           _buildInfoRow(
             "Giao dịch:",
-            isImport ? "Nhập kho (+${trans.quantity})" : "Xuất kho (-${trans.quantity})",
+            isImport
+                ? "Nhập kho (+${trans.quantity})"
+                : "Xuất kho (-${trans.quantity})",
             valueColor: isImport ? Colors.green : Colors.redAccent,
             isBold: true,
           ),
@@ -113,7 +117,7 @@ class InventoryHistoryPage extends StatelessWidget {
             isBold: true,
             valueColor: const Color(0xFF2211C2),
           ),
-          
+
           if (trans.note.isNotEmpty) ...[
             const SizedBox(height: 8),
             _buildInfoRow("Ghi chú:", trans.note),

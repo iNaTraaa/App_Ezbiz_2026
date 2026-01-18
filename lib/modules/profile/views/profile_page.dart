@@ -5,10 +5,11 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'payment_settings_page.dart';
 
+// Trang cá nhân - hiển thị menu cài đặt tài khoản người dùng
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
 
-  // 1. Logic xử lý đăng xuất chuyên nghiệp
+  // Hàm xử lý đăng xuất - xóa dữ liệu lưu trữ và chuyển về trang đăng nhập
   void _handleLogout() async {
     try {
       // Hiển thị loading trong khi chờ xóa dữ liệu
@@ -33,7 +34,7 @@ class ProfilePage extends StatelessWidget {
     }
   }
 
-  // 2. Hàm hiển thị hộp thoại xác nhận trước khi thoát
+  // Hàm hiển thị hộp thoại xác nhận trước khi đăng xuất
   void _showLogoutConfirmation() {
     Get.defaultDialog(
       title: "Xác nhận thoát",
@@ -44,11 +45,12 @@ class ProfilePage extends StatelessWidget {
       buttonColor: Colors.redAccent,
       onConfirm: () {
         Get.back(); // Đóng dialog
-        _handleLogout(); // Thực hiện xóa dữ liệu
+        _handleLogout(); // Thực hiện xóa dữ liệu và đăng xuất
       },
     );
   }
 
+  // Màu tím chủ đạo của ứng dụng
   final Color primaryColor = const Color(0xFF2211C2);
 
   @override

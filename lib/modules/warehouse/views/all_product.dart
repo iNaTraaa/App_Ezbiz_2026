@@ -1,5 +1,5 @@
-import 'package:ezbiz/models/product_model.dart';
-import 'package:ezbiz/modules/warehouse/controllers/CRUD.dart';
+import 'package:ezbiz/modules/warehouse/models/product_model.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:ezbiz/modules/warehouse/views/add_product.dart';
 import 'package:ezbiz/modules/warehouse/views/product_detail.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 
+// Trang tất cả sản phẩm - hiển thị toàn bộ kho hàng dạng lưới với thanh tìm kiếm
 class AllProductsPage extends StatefulWidget {
   const AllProductsPage({super.key});
 
@@ -15,8 +16,11 @@ class AllProductsPage extends StatefulWidget {
 }
 
 class _AllProductsPageState extends State<AllProductsPage> {
+  // Chuỗi tìm kiếm hiện tại
   String searchQuery = "";
+  // Controller điều khiển ô tìm kiếm
   final TextEditingController _searchController = TextEditingController();
+  // Màu tím chủ đạo
   final Color primaryColor = const Color(0xFF2211C2);
 
   @override
@@ -34,12 +38,14 @@ class _AllProductsPageState extends State<AllProductsPage> {
               color: Colors.black, size: 20),
           onPressed: () => Get.back(),
         ),
+        // Thanh tìm kiếm sản phẩm theo tên hoặc SKU
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: TextField(
               controller: _searchController,
+              // Cập nhật kết quả lọc khi người dùng gõ
               onChanged: (value) =>
                   setState(() => searchQuery = value.toLowerCase()),
               decoration: InputDecoration(
@@ -57,23 +63,27 @@ class _AllProductsPageState extends State<AllProductsPage> {
           ),
         ),
       ),
+      // Nút thêm sản phẩm mới
       floatingActionButton: FloatingActionButton(
         backgroundColor: primaryColor,
         onPressed: () => Get.to(() => const AddProductPage()),
         child: const Icon(Icons.add, color: Colors.white),
       ),
+      // Lắng nghe realtime danh sách sản phẩm từ Firestore
       body: StreamBuilder<List<Product>>(
-        stream: DatabaseService().products,
+        stream: ProductController().products,
         builder: (context, snapshot) {
+          // Hiển thị loading khi đang tải
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
                 child: CircularProgressIndicator(color: Color(0xFF2211C2)));
           }
+          // Hiển thị trạng thái trống nếu chưa có sản phẩm
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
             return _buildEmptyState();
           }
 
-          // Lọc sản phẩm theo tìm kiếm
+          // Lọc sản phẩm theo tên hoặc mã SKU
           final products = snapshot.data!
               .where((p) =>
                   p.name.toLowerCase().contains(searchQuery) ||
@@ -254,7 +264,7 @@ class _AllProductsPageState extends State<AllProductsPage> {
           ElevatedButton(
             onPressed: () async {
               Get.back();
-              await DatabaseService().deleteProduct(product.id);
+              await ProductController().deleteProduct(product.id);
               Get.snackbar("Thành công", "Đã xóa sản phẩm",
                   backgroundColor: Colors.black87, colorText: Colors.white);
             },
