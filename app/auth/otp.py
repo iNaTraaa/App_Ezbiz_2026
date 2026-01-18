@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 router = APIRouter()
 #  Load file .env ngay khi khởi động
 load_dotenv()
-print(f"DEBUG: Email đang dùng là {os.getenv('MAIL_USERNAME')}")
+print(f"OTP: Email đang dùng là {os.getenv('MAIL_USERNAME')}")
 app = FastAPI()
 otp_cooldowns = {}
 # Cấu hình email từ file .env
