@@ -5,6 +5,7 @@ class UserModel {
   String? mst;
   String? aiProfile;
   String? momoNo;
+  String? momoOwner;
   String? bankName;
   String? bankNo;
   String? bankOwner;
@@ -16,6 +17,7 @@ class UserModel {
     this.mst,
     this.aiProfile,
     this.momoNo,
+    this.momoOwner,
     this.bankName,
     this.bankNo,
     this.bankOwner,
@@ -29,6 +31,7 @@ class UserModel {
       mst: json['mst'],
       aiProfile: json['ai_profile'],
       momoNo: json['momo_no'],
+      momoOwner: json['momo_owner'],
       bankName: json['bank_name'],
       bankNo: json['bank_no'],
       bankOwner: json['bank_owner'],
@@ -42,6 +45,7 @@ class UserModel {
       'mst': mst,
       'ai_profile': aiProfile,
       'momo_no': momoNo,
+      'momo_owner': momoOwner,
       'bank_name': bankName,
       'bank_no': bankNo,
       'bank_owner': bankOwner,

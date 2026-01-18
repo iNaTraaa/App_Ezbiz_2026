@@ -1,6 +1,9 @@
-import 'dart:math'; // Thêm để tạo mã ngẫu nhiên
+import 'dart:async';
+import 'dart:math';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/models/cart_models.dart';
-import 'package:ezbiz/models/order_model.dart'; // Đảm bảo bạn đã tạo file này
+import 'package:ezbiz/models/order_model.dart';
+import 'package:ezbiz/modules/checkout/views/success_page.dart';
 import 'package:ezbiz/modules/profile/views/payment_settings_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/models/user_model.dart';
@@ -20,10 +23,13 @@ class PaymentPage extends StatefulWidget {
 
 class _PaymentPageState extends State<PaymentPage> {
   final Color momoColor = const Color(0xFFA50064);
+  final Color ezBizColor = const Color(0xFF2211C2);
+
   UserModel? user;
-  String? _currentOrderCode; // Lưu mã EZxxxx hiện tại
+  String? _currentOrderCode;
+  String? _currentOrderId;
   bool _isLoading = true;
-  bool _isCreatingOrder = true;
+  StreamSubscription<DocumentSnapshot>? _orderSubscription;
 
   @override
   void initState() {
@@ -31,129 +37,84 @@ class _PaymentPageState extends State<PaymentPage> {
     _preparePayment();
   }
 
-  // Bước 1: Vừa lấy thông tin User, vừa tạo Đơn hàng trên Firebase
+  @override
+  void dispose() {
+    // Rất quan trọng: Hủy lắng nghe khi thoát trang để tránh tốn tài nguyên
+    _orderSubscription?.cancel();
+    super.dispose();
+  }
+
   Future<void> _preparePayment() async {
-    String? uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null) {
-      // 1. Lấy thông tin thanh toán của Na Tra
+    try {
+      String? uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return;
+
       UserModel? fetchedUser = await DatabaseService().getUserInfo(uid);
 
-      // 2. Tạo mã đơn hàng duy nhất
+      // Tạo mã đơn hàng chuẩn: viết hoa, không dấu cách
       String code = "EZ${Random().nextInt(9000) + 1000}";
 
-      // 3. Khởi tạo đơn hàng trên Firestore với trạng thái CHỜ XÁC NHẬN
       OrderModel newOrder = OrderModel(
         orderCode: code,
-        customerId: uid,
+        customerId: "GUEST_${Random().nextInt(1000)}",
+        sellerId: uid,
         totalAmount: totalAmount,
         status: 'pending_confirmation',
+        createdAt: DateTime.now(),
       );
 
-      await DatabaseService().createOrder(newOrder);
+      // Lưu đơn hàng vào Firestore
+      String? orderId = await DatabaseService().createOrder(newOrder);
 
-      setState(() {
-        user = fetchedUser;
-        _currentOrderCode = code;
-        _isLoading = false;
-        _isCreatingOrder = false;
-      });
+      if (orderId != null) {
+        setState(() {
+          user = fetchedUser;
+          _currentOrderCode = code;
+          _currentOrderId = orderId;
+          _isLoading = false;
+        });
+
+        // BẮT ĐẦU LẮNG NGHE: Ngay khi Backend đổi status -> UI sẽ tự nhảy
+        _listenToOrder(orderId);
+      }
+    } catch (e) {
+      setState(() => _isLoading = false);
+      Get.snackbar("Lỗi", "Khởi tạo thất bại: $e",
+          backgroundColor: Colors.red, colorText: Colors.white);
     }
   }
+
+  void _listenToOrder(String orderId) {
+    _orderSubscription = FirebaseFirestore.instance
+        .collection('orders')
+        .doc(orderId)
+        .snapshots()
+        .listen((snapshot) {
+      if (snapshot.exists) {
+        // Ép kiểu dữ liệu an toàn
+        final data = snapshot.data() as Map<String, dynamic>;
+        String status = data['status'] ?? '';
+
+        // Nếu Backend đã chuyển trạng thái thành completed
+        if (status == 'completed') {
+          Get.to(const SuccessPage());
+        }
+      }
+    });
+  }
+
+  // void _showPaymentSuccess() {
+  //   // Ngắt lắng nghe để không hiện Dialog nhiều lần
+  //   _orderSubscription?.cancel();
+  // }
 
   double get totalAmount =>
       widget.cartItems.fold(0, (sum, item) => sum + item.total);
 
-  Widget _buildEmptyState() {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(40.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Icon cảnh báo thân thiện
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.account_balance_wallet_outlined,
-                    size: 80, color: Colors.orange),
-              ),
-              const SizedBox(height: 30),
-
-              const Text(
-                "Thông tin thanh toán bị trống!",
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 15),
-
-              const Text(
-                "Na Tra vui lòng cập nhật số MoMo hoặc tài khoản ngân hàng để khách có thể quét mã nhé.",
-                style: TextStyle(color: Colors.grey, fontSize: 14, height: 1.5),
-                textAlign: TextAlign.center,
-              ),
-
-              const SizedBox(height: 40),
-
-              // Nút dẫn đến trang cài đặt
-              SizedBox(
-                width: double.infinity,
-                height: 55,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    // Chuyển sang trang Settings và đợi tín hiệu quay về để làm mới dữ liệu
-                    Get.to(() => const PaymentSettingsPage())?.then((value) {
-                      if (value == true) {
-                        setState(() => _isLoading = true);
-                        _preparePayment(); // Gọi lại hàm khởi tạo đơn hàng
-                      }
-                    });
-                  },
-                  icon: const Icon(Icons.settings_suggest_outlined,
-                      color: Colors.white),
-                  label: const Text("CẬP NHẬT NGAY",
-                      style: TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.bold)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2211C2),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
-                    elevation: 0,
-                  ),
-                ),
-              ),
-
-              TextButton(
-                onPressed: () => Get.back(),
-                child: const Text("Quay lại sau",
-                    style: TextStyle(color: Colors.grey)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (_isLoading || _isCreatingOrder) {
-      return const Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 10),
-              Text("Đang khởi tạo đơn hàng cho Na Tra..."), //
-            ],
-          ),
-        ),
-      );
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     bool hasMoMo = user?.momoNo != null && user!.momoNo!.isNotEmpty;
@@ -165,14 +126,12 @@ class _PaymentPageState extends State<PaymentPage> {
       length: (hasMoMo && hasBank) ? 2 : 1,
       child: Scaffold(
         appBar: AppBar(
-          title: Text("Thanh toán: $_currentOrderCode",
-              style: const TextStyle(fontWeight: FontWeight.bold)),
+          title: Text("Đơn hàng: $_currentOrderCode"),
           centerTitle: true,
           bottom: TabBar(
-            indicatorColor: momoColor,
-            labelColor: momoColor,
+            indicatorColor: ezBizColor,
             tabs: [
-              if (hasMoMo) const Tab(text: "Ví MoMo", icon: Icon(Icons.wallet)),
+              if (hasMoMo) const Tab(text: "MoMo", icon: Icon(Icons.wallet)),
               if (hasBank)
                 const Tab(text: "VietQR", icon: Icon(Icons.account_balance)),
             ],
@@ -183,11 +142,12 @@ class _PaymentPageState extends State<PaymentPage> {
             Expanded(
               child: TabBarView(
                 children: [
-                  if (hasMoMo) _buildMoMoTab(),
-                  if (hasBank) _buildVietQRTab(),
+                  if (hasMoMo) _buildPaymentTab("MoMo", _buildMoMoQR()),
+                  if (hasBank) _buildPaymentTab("VietQR", _buildVietQR()),
                 ],
               ),
             ),
+            _buildAutoStatus(), // Dòng trạng thái chờ xác nhận
             _buildBottomAction(),
           ],
         ),
@@ -195,52 +155,61 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
-  // Tự động gắn orderCode vào nội dung chuyển khoản MoMo
-  Widget _buildMoMoTab() {
-    String qrData =
-        "2|99|${user!.momoNo}|${user!.bankOwner ?? user!.fullName}||0|0|${totalAmount.toInt()}|Thanh toan $_currentOrderCode|compact";
-    return Center(
+  Widget _buildPaymentTab(String title, Widget qrWidget) {
+    return SingleChildScrollView(
       child: Column(
         children: [
-          const SizedBox(height: 30),
-          const Text("Vui lòng giữ nguyên nội dung chuyển khoản",
-              style: TextStyle(color: Colors.red, fontSize: 12)),
-          const SizedBox(height: 10),
-          QrImageView(
-            data: qrData,
-            size: 250,
-            embeddedImage: const AssetImage('lib/assets/images/momo_logo.png'),
-            embeddedImageStyle: const QrEmbeddedImageStyle(size: Size(50, 50)),
-          ),
           const SizedBox(height: 20),
-          Text("Nội dung: $_currentOrderCode",
-              style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                  color: Colors.blue)),
+          qrWidget,
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: Colors.blue.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10)),
+            child: Text("Nội dung chuyển khoản: $_currentOrderCode",
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold, color: Colors.blue)),
+          ),
+          const Padding(
+            padding: EdgeInsets.all(20.0),
+            child: Text(
+                "Lưu ý: Bạn phải ghi đúng nội dung để hệ thống tự động xác nhận đơn hàng.",
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.grey)),
+          ),
         ],
       ),
     );
   }
 
-  // Tự động gắn orderCode vào nội dung chuyển khoản VietQR
-  Widget _buildVietQRTab() {
+  Widget _buildMoMoQR() {
+    String qrData =
+        "2|99|${user!.momoNo}|${user!.fullName}||0|0|${totalAmount.toInt()}|$_currentOrderCode|compact";
+    return QrImageView(data: qrData, size: 230, foregroundColor: momoColor);
+  }
+
+  Widget _buildVietQR() {
+    String bankId = user?.bankName ?? "MB";
     String url =
-        "https://img.vietqr.io/image/970436-${user!.bankNo}-v1oljVK.jpg?amount=${totalAmount.toInt()}&addInfo=${_currentOrderCode}&accountName=${Uri.encodeComponent(user!.bankOwner ?? "")}";
-    return Center(
-      child: Column(
+        "https://img.vietqr.io/image/$bankId-${user!.bankNo}-compact.png?amount=${totalAmount.toInt()}&addInfo=$_currentOrderCode&accountName=${Uri.encodeComponent(user!.bankOwner ?? "")}";
+    return Image.network(url, height: 320, fit: BoxFit.contain);
+  }
+
+  Widget _buildAutoStatus() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      color: Colors.green.withOpacity(0.05),
+      child: const Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const SizedBox(height: 30),
-          const Text("Quét mã để hệ thống EzBiz tự động nhận diện đơn hàng",
-              style: TextStyle(fontSize: 12)), //
-          const SizedBox(height: 10),
-          Image.network(url, height: 350, fit: BoxFit.contain),
-          const SizedBox(height: 15),
-          Text("Nội dung: $_currentOrderCode",
-              style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                  color: Colors.blue)),
+          SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2)),
+          SizedBox(width: 12),
+          Text("Đang chờ thanh toán...",
+              style: TextStyle(fontSize: 12, color: Colors.green)),
         ],
       ),
     );
@@ -248,51 +217,48 @@ class _PaymentPageState extends State<PaymentPage> {
 
   Widget _buildBottomAction() {
     return Container(
-      padding: const EdgeInsets.all(25),
-      decoration: const BoxDecoration(color: Colors.white, boxShadow: [
-        BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, -5))
-      ]),
-      child: Column(
+      padding: const EdgeInsets.all(20),
+      decoration: const BoxDecoration(
+          color: Colors.white,
+          boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)]),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Text("Tổng tiền:"),
+              const Text("Tổng thanh toán"),
               Text(
                   NumberFormat.currency(locale: 'vi_VN', symbol: '₫')
                       .format(totalAmount),
                   style: TextStyle(
-                      fontSize: 24,
+                      fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: momoColor)),
+                      color: ezBizColor)),
             ],
           ),
-          const SizedBox(height: 15),
-          SizedBox(
-            width: double.infinity,
-            height: 55,
-            child: ElevatedButton(
-              onPressed: () {
-                // Thông báo chờ xác nhận tự động
-                Get.defaultDialog(
-                  title: "Đang chờ thanh toán",
-                  middleText:
-                      "Hệ thống EzBiz sẽ tự động duyệt đơn ngay khi nhận được tiền từ Na Tra.", //
-                  textConfirm: "Đã hiểu",
-                  confirmTextColor: Colors.white,
-                  onConfirm: () => Get.until((route) => route.isFirst),
-                );
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-              child: const Text("TÔI ĐÃ CHUYỂN KHOẢN",
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
+          ElevatedButton(
+            onPressed: () =>
+                Get.snackbar("Thông báo", "Yêu cầu đã gửi tới người bán."),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+            child:
+                const Text("ĐÃ CHUYỂN", style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
     );
   }
 
-  // (Giữ nguyên hàm _buildEmptyState cũ của bạn ở đây...)
+  Widget _buildEmptyState() {
+    return Scaffold(
+      appBar: AppBar(title: const Text("Thiếu thông tin")),
+      body: Center(
+        child: ElevatedButton(
+          onPressed: () => Get.to(() => const PaymentSettingsPage()),
+          child: const Text("Cài đặt tài khoản nhận tiền"),
+        ),
+      ),
+    );
+  }
 }

@@ -3,8 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
 import 'package:ezbiz/models/user_model.dart';
 import 'package:ezbiz/modules/auth/services/auth_service.dart';
-import 'package:ezbiz/modules/auth/views/login.dart'; 
-
+import 'package:ezbiz/modules/auth/views/login.dart';
 
 class AuthController extends GetxController {
   final AuthService _authService = AuthService();
@@ -12,7 +11,7 @@ class AuthController extends GetxController {
 
   var isLoading = false.obs;
   var currentUser = Rxn<UserModel>();
-  
+
   // Lắng nghe User của Firebase (dùng để điều hướng)
   late Rx<User?> _firebaseUser;
 
@@ -36,12 +35,12 @@ class AuthController extends GetxController {
     }
   }
 
-  // Xử lý Đăng ký 
+  // Xử lý Đăng ký
   Future<void> handleRegister(UserModel user, String password) async {
     try {
       isLoading.value = true;
       String result = await _authService.register(user, password);
-      
+
       if (result == "Đăng ký thành công!") {
         Get.snackbar("Thành công", "Chào mừng hộ kinh doanh mới!");
       } else {
@@ -52,28 +51,26 @@ class AuthController extends GetxController {
     }
   }
 
+  Future<void> handleGoogleSignIn() async {
+    try {
+      isLoading.value = true;
+      UserCredential? result = await _authService.signInWithGoogle();
 
-Future<void> handleGoogleSignIn() async {
-  try {
-    isLoading.value = true;
-    UserCredential? result = await _authService.signInWithGoogle();
-
-    if (result != null) {
-      // Đăng nhập thành công, điều hướng về Home
-      Get.offAll(() => const MainPage());
-    } else {
-      // User hủy hoặc có lỗi (nhưng không crash)
-      print("Đăng nhập Google bị hủy hoặc không thành công");
+      if (result != null) {
+        // Đăng nhập thành công, điều hướng về Home
+        Get.offAll(() => const MainPage());
+      } else {
+        // User hủy hoặc có lỗi (nhưng không crash)
+        print("Đăng nhập Google bị hủy hoặc không thành công");
+      }
+    } catch (e) {
+      Get.snackbar("Lỗi", "Đăng nhập Google thất bại: $e");
+    } finally {
+      isLoading.value = false;
     }
-  } catch (e) {
-    Get.snackbar("Lỗi", "Đăng nhập Google thất bại: $e");
-  } finally {
-    isLoading.value = false;
   }
-}
 
-
-  // Xử lý Đăng nhập 
+  // Xử lý Đăng nhập
   Future<void> handleLogin(String email, String password) async {
     try {
       isLoading.value = true;
@@ -83,15 +80,15 @@ Future<void> handleGoogleSignIn() async {
         // Sau khi login, ever() sẽ kích hoạt _initialScreen để lấy profile
         Get.offAll(() => const MainPage());
       } else {
-        Get.snackbar("Lỗi", "Email hoặc mật khẩu không đúng", 
-          snackPosition: SnackPosition.BOTTOM);
+        Get.snackbar("Lỗi", "Email hoặc mật khẩu không đúng",
+            snackPosition: SnackPosition.BOTTOM);
       }
     } finally {
       isLoading.value = false;
     }
   }
 
-  // Đăng xuất 
+  // Đăng xuất
   Future<void> logout() async {
     await _authService.signOut();
     currentUser.value = null;

@@ -476,20 +476,25 @@ class DatabaseService {
   }
 
   // Tạo đơn hàng
-  // Trong class DatabaseService
-Future<String?> createOrder(OrderModel order) async {
-  try {
-    DocumentReference docRef = await FirebaseFirestore.instance
-        .collection('orders')
-        .add(order.toJson());
-    
-    print("--- EZBIZ: ĐÃ TẠO ĐƠN HÀNG THÀNH CÔNG ---");
-    return docRef.id; // Trả về ID để dùng nếu cần
-  } catch (e) {
-    print("Lỗi tạo đơn hàng: $e");
-    return null;
+// Trong class DatabaseService
+  Future<String?> createOrder(OrderModel order) async {
+    try {
+      // Nếu model chưa có sellerId, có thể lấy lại từ Auth ở đây
+      String? currentUid = FirebaseAuth.instance.currentUser?.uid;
+
+      Map<String, dynamic> data = order.toJson();
+      if (data['sellerId'] == null) {
+        data['sellerId'] = currentUid;
+      }
+
+      DocumentReference docRef =
+          await FirebaseFirestore.instance.collection('orders').add(data);
+
+      return docRef.id;
+    } catch (e) {
+      return null;
+    }
   }
-}
 }
 
 // Class định dạng tiền VN

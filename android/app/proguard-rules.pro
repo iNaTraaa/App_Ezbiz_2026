@@ -1,0 +1,4 @@
+-keep class com.x_slayer.notification_listener_service.** { *; }
+-keep interface com.x_slayer.notification_listener_service.** { *; }
+-dontwarn com.x_slayer.notification_listener_service.**
+-keep class * extends android.service.notification.NotificationListenerService { *; }

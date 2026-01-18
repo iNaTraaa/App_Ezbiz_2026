@@ -50,7 +50,9 @@ dependencies:
   qr_flutter: ^4.1.0
   audioplayers: ^5.2.1
   firebase_messaging: ^15.0.0
- 
+  notification_listener_service: ^0.3.4
+  confetti: ^0.7.0
+  cached_network_image: ^3.3.0
 
 
   # The following adds the Cupertino Icons font to your application.
