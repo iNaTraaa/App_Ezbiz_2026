@@ -57,7 +57,7 @@ async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
         if now < last_sent + timedelta(seconds=60):
             seconds_left = int((last_sent + timedelta(seconds=60) - now).total_seconds())
             raise HTTPException(
-                status_code=429, # 429 là lỗi Too Many Requests
+                status_code=429, # Lỗi yêu cầu quá nhiều request
                 detail=f"Vui lòng đợi {seconds_left} giây nữa để gửi lại mã."
             )
 
@@ -77,7 +77,7 @@ async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
     return {"message": "OTP đã được gửi!"}
 
 
-
+# Xác nhận OTP 
 @router.post("/auth/verify-otp")
 async def verify_otp(data: VerifyOTPSchema):
     user_otp_data = otp_db.get(data.email)

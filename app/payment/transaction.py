@@ -10,7 +10,7 @@ router = APIRouter()
 class PaymentRequest(BaseModel):
     order_code: str
     seller_id: str
-# 1. API sinh mã QR động dựa trên thông tin ngân hàng của người bán
+# API sinh mã QR động dựa trên thông tin ngân hàng của người bán
 @router.get("/generate-qr/{order_id}")
 async def generate_qr(order_id: str):
     try:
@@ -25,7 +25,6 @@ async def generate_qr(order_id: str):
         order_code = order_data.get("orderCode")
 
         # Lấy thông tin ngân hàng từ UserModel của người bán
-        # Khớp với các key trong UserModel.toJson() của bạn
         user_doc = db.collection('users').document(seller_id).get()
         if not user_doc.exists:
             raise HTTPException(status_code=404, detail="Người bán chưa cấu hình ngân hàng")
@@ -33,12 +32,11 @@ async def generate_qr(order_id: str):
         user_data = user_doc.to_dict()
         
         # Trích xuất dữ liệu ngân hàng
-        bank_name = user_data.get("bank_name") # Mã định danh như MB, VCB...
+        bank_name = user_data.get("bank_name") 
         bank_no = user_data.get("bank_no")
         bank_owner = user_data.get("bank_owner")
 
-        # Tạo link VietQR động
-        # VietQR sẽ tự động điền Số tiền và Nội dung (orderCode) khi khách quét
+        # Tạo link VietQR 
         qr_url = (
             f"https://img.vietqr.io/image/{bank_name}-{bank_no}-qr_only.png"
             f"?amount={amount}&addInfo={order_code}&accountName={bank_owner}"
@@ -57,13 +55,13 @@ async def generate_qr(order_id: str):
 # Xác nhận thanh toán đơn hàng
 @router.post("/confirm-payment")
 async def confirm_payment_from_app(data: PaymentRequest):
-    # 1. Làm sạch dữ liệu đầu vào
+    # Làm sạch dữ liệu đầu vào
     clean_code = data.order_code.strip().upper()
     clean_seller = data.seller_id.strip()
 
     print(f"--- Đang xử lý: {clean_code} từ Shop: {clean_seller} ---")
 
-    # 2. Truy vấn Firestore (Bỏ filter status ở đây để tìm kiếm rộng hơn)
+    # Truy vấn Firestore 
     orders_ref = db.collection('orders')
     query = orders_ref \
         .where('orderCode', '==', clean_code) \
@@ -71,7 +69,7 @@ async def confirm_payment_from_app(data: PaymentRequest):
         .limit(1) \
         .get()
 
-    # 3. Kiểm tra nếu không tồn tại mã đơn này của Shop này
+    # Kiểm tra nếu không tồn tại mã đơn 
     if not query or len(query) == 0:
         print(f"Không tìm thấy đơn hàng: {clean_code} của Shop {clean_seller}")
         raise HTTPException(status_code=404, detail=f"Đơn hàng {clean_code} không tồn tại trên hệ thống của shop.")
@@ -80,7 +78,7 @@ async def confirm_payment_from_app(data: PaymentRequest):
     current_data = order_doc.to_dict()
     current_status = current_data.get("status")
 
-    # 4. Xử lý logic trạng thái (Idempotency)
+    # Xử lý logic trạng thái 
     if current_status == "completed":
         print(f"ℹĐơn hàng {clean_code} đã được xác nhận thành công.")
         return {
@@ -89,7 +87,7 @@ async def confirm_payment_from_app(data: PaymentRequest):
             "data": current_data
         }
 
-    # 5. Cập nhật thành công nếu trạng thái hợp lệ
+    # Cập nhật thành công nếu trạng thái hợp lệ
     try:
         order_doc.reference.update({
             "status": "completed",

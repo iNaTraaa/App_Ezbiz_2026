@@ -8,7 +8,7 @@ SERVICE_ACCOUNT_PATH = BASE_DIR / "serviceAccountKey.json"
 
 if not firebase_admin._apps:
     if not SERVICE_ACCOUNT_PATH.exists():
-        raise FileNotFoundError(f"⚠️ Không tìm thấy file key tại: {SERVICE_ACCOUNT_PATH}")
+        raise FileNotFoundError(f"Không tìm thấy file key tại: {SERVICE_ACCOUNT_PATH}")
     
     cred = credentials.Certificate(str(SERVICE_ACCOUNT_PATH))
     firebase_admin.initialize_app(cred)

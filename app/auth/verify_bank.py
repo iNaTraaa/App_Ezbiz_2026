@@ -4,7 +4,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-# Nạp các biến từ file .env vào môi trường hệ thống
+
 load_dotenv() 
 # Lấy giá trị ra bằng os.getenv
 BANK_API_KEY = os.getenv("BANK_API_KEY")
@@ -60,7 +60,7 @@ async def get_bank_list():
             
             if response.status_code == 200:
                 data = response.json()
-                # Trả về danh sách ngân hàng cho Flutter
+                # Trả về danh sách ngân hàng cho
                 return data.get("data", [])
             else:
                 raise HTTPException(status_code=response.status_code, detail="Không thể lấy danh sách ngân hàng")
