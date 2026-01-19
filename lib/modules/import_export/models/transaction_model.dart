@@ -52,7 +52,9 @@ class InventoryTransaction {
       stockAfter: data['stockAfter'] ?? 0,
       priceAtTime: (data['priceAtTime'] ?? 0).toDouble(),
       totalValue: (data['totalValue'] ?? 0).toDouble(),
-      timestamp: (data['timestamp'] as Timestamp).toDate(),
+      timestamp: data['timestamp'] != null
+          ? (data['timestamp'] as Timestamp).toDate()
+          : DateTime.now(),
       note: data['note'] ?? '',
     );
   }

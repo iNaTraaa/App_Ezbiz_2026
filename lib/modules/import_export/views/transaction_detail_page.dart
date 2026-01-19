@@ -45,7 +45,7 @@ class TransactionDetailPage extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            // 1. Thẻ Tóm tắt (Màu tím nhạt đồng bộ)
+            // Thẻ Tóm tắt 
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(25),
@@ -85,7 +85,7 @@ class TransactionDetailPage extends StatelessWidget {
             ),
             const SizedBox(height: 30),
 
-            // 2. Danh sách thông tin chi tiết
+            //Danh sách thông tin chi tiết
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
@@ -115,7 +115,7 @@ class TransactionDetailPage extends StatelessWidget {
             ),
             const SizedBox(height: 25),
 
-            // 3. Phần Ghi chú
+            // Phần Ghi chú
             if (transaction.note.isNotEmpty)
               Container(
                 width: double.infinity,
@@ -171,7 +171,7 @@ class TransactionDetailPage extends StatelessWidget {
 
   Widget _buildDivider() => Divider(color: Colors.grey.shade200, height: 1);
 
-  // --- Logic xóa giao dịch (Sử dụng Dialog đẹp bạn đã làm) ---
+  // xóa giao dịch 
   void _confirmDeleteTransaction(BuildContext context) {
     Get.dialog(
       Dialog(
@@ -212,8 +212,8 @@ class TransactionDetailPage extends StatelessWidget {
                       onPressed: () {
                         TransactionController()
                             .deleteTransaction(transaction.id);
-                        Get.back(); // Đóng dialog
-                        Get.back(); // Quay về trang lịch sử
+                        Get.back(); 
+                        Get.back();
                         Get.snackbar("Thành công", "Đã xóa bản ghi giao dịch",
                             backgroundColor: Colors.black87,
                             colorText: Colors.white);

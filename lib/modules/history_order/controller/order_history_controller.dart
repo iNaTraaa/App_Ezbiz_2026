@@ -1,0 +1,99 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:get/get.dart';
+import 'package:ezbiz/modules/checkout/models/order_model.dart';
+
+class OrderHistoryController extends GetxController {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  // Danh sách đơn hàng gốc từ Firebase
+  var orders = <OrderModel>[].obs;
+
+  // Trạng thái tải dữ liệu (Sửa lỗi: isLoading undefined)
+  var isLoading = true.obs;
+
+  // Bộ lọc hiện tại (Sửa lỗi: selectedFilter undefined)
+  var selectedFilter = 'Tất cả'.obs;
+  var searchQuery = ''.obs;
+  @override
+  void onInit() {
+    super.onInit();
+    listenToOrders();
+  }
+
+  // Lắng nghe dữ liệu Realtime từ Firestore
+  void listenToOrders() {
+    String? currentUid = _auth.currentUser?.uid;
+    if (currentUid == null) {
+      isLoading.value = false;
+      return;
+    }
+
+    isLoading.value = true;
+    _firestore
+        .collection('orders')
+        .where('sellerId', isEqualTo: currentUid)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .listen((snapshot) {
+      orders.value = snapshot.docs.map((doc) {
+        return OrderModel.fromJson(
+          doc.data(),
+          docId: doc.id,
+        );
+      }).toList();
+      isLoading.value = false;
+    }, onError: (error) {
+      Get.log("Lỗi Firestore: $error");
+      isLoading.value = false;
+    });
+  }
+
+  //  Getter lọc danh sách đơn hàng 
+  List<OrderModel> get filteredOrders {
+    DateTime now = DateTime.now();
+    DateTime todayStart = DateTime(now.year, now.month, now.day);
+
+    // Lọc theo thời gian
+    Iterable<OrderModel> tempOrders = orders;
+    
+    if (selectedFilter.value == 'Hôm nay') {
+      tempOrders = orders.where((o) => o.createdAt.isAfter(todayStart));
+    } else if (selectedFilter.value == '7 ngày qua') {
+      DateTime weekAgo = now.subtract(const Duration(days: 7));
+      tempOrders = orders.where((o) => o.createdAt.isAfter(weekAgo));
+    } else if (selectedFilter.value == 'Tháng này') {
+      tempOrders = orders.where((o) => o.createdAt.month == now.month && o.createdAt.year == now.year);
+    }
+
+    //  Lọc tiếp theo từ khóa tìm kiếm (Mã đơn hàng hoặc Tên khách hàng)
+    if (searchQuery.value.isNotEmpty) {
+      String query = searchQuery.value.toLowerCase();
+      tempOrders = tempOrders.where((o) =>
+          (o.orderCode ?? "").toLowerCase().contains(query) ||
+          (o.customerId ?? "").toLowerCase().contains(query));
+    }
+
+    return tempOrders.toList();
+  }
+
+  // Tính tổng doanh thu của danh sách đã lọc (Chỉ tính đơn 'completed')
+  double get totalFilteredSales {
+    return filteredOrders
+        .where((o) => o.status == 'completed')
+        .fold(0.0, (currentSum, item) => currentSum + item.totalAmount);
+  }
+
+  // Getter hỗ trợ màn hình chính (BodyMainPage)
+  double get todaySale {
+    DateTime now = DateTime.now();
+    return orders.where((order) {
+      return order.status == 'completed' &&
+          order.createdAt.day == now.day &&
+          order.createdAt.month == now.month &&
+          order.createdAt.year == now.year;
+    }).fold(0.0, (currentSum, item) => currentSum + item.totalAmount);
+  }
+}
+

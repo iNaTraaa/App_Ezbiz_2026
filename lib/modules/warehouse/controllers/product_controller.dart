@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 
@@ -233,28 +234,36 @@ class ProductController {
   }
 
   // Cập nhật số lượng tồn kho sau khi bán hàng
-  Future<void> updateProductStock(String productId, int quantitySold) async {
+  Future<void> decreaseStockAfterPayment(List<CartItem> cartItems) async {
     try {
-      DocumentReference docRef = _productCollection.doc(productId);
-
-      // Sử dụng transaction để đảm bảo dữ liệu nhất quán
+      // Chạy Transaction để đảm bảo tính nhất quán (tất cả cùng thành công hoặc cùng thất bại)
       await _db.runTransaction((transaction) async {
-        DocumentSnapshot snapshot = await transaction.get(docRef);
-        if (snapshot.exists) {
-          var data = snapshot.data() as Map<String, dynamic>;
-          int currentStock = data['stock'] ?? 0;
-          int newStock = currentStock - quantitySold;
+        for (var item in cartItems) {
+          // Lấy đúng DocumentReference của sản phẩm trong kho của người dùng hiện tại
+          DocumentReference docRef = _productCollection.doc(item.product.id);
 
-          // Đảm bảo số lượng không bị âm
-          if (newStock < 0) newStock = 0;
+          // Đọc dữ liệu thực tế hiện tại trên server
+          DocumentSnapshot snapshot = await transaction.get(docRef);
 
-          transaction.update(docRef, {'stock': newStock});
+          if (snapshot.exists) {
+            var data = snapshot.data() as Map<String, dynamic>;
+            int currentStock = data['stock'] ?? 0;
+
+            // Tính toán số lượng mới sau khi trừ đi số khách đã mua
+            int newStock = currentStock - item.quantity;
+
+            // Chống trường hợp số lượng bị âm (đưa về 0 nếu khách mua lố)
+            if (newStock < 0) newStock = 0;
+
+            // Cập nhật giá trị mới vào Transaction
+            transaction.update(docRef, {'stock': newStock});
+          }
         }
       });
-      print("Cập nhật kho thành công cho sản phẩm: $productId");
+      print("Đã trừ kho thành công cho toàn bộ sản phẩm trong đơn hàng.");
     } catch (e) {
-      print("Lỗi cập nhật kho: $e");
-      throw e;
+      print("Lỗi hệ thống khi trừ kho: $e");
+      rethrow; // Đẩy lỗi ra ngoài để trang thanh toán có thể bắt được và báo cho khách
     }
   }
 }

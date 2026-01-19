@@ -17,7 +17,7 @@ class DisplayImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Trường hợp 1: Null || Rỗng (Hiển thị Icon mặc định)
+    // Null || Rỗng (Hiển thị Icon mặc định)
     if (imageUrl == null || imageUrl!.isEmpty) {
       return Container(
         width: width,
@@ -30,7 +30,7 @@ class DisplayImage extends StatelessWidget {
     }
 
     try {
-      // Trường hợp 2: Link url (Bắt đầu bằng http)
+      // Link url (Bắt đầu bằng http)
       if (imageUrl!.startsWith('http')) {
         return Image.network(
           imageUrl!,
@@ -49,7 +49,7 @@ class DisplayImage extends StatelessWidget {
         );
       }
 
-      // Trường hợp 3: Chuỗi BASE64 (Dữ liệu Firestore)
+      // Chuỗi BASE64 (Dữ liệu Firestore)
       return Image.memory(
         base64Decode(imageUrl!),
         width: width,

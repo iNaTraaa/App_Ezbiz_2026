@@ -53,6 +53,7 @@ dependencies:
   notification_listener_service: ^0.3.4
   confetti: ^0.7.0
   cached_network_image: ^3.3.0
+  fl_chart: ^1.1.1
 
 
   # The following adds the Cupertino Icons font to your application.

@@ -159,7 +159,8 @@ class _AddSupplierPageState extends State<AddSupplierPage> {
   void _saveSupplier() async {
     if (_nameController.text.trim().isEmpty ||
         _phoneController.text.trim().isEmpty) {
-      Get.snackbar("Thiếu thông tin", "Vui lòng nhập Tên và Số điện thoại",
+      Get.snackbar(
+          "Thiếu thông tin", "Vui lòng nhập đầy đủ Tên và Số điện thoại ",
           backgroundColor: Colors.orange, colorText: Colors.white);
       return;
     }

@@ -2,29 +2,25 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
+import 'package:flutter/foundation.dart';
 
-// Lớp này dùng để quản lý lịch sử nhập/xuất kho
-// Bao gồm: tạo giao dịch, xóa giao dịch, lấy lịch sử giao dịch
 class TransactionController {
-  // Đối tượng Firestore để truy cập database
   final FirebaseFirestore _db = FirebaseFirestore.instance;
-
-  // Đối tượng Firebase Auth để lấy thông tin người dùng hiện tại
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // Lấy collection "transactions" (lịch sử giao dịch) của người dùng
+  // Lấy collection "transactions"
   CollectionReference get _transactionCollection {
     final User? user = _auth.currentUser;
-    return _db.collection('users').doc(user!.uid).collection('transactions');
+    if (user == null) throw "User not logged in";
+    return _db.collection('users').doc(user.uid).collection('transactions');
   }
 
-  // Xóa một giao dịch khỏi lịch sử
+  // Xóa giao dịch
   Future<void> deleteTransaction(String id) async {
     await _transactionCollection.doc(id).delete();
   }
 
-  // Lấy danh sách lịch sử giao dịch
-  // Sắp xếp theo thời gian mới nhất lên đầu
+  // Lấy lịch sử giao dịch 
   Stream<List<InventoryTransaction>> get transactionHistory {
     return _transactionCollection
         .orderBy('timestamp', descending: true)
@@ -38,43 +34,48 @@ class TransactionController {
   }
 
   // Xử lý nhập/xuất kho
-  // type = 'import' là nhập kho, type = 'export' là xuất kho
   Future<void> processStockChange({
     required Product product,
     required int quantity,
     required String type,
     String note = '',
   }) async {
-    // Tính số lượng tồn kho mới
-    int newStock =
-        type == 'import' ? product.stock + quantity : product.stock - quantity;
+    try {
+      final String uid = _auth.currentUser!.uid;
+      int changeAmount = (type == 'import') ? quantity : -quantity;
+      WriteBatch batch = _db.batch();
 
-    // Sử dụng batch để thực hiện nhiều thao tác cùng lúc
-    WriteBatch batch = _db.batch();
+      // Tạo bản ghi giao dịch
+      DocumentReference transDoc = _transactionCollection.doc();
+      batch.set(transDoc, {
+        'productId': product.id,
+        'productName': product.name,
+        'type': type,
+        'quantity': quantity,
+        'stockAfter': product.stock + changeAmount,
+        'priceAtTime': product.price,
+        'totalValue': quantity * product.price,
+        'timestamp': FieldValue.serverTimestamp(),
+        'note': note,
+      });
 
-    // Tạo bản ghi giao dịch mới
-    DocumentReference transDoc = _transactionCollection.doc();
-    batch.set(transDoc, {
-      'productId': product.id,
-      'productName': product.name,
-      'type': type,
-      'quantity': quantity,
-      'stockAfter': newStock,
-      'priceAtTime': product.price,
-      'totalValue': quantity * product.price,
-      'timestamp': FieldValue.serverTimestamp(),
-      'note': note,
-    });
+      //  Cập nhật tồn kho bằng FieldValue.increment 
+      DocumentReference productDoc = _db
+          .collection('users')
+          .doc(uid)
+          .collection('inventory') 
+          .doc(product.id);
 
-    // Cập nhật số lượng tồn kho của sản phẩm
-    DocumentReference productDoc = _db
-        .collection('users')
-        .doc(_auth.currentUser!.uid)
-        .collection('inventory')
-        .doc(product.id);
-    batch.update(productDoc, {'stock': newStock});
-
-    // Thực hiện cả 2 thao tác cùng lúc
-    await batch.commit();
+      batch.update(productDoc, {
+        'stock': FieldValue.increment(changeAmount),
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+      await batch.commit();
+      debugPrint("--- Giao dịch kho thành công: $type $quantity ---");
+      
+    } catch (e) {
+      debugPrint("--- LỖI GIAO DỊCH KHO: $e ---");
+      rethrow; 
+    }
   }
 }

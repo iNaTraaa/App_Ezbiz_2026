@@ -20,7 +20,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
   final TextEditingController _noteController = TextEditingController();
 
   Product? _selectedProduct;
-  String _transactionType = 'import'; // 'import' hoặc 'export'
+  String _transactionType = 'import'; 
   double _totalValue = 0;
   bool _isLoading = false;
 
@@ -38,39 +38,51 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
   void _handleConfirm() async {
     if (_selectedProduct == null) {
       Get.snackbar("Lỗi", "Vui lòng chọn sản phẩm",
-          backgroundColor: Colors.orange);
+          backgroundColor: Colors.orange, colorText: Colors.white);
       return;
     }
+
     int qty = int.tryParse(_qtyController.text) ?? 0;
     if (qty <= 0) {
       Get.snackbar("Lỗi", "Số lượng phải lớn hơn 0",
-          backgroundColor: Colors.orange);
+          backgroundColor: Colors.orange, colorText: Colors.white);
       return;
     }
 
     // Kiểm tra tồn kho nếu là xuất
     if (_transactionType == 'export' && qty > _selectedProduct!.stock) {
-      Get.snackbar("Lỗi",
-          "Không đủ hàng trong kho (Hiện có: ${_selectedProduct!.stock})",
+      Get.snackbar(
+          "Lỗi", "Kho không đủ hàng (Hiện có: ${_selectedProduct!.stock})",
           backgroundColor: Colors.redAccent, colorText: Colors.white);
       return;
     }
 
     setState(() => _isLoading = true);
+
     try {
+      // Gọi controller để thực hiện batch update
       await _transactionController.processStockChange(
         product: _selectedProduct!,
         quantity: qty,
         type: _transactionType,
         note: _noteController.text,
       );
-      Get.back();
-      Get.snackbar("Thành công", "Giao dịch kho đã được ghi lại",
-          backgroundColor: Colors.green, colorText: Colors.white);
+
+      // Thành công => xóa form và quay lại
+      _qtyController.clear();
+      _noteController.clear();
+
+      Get.back(); 
+      Get.snackbar("Thành công",
+          "${_transactionType == 'import' ? 'Nhập' : 'Xuất'} kho thành công",
+          backgroundColor: Colors.green,
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM);
     } catch (e) {
-      Get.snackbar("Lỗi", "Giao dịch thất bại: $e");
+      Get.snackbar("Lỗi hệ thống", "Giao dịch thất bại: $e",
+          backgroundColor: Colors.red, colorText: Colors.white);
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -105,7 +117,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
                   _buildProductPicker(),
                   const SizedBox(height: 25),
 
-                  // Nhập số lượng || ghi chú
+                  // Nhập số lượng và ghi chú
                   _buildSectionTitle("Thông tin chi tiết"),
                   _buildInputGroup([
                     _buildQuantityField(),
@@ -125,7 +137,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
     );
   }
 
-  // Widgets components
+  // Widgets 
   Widget _buildTypeSelector() {
     return Row(
       children: [

@@ -147,6 +147,7 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
         user?.bankOwner = name;
       } else {
         _bankOwnerController.clear();
+        user?.bankOwner = null; // Xóa thông tin để ẩn ô nhập
         _bankError = "Không tìm thấy tài khoản ngân hàng này";
       }
     });
@@ -156,12 +157,14 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
   // Nếu đúng thì tự động điền tên chủ ví
   // Nếu sai thì hiển thị lỗi
   Future<void> _verifyAndFillMomo() async {
+    if (user?.momoNo == null || user!.momoNo!.isEmpty) return;
     setState(() {
       _isVerifyingMomo = true;
       _momoError = null;
     });
     final name = await _requestVerify(
         'verify-bank', {'bank_code': 'MOMO', 'account_number': user!.momoNo});
+    if (!mounted) return;
     setState(() {
       _isVerifyingMomo = false;
       if (name != null) {
@@ -169,6 +172,7 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
         user?.momoOwner = name;
       } else {
         _momoOwnerController.clear();
+        user?.momoOwner = null; // Xóa thông tin để ẩn ô nhập
         _momoError = "Số MoMo chưa kích hoạt hoặc sai";
       }
     });
@@ -291,6 +295,9 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
                         setState(() {
                           user?.bankName = bankId;
                           _bankError = null;
+                          // Khi đổi ngân hàng, xóa chủ tài khoản cũ để ẩn ô nhập
+                          user?.bankOwner = null;
+                          _bankOwnerController.clear();
                         });
                         Navigator.pop(context);
                       },
@@ -308,7 +315,6 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
   // Xây dựng giao diện chính của trang
   @override
   Widget build(BuildContext context) {
-    // Hiển thị vòng tròn loading khi đang tải dữ liệu
     if (_isLoading)
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
@@ -325,7 +331,6 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
               // Phần cấu hình ví MoMo
               _buildSectionHeader("VÍ MOMO", momoColor),
 
-              // Ô nhập số điện thoại MoMo
               _buildValidatedField(
                 label: "Số điện thoại MoMo",
                 initialValue: user?.momoNo ?? "",
@@ -333,41 +338,50 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
                 focusNode: _momoNoFocusNode,
                 errorText: _momoError,
                 onChanged: (val) {
-                  user?.momoNo = val;
-                  if (_momoError != null) setState(() => _momoError = null);
+                  setState(() {
+                    user?.momoNo = val;
+                    // Khi người dùng đang sửa số, ẩn ngay ô tên chủ ví
+                    user?.momoOwner = null;
+                    _momoOwnerController.clear();
+                    if (_momoError != null) _momoError = null;
+                  });
                 },
               ),
 
-              // Ô hiển thị tên chủ ví MoMo (tự động điền từ API)
-              _buildValidatedField(
-                label: "Chủ ví MoMo",
-                controller: _momoOwnerController,
-                icon: Icons.person,
-                readOnly: true,
-                suffixIcon: _isVerifyingMomo
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : (user?.momoOwner != null
-                        ? const Icon(Icons.check_circle,
-                            color: Colors.green, size: 20)
-                        : null),
-                validator: (val) => (val == null || val.isEmpty)
-                    ? "Vui lòng nhập số MoMo đúng"
-                    : null,
-                onChanged: (val) {},
-              ),
+              // CHỈ HIỂN THỊ khi đang xác thực hoặc khi đã có tên chủ ví
+              if (_isVerifyingMomo ||
+                  (user?.momoOwner != null && user!.momoOwner!.isNotEmpty))
+                _buildValidatedField(
+                  label: "Chủ ví MoMo",
+                  controller: _momoOwnerController,
+                  icon: Icons.person,
+                  readOnly: true,
+                  suffixIcon: _isVerifyingMomo
+                      ? const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.check_circle,
+                          color: Colors.green, size: 20),
+                  validator: (val) {
+                    bool isBankProvided =
+                        _bankOwnerController.text.isNotEmpty &&
+                            user?.bankName != null;
+                    if (!isBankProvided && (val == null || val.isEmpty)) {
+                      return "Vui lòng xác thực MoMo hoặc Ngân hàng";
+                    }
+                    return null;
+                  },
+                  onChanged: (val) {},
+                ),
 
               const SizedBox(height: 30),
 
               // Phần cấu hình ngân hàng
               _buildSectionHeader("NGÂN HÀNG (VIETQR)", Colors.blue.shade800),
 
-              // Nút chọn ngân hàng
               _buildBankPickerTrigger(),
               const SizedBox(height: 15),
 
-              // Ô nhập số tài khoản
               _buildValidatedField(
                 label: "Số tài khoản",
                 initialValue: user?.bankNo ?? "",
@@ -375,33 +389,41 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
                 focusNode: _bankNoFocusNode,
                 errorText: _bankError,
                 onChanged: (val) {
-                  user?.bankNo = val;
-                  if (_bankError != null) setState(() => _bankError = null);
+                  setState(() {
+                    user?.bankNo = val;
+                    // Khi người dùng đang sửa STK, ẩn ngay ô tên chủ tài khoản
+                    user?.bankOwner = null;
+                    _bankOwnerController.clear();
+                    if (_bankError != null) _bankError = null;
+                  });
                 },
               ),
 
-              // Ô hiển thị tên chủ tài khoản (tự động điền từ API)
-              _buildValidatedField(
-                label: "Chủ tài khoản ",
-                controller: _bankOwnerController,
-                icon: Icons.person,
-                readOnly: true,
-                suffixIcon: _isVerifyingBank
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : (user?.bankOwner != null
-                        ? const Icon(Icons.check_circle,
-                            color: Colors.green, size: 20)
-                        : null),
-                validator: (val) => (val == null || val.isEmpty)
-                    ? "Vui lòng nhập STK đúng"
-                    : null,
-                onChanged: (val) {},
-              ),
-              const SizedBox(height: 40),
+              // CHỈ HIỂN THỊ khi đang xác thực hoặc khi đã có tên chủ tài khoản
+              if (_isVerifyingBank ||
+                  (user?.bankOwner != null && user!.bankOwner!.isNotEmpty))
+                _buildValidatedField(
+                  label: "Chủ tài khoản ",
+                  controller: _bankOwnerController,
+                  icon: Icons.person,
+                  readOnly: true,
+                  suffixIcon: _isVerifyingBank
+                      ? const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.check_circle,
+                          color: Colors.green, size: 20),
+                  validator: (val) {
+                    bool isMomoProvided = _momoOwnerController.text.isNotEmpty;
+                    if (!isMomoProvided && (val == null || val.isEmpty)) {
+                      return "Vui lòng xác thực Ngân hàng hoặc MoMo";
+                    }
+                    return null;
+                  },
+                  onChanged: (val) {},
+                ),
 
-              // Nút lưu cấu hình
+              const SizedBox(height: 40),
               _buildSaveButton(),
             ],
           ),
@@ -410,10 +432,9 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
     );
   }
 
-  // Tạo nút chọn ngân hàng
-  // Hiển thị logo và tên ngân hàng đã chọn
+  // (Các hàm bổ trợ _buildBankPickerTrigger, _buildValidatedField, _buildSaveButton... giữ nguyên như cũ)
+
   Widget _buildBankPickerTrigger() {
-    // Tìm ngân hàng đã chọn trong danh sách
     final sel = _banks.firstWhere(
         (b) =>
             (b['bin']?.toString() ?? b['code']?.toString()) == user?.bankName,
@@ -428,7 +449,6 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
             border: Border.all(color: Colors.grey.shade300)),
         child: Row(
           children: [
-            // Logo ngân hàng hoặc icon mặc định
             if (sel != null)
               CachedNetworkImage(
                   imageUrl: sel['logo_url'] ?? "",
@@ -437,7 +457,6 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
             else
               const Icon(Icons.account_balance, color: Colors.grey),
             const SizedBox(width: 15),
-            // Tên ngân hàng hoặc chữ gợi ý
             Expanded(
                 child: Text(
                     sel != null
@@ -454,7 +473,6 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
     );
   }
 
-  // Tạo ô nhập liệu có kiểm tra hợp lệ
   Widget _buildValidatedField(
       {required String label,
       String? initialValue,
@@ -493,7 +511,6 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
     );
   }
 
-  // Tạo nút lưu cấu hình
   Widget _buildSaveButton() {
     return SizedBox(
         width: double.infinity,
@@ -509,32 +526,22 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
                     color: Colors.white, fontWeight: FontWeight.bold))));
   }
 
-  // Xử lý khi nhấn nút lưu
-  // Kiểm tra form hợp lệ rồi lưu lên Firestore
   void _savePaymentSettings() async {
+    setState(() {});
     if (_formKey.currentState!.validate()) {
-      // Hiển thị vòng tròn loading
       Get.dialog(
           const Center(child: CircularProgressIndicator(color: Colors.white)),
           barrierDismissible: false);
-
-      // Lưu thông tin lên Firestore
       bool success = await UserController().updateUserInfo(user!);
-
-      // Đóng vòng tròn loading
       Get.back();
-
       if (success) {
-        // Quay lại trang trước
         Get.back(result: true);
-        // Hiển thị thông báo thành công
         Get.snackbar("Thành công", "Đã cập nhật thông tin thanh toán",
             backgroundColor: Colors.green, colorText: Colors.white);
       }
     }
   }
 
-  // Tạo tiêu đề cho mỗi phần (MoMo, Ngân hàng)
   Widget _buildSectionHeader(String title, Color color) {
     return Row(children: [
       Container(width: 4, height: 20, color: color),

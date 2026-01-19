@@ -48,7 +48,7 @@ class BottomNavBar extends StatelessWidget {
     return BottomAppBar(
       color: const Color(0xFFE8F1FF),
       shape: const CircularNotchedRectangle(), // Tạo khe lõm cho FAB
-      notchMargin: 10.0, // Khoảng cách khe lõm
+      notchMargin: 5.0, // Khoảng cách khe lõm
       elevation: 0,
       child: SizedBox(
         height: 60,

@@ -50,7 +50,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeAppLifecycleState(AppLifecycleState state) { 
     if (state == AppLifecycleState.resumed) {
       // Thêm một khoảng nghỉ 1 giây để Android cập nhật xong bảng quyền
       Future.delayed(const Duration(seconds: 1), () async {

@@ -30,7 +30,7 @@ class _CheckoutPageState extends State<CheckoutPage>
   @override
   void initState() {
     super.initState();
-    // Cấu hình âm thanh cho đường dẫn lib/assets/
+    // Cấu hình âm thanh 
     AudioCache.instance.prefix = '';
 
     _animationController = AnimationController(

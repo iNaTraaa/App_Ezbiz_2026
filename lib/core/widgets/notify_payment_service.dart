@@ -20,7 +20,7 @@ class NotificationService {
           await NotificationListenerService.isPermissionGranted();
 
       if (isGranted == true) {
-        print("✅ [SYSTEM] Quyền đã có. Bắt đầu lắng nghe...");
+        print("Quyền đã có. Bắt đầu lắng nghe...");
         _startListening();
         return;
       }

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 
@@ -29,5 +30,24 @@ class OrderController {
       // Lỗi xảy ra thì trả về null
       return null;
     }
+  }
+
+  Future<void> decreaseStock(List<CartItem> cartItems) async {
+    final firestore = FirebaseFirestore.instance;
+    WriteBatch batch = firestore.batch();
+
+    for (var item in cartItems) {
+      // Kiểm tra : item.product.id phải trùng với Document ID 
+      DocumentReference productRef =
+          firestore.collection('products').doc(item.product.id);
+
+      // Kiểm tra tên field
+      batch.update(productRef, {
+        'stock': FieldValue.increment(-item.quantity),
+      });
+    }
+    await batch.commit().then((_) {}).catchError((error) {
+      throw error;
+    });
   }
 }

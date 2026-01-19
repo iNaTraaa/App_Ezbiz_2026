@@ -1,6 +1,7 @@
 import 'package:ezbiz/core/widgets/body_main_page.dart';
 import 'package:ezbiz/core/widgets/fab_bottom_nav_bar.dart';
 import 'package:ezbiz/core/widgets/header.dart';
+import 'package:ezbiz/modules/analysis/views/analytics_main_page.dart';
 import 'package:ezbiz/modules/profile/views/profile_page.dart';
 import 'package:ezbiz/modules/warehouse/views/product.dart';
 import 'package:flutter/material.dart';
@@ -22,8 +23,8 @@ class _MainPageState extends State<MainPage> {
 
   // Danh sách các màn hình tương ứng với từng tab
   final List<Widget> _screens = [
-    const BodyMainPage(),
-    const Center(child: Text("Màn hình Phân tích")),
+    BodyMainPage(),
+    const AnalyticsMainPage(),
     const ProductBody(),
     const ProfilePage(),
   ];

@@ -1,12 +1,15 @@
 import 'package:ezbiz/modules/category/views/category_list_page.dart';
 import 'package:ezbiz/modules/checkout/views/checkout_page.dart';
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
+import 'package:ezbiz/modules/history_order/views/order_history_page.dart';
 import 'package:ezbiz/modules/import_export/views/inventory_history_page.dart';
 import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 
 class BodyMainPage extends StatelessWidget {
-  const BodyMainPage({super.key});
+  BodyMainPage({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -60,9 +63,12 @@ class BodyMainPage extends StatelessWidget {
                 },
               ),
               _buildMenuItem(
-                Icons.bar_chart_outlined,
-                "Doanh Thu",
+                Icons.history_outlined,
+                "Lịch sử bán hàng",
                 Colors.blueAccent,
+                onTap: () {
+                  Get.to(() => const OrderHistoryPage());
+                },
               ),
               _buildMenuItem(
                 Icons.error_outline,
@@ -76,6 +82,8 @@ class BodyMainPage extends StatelessWidget {
     );
   }
 
+  final orderController = Get.put(OrderHistoryController());
+  final currencyFormat = NumberFormat('#,###', 'vi_VN');
   // Widget Số dư
   Widget _buildBalanceCard() {
     return Container(
@@ -105,15 +113,30 @@ class BodyMainPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Text(
-            "1.000.000 vnđ",
-            style: TextStyle(
-              fontSize: 30,
-              fontWeight: FontWeight.bold,
-              color: Colors.black.withOpacity(0.85),
-              letterSpacing: -0.5,
-            ),
-          ),
+          // Bọc Obx bên ngoài TweenAnimationBuilder để lắng nghe dữ liệu
+          Obx(() {
+            // Lấy giá trị đích từ controller
+            double targetAmount = orderController.todaySale;
+            return TweenAnimationBuilder<double>(
+              // Thời gian chạy hiệu ứng
+              duration: const Duration(seconds: 1),
+              // Chạy từ 0 - doanh thu
+              tween: Tween<double>(begin: 0, end: targetAmount),
+              // Kiểu chuyển động: Nhanh lúc đầu và chậm dần về sau
+              curve: Curves.easeOutQuart,
+              builder: (context, value, child) {
+                return Text(
+                  "${currencyFormat.format(value.toInt())} vnđ",
+                  style: TextStyle(
+                    fontSize: 30,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black.withOpacity(0.85),
+                    letterSpacing: -0.5,
+                  ),
+                );
+              },
+            );
+          }),
         ],
       ),
     );
