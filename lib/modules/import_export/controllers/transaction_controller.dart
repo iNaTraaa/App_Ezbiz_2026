@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
-import 'package:flutter/foundation.dart';
+
 
 class TransactionController {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -71,10 +71,10 @@ class TransactionController {
         'lastUpdated': FieldValue.serverTimestamp(),
       });
       await batch.commit();
-      debugPrint("--- Giao dịch kho thành công: $type $quantity ---");
+     
       
     } catch (e) {
-      debugPrint("--- LỖI GIAO DỊCH KHO: $e ---");
+    
       rethrow; 
     }
   }

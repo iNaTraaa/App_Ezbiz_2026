@@ -1,7 +1,7 @@
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+
 
 class ProductRankingPage extends StatelessWidget {
   final List<OrderModel> data;

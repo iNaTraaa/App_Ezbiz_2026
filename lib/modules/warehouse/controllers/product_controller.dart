@@ -2,10 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
+import 'package:get/get.dart';
 
 // Lớp này dùng để quản lý sản phẩm trong kho
 // Bao gồm: thêm, sửa, xóa, lọc sản phẩm và xử lý nhập/xuất kho
-class ProductController {
+class ProductController extends GetxController{
   // Đối tượng Firestore để truy cập database
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 

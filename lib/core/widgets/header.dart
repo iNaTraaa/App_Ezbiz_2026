@@ -9,9 +9,17 @@ class Header extends StatelessWidget {
 
   const Header({super.key, required this.title, this.showGreeting = false});
 
+  // Lấy hoặc tạo mới AuthController
+  AuthController get authController {
+    if (Get.isRegistered<AuthController>()) {
+      return Get.find<AuthController>();
+    } else {
+      return Get.put(AuthController());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final authController = Get.find<AuthController>();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

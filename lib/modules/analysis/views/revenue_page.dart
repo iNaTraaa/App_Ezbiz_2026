@@ -15,10 +15,21 @@ class RevenuePage extends StatefulWidget {
 }
 
 class _RevenuePageState extends State<RevenuePage> {
-  // Lấy instance của controller
-  final OrderHistoryController controller = Get.find<OrderHistoryController>();
+  // Lấy hoặc tạo mới controller
+  late final OrderHistoryController controller;
 
   int touchedIndex = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Get.isRegistered<OrderHistoryController>()) {
+      controller = Get.find<OrderHistoryController>();
+    } else {
+      controller = Get.put(OrderHistoryController());
+    }
+  }
+
   final Color barColor = const Color(0xFF2211C2);
   final Color touchedBarColor = Colors.greenAccent;
 

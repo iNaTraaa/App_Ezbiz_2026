@@ -3,6 +3,7 @@ import 'package:ezbiz/modules/checkout/views/checkout_page.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/history_order/views/order_history_page.dart';
 import 'package:ezbiz/modules/import_export/views/inventory_history_page.dart';
+import 'package:ezbiz/modules/inventory_warning/views/inventory_warning_page.dart';
 import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -10,6 +11,15 @@ import 'package:intl/intl.dart';
 
 class BodyMainPage extends StatelessWidget {
   BodyMainPage({super.key});
+
+  // Lấy hoặc tạo mới controller
+  OrderHistoryController get orderController {
+    if (Get.isRegistered<OrderHistoryController>()) {
+      return Get.find<OrderHistoryController>();
+    } else {
+      return Get.put(OrderHistoryController());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +84,9 @@ class BodyMainPage extends StatelessWidget {
                 Icons.error_outline,
                 "Cảnh báo\ntồn kho",
                 Colors.pink,
+                onTap: () {
+                  Get.to(() => const InventoryWarningPage());
+                },
               ),
             ],
           ),
@@ -82,7 +95,6 @@ class BodyMainPage extends StatelessWidget {
     );
   }
 
-  final orderController = Get.put(OrderHistoryController());
   final currencyFormat = NumberFormat('#,###', 'vi_VN');
   // Widget Số dư
   Widget _buildBalanceCard() {

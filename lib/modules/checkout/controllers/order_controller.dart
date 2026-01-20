@@ -12,22 +12,28 @@ class OrderController {
     try {
       // Lấy ID người bán từ tài khoản đang đăng nhập
       String? currentUid = FirebaseAuth.instance.currentUser?.uid;
+      print("[OrderController] Creating order for seller: $currentUid");
 
       // Chuyển đơn hàng thành dạng Map để lưu
       Map<String, dynamic> data = order.toJson();
 
       // Nếu chưa có sellerId thì gán từ tài khoản hiện tại
-      if (data['sellerId'] == null) {
+      if (data['sellerId'] == null || data['sellerId'].toString().isEmpty) {
         data['sellerId'] = currentUid;
       }
+
+      print(
+          "[OrderController] Order data: sellerId=${data['sellerId']}, status=${data['status']}, total=${data['totalAmount']}");
 
       // Thêm đơn hàng vào Firestore và lấy ID
       DocumentReference docRef =
           await FirebaseFirestore.instance.collection('orders').add(data);
 
+      print("[OrderController] Order created with ID: ${docRef.id}");
       return docRef.id;
     } catch (e) {
       // Lỗi xảy ra thì trả về null
+      print("[OrderController] Error creating order: $e");
       return null;
     }
   }
@@ -37,7 +43,7 @@ class OrderController {
     WriteBatch batch = firestore.batch();
 
     for (var item in cartItems) {
-      // Kiểm tra : item.product.id phải trùng với Document ID 
+      // Kiểm tra : item.product.id phải trùng với Document ID
       DocumentReference productRef =
           firestore.collection('products').doc(item.product.id);
 

@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/checkout/views/success_page.dart';
 import 'package:notification_listener_service/notification_listener_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -96,15 +98,41 @@ class NotificationService {
       print("Server phản hồi! Status: ${response.statusCode}");
       print("Body: ${response.body}");
 
-      // Nếu thành công thì chuyển sang trang Success
+      // Nếu thành công thì lấy thông tin đơn hàng và chuyển sang trang Success
       if (response.statusCode == 200) {
         print("Backend xác nhận đơn hàng thành công");
-        Get.offAll(const SuccessPage());
+
+        // Lấy thông tin đơn hàng từ Firestore để truyền sang SuccessPage
+        OrderModel? completedOrder = await _getOrderByCode(orderCode, sellerId);
+
+        // Chuyển sang trang Success với order data
+        Get.offAll(() => SuccessPage(order: completedOrder));
       } else {
         print("Backend nhận được nhưng từ chối xử lý.");
       }
     } catch (e) {
       print("Lỗi kết nối Backend: $e");
     }
+  }
+
+  // Lấy thông tin đơn hàng từ Firestore theo orderCode
+  static Future<OrderModel?> _getOrderByCode(
+      String orderCode, String sellerId) async {
+    try {
+      final querySnapshot = await FirebaseFirestore.instance
+          .collection('orders')
+          .where('orderCode', isEqualTo: orderCode)
+          .where('sellerId', isEqualTo: sellerId)
+          .limit(1)
+          .get();
+
+      if (querySnapshot.docs.isNotEmpty) {
+        final doc = querySnapshot.docs.first;
+        return OrderModel.fromJson(doc.data(), docId: doc.id);
+      }
+    } catch (e) {
+      print("Lỗi lấy thông tin đơn hàng: $e");
+    }
+    return null;
   }
 }

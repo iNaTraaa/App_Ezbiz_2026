@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get/get.dart';
@@ -6,6 +7,9 @@ import 'package:ezbiz/modules/checkout/models/order_model.dart';
 class OrderHistoryController extends GetxController {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  // Lưu subscription để hủy khi logout
+  StreamSubscription<QuerySnapshot>? _ordersSubscription;
 
   // Danh sách đơn hàng gốc từ Firebase
   var orders = <OrderModel>[].obs;
@@ -22,6 +26,13 @@ class OrderHistoryController extends GetxController {
     listenToOrders();
   }
 
+  @override
+  void onClose() {
+    // Hủy listener khi controller bị xóa
+    _ordersSubscription?.cancel();
+    super.onClose();
+  }
+
   // Lắng nghe dữ liệu Realtime từ Firestore
   void listenToOrders() {
     String? currentUid = _auth.currentUser?.uid;
@@ -31,7 +42,9 @@ class OrderHistoryController extends GetxController {
     }
 
     isLoading.value = true;
-    _firestore
+
+    // Lưu subscription để hủy sau
+    _ordersSubscription = _firestore
         .collection('orders')
         .where('sellerId', isEqualTo: currentUid)
         .orderBy('createdAt', descending: true)
@@ -45,26 +58,26 @@ class OrderHistoryController extends GetxController {
       }).toList();
       isLoading.value = false;
     }, onError: (error) {
-      Get.log("Lỗi Firestore: $error");
       isLoading.value = false;
     });
   }
 
-  //  Getter lọc danh sách đơn hàng 
+  //  Getter lọc danh sách đơn hàng
   List<OrderModel> get filteredOrders {
     DateTime now = DateTime.now();
     DateTime todayStart = DateTime(now.year, now.month, now.day);
 
     // Lọc theo thời gian
     Iterable<OrderModel> tempOrders = orders;
-    
+
     if (selectedFilter.value == 'Hôm nay') {
       tempOrders = orders.where((o) => o.createdAt.isAfter(todayStart));
     } else if (selectedFilter.value == '7 ngày qua') {
       DateTime weekAgo = now.subtract(const Duration(days: 7));
       tempOrders = orders.where((o) => o.createdAt.isAfter(weekAgo));
     } else if (selectedFilter.value == 'Tháng này') {
-      tempOrders = orders.where((o) => o.createdAt.month == now.month && o.createdAt.year == now.year);
+      tempOrders = orders.where((o) =>
+          o.createdAt.month == now.month && o.createdAt.year == now.year);
     }
 
     //  Lọc tiếp theo từ khóa tìm kiếm (Mã đơn hàng hoặc Tên khách hàng)
@@ -96,4 +109,3 @@ class OrderHistoryController extends GetxController {
     }).fold(0.0, (currentSum, item) => currentSum + item.totalAmount);
   }
 }
-

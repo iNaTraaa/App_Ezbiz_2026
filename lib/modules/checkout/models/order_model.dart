@@ -80,6 +80,6 @@ class OrderModel {
         'totalAmount': totalAmount,
         'status': status,
         'is_printed': isPrinted,
-        'createdAt': createdAt,
+        'createdAt': Timestamp.fromDate(createdAt),
       };
 }

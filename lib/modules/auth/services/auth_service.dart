@@ -123,17 +123,49 @@ class AuthService {
         password: password.trim(),
       );
       return "success";
-    } on FirebaseAuthException catch (e) {
-      print("Mã lỗi thực tế từ Firebase: ${e.code}");
+    } catch (e) {
+      // Chuyển lỗi thành chuỗi để phân tích
+      String errorStr = e.toString().toLowerCase();
 
-      if (e.code == 'user-not-found' ||
-          e.code == 'wrong-password' ||
-          e.code == 'invalid-credential') {
+      // User không tồn tại
+      if (errorStr.contains('user-not-found') ||
+          errorStr.contains('error_user_not_found') ||
+          errorStr.contains('no user record')) {
+        return "Tài khoản không tồn tại. Vui lòng kiểm tra lại email.";
+      }
+      // Sai mật khẩu
+      else if (errorStr.contains('wrong-password') ||
+          errorStr.contains('error_wrong_password') ||
+          errorStr.contains('password is invalid')) {
+        return "Mật khẩu không chính xác.";
+      }
+      // Thông tin đăng nhập không hợp lệ
+      else if (errorStr.contains('invalid-credential') ||
+          errorStr.contains('invalid_login_credentials') ||
+          errorStr.contains('invalid credential')) {
         return "Email hoặc mật khẩu không chính xác.";
       }
-      return e.message ?? "Lỗi đăng nhập từ Firebase.";
-    } catch (e) {
-      return "Đã xảy ra lỗi không xác định: ${e.toString()}";
+      // Email không hợp lệ
+      else if (errorStr.contains('invalid-email') ||
+          errorStr.contains('error_invalid_email') ||
+          errorStr.contains('badly formatted')) {
+        return "Email không hợp lệ.";
+      }
+      // Tài khoản bị vô hiệu hóa
+      else if (errorStr.contains('user-disabled')) {
+        return "Tài khoản đã bị vô hiệu hóa.";
+      }
+      // Quá nhiều lần thử
+      else if (errorStr.contains('too-many-requests')) {
+        return "Quá nhiều lần thử. Vui lòng thử lại sau.";
+      }
+      // Lỗi mạng
+      else if (errorStr.contains('network')) {
+        return "Lỗi kết nối mạng. Vui lòng kiểm tra internet.";
+      }
+
+      print("Lỗi đăng nhập không xác định: $e");
+      return "Đăng nhập thất bại. Vui lòng thử lại.";
     }
   }
 

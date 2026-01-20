@@ -1,3 +1,4 @@
+import 'package:ezbiz/modules/auth/services/auth_service.dart';
 import 'package:ezbiz/modules/auth/views/login.dart';
 import 'package:ezbiz/modules/profile/views/user_infor_page.dart';
 import 'package:flutter/material.dart';
@@ -18,9 +19,15 @@ class ProfilePage extends StatelessWidget {
         barrierDismissible: false,
       );
 
+      // Đăng xuất Firebase Auth
+      await AuthService().signOut();
+
       // Khởi tạo SharedPreferences và xóa toàn bộ dữ liệu
       SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.clear();
+
+      // Xóa tất cả controller để reset dữ liệu
+      Get.deleteAll(force: true);
 
       // Giả lập delay ngắn để trải nghiệm mượt mà hơn
       await Future.delayed(const Duration(milliseconds: 500));
@@ -36,17 +43,121 @@ class ProfilePage extends StatelessWidget {
 
   // Hàm hiển thị hộp thoại xác nhận trước khi đăng xuất
   void _showLogoutConfirmation() {
-    Get.defaultDialog(
-      title: "Xác nhận thoát",
-      middleText: "Bạn có chắc chắn muốn đăng xuất khỏi cửa hàng EzBiz?",
-      textConfirm: "Đăng xuất",
-      textCancel: "Hủy",
-      confirmTextColor: Colors.white,
-      buttonColor: Colors.redAccent,
-      onConfirm: () {
-        Get.back(); // Đóng dialog
-        _handleLogout(); // Thực hiện xóa dữ liệu và đăng xuất
-      },
+    final Color primaryColor = const Color(0xFF2211C2);
+
+    Get.dialog(
+      Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.1),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Icon minh họa
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.red[50],
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.logout_rounded,
+                  color: Colors.redAccent,
+                  size: 40,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Tiêu đề
+              const Text(
+                "Xác nhận thoát",
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A1A1A),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Nội dung
+              Text(
+                "Bạn có chắc chắn muốn đăng xuất khỏi cửa hàng EzBiz? Phiên đăng nhập hiện tại sẽ kết thúc.",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  color: Colors.grey[600],
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 32),
+
+              // Hàng nút bấm
+              Row(
+                children: [
+                  // Nút Hủy
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Get.back(),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        side: BorderSide(color: Colors.grey[300]!),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        "Hủy",
+                        style: TextStyle(
+                          color: Colors.grey[700],
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+
+                  // Nút Đăng xuất
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Get.back(); // Đóng dialog
+                        _handleLogout(); // Gọi hàm logout của bạn
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.redAccent,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        "Đăng xuất",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      transitionCurve: Curves.easeInOutBack, // Hiệu ứng hiện dialog mượt hơn
     );
   }
 

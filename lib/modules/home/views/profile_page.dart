@@ -1,3 +1,4 @@
+import 'package:ezbiz/modules/auth/services/auth_service.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,11 +9,17 @@ class ProfilePage extends StatelessWidget {
 
   // Hàm xử lý đăng xuất
   void _handleLogout() async {
+    // Đăng xuất Firebase Auth
+    await AuthService().signOut();
+
     // Khởi tạo SharedPreferences để thao tác với bộ nhớ máy
     SharedPreferences prefs = await SharedPreferences.getInstance();
 
     // Xóa toàn bộ dữ liệu đã lưu (Token, trạng thái login)
     await prefs.clear();
+
+    // Xóa tất cả controller để reset dữ liệu
+    Get.deleteAll(force: true);
 
     // Chuyển hướng về trang Login và xóa sạch lịch sử các trang trước đó
     Get.offAll(() => const LoginPage());

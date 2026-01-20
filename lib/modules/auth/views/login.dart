@@ -48,26 +48,17 @@ class _LoginPageState extends State<LoginPage> {
 
     setState(() => _isLoading = true);
 
-    try {
-      String? result = await _authService.login(email, password);
-      if (result == "success") {
-        await _saveSessionAndNavigate();
-      } else {
-        setState(() => _isLoading = false);
-        _showGetXSnackbar(
-          title: "Đăng nhập thất bại",
-          message: "Email hoặc mật khẩu không chính xác!",
-          color: Colors.red,
-          icon: Icons.error_outline,
-        );
-      }
-    } catch (e) {
+    String result = await _authService.login(email, password);
+
+    if (result == "success") {
+      await _saveSessionAndNavigate();
+    } else {
       setState(() => _isLoading = false);
       _showGetXSnackbar(
-        title: "Lỗi hệ thống",
-        message: "Không thể kết nối tới máy chủ!",
-        color: Colors.grey,
-        icon: Icons.cloud_off,
+        title: "Đăng nhập thất bại",
+        message: result, // Hiển thị message lỗi từ service
+        color: Colors.red,
+        icon: Icons.error_outline,
       );
     }
   }
@@ -282,16 +273,15 @@ class _LoginPageState extends State<LoginPage> {
     bool isPasswordField = false,
     VoidCallback? onToggleVisibility,
     TextInputType keyboardType = TextInputType.text,
-    TextInputAction textInputAction =
-        TextInputAction.next, 
-    ValueChanged<String>? onSubmitted, 
+    TextInputAction textInputAction = TextInputAction.next,
+    ValueChanged<String>? onSubmitted,
   }) {
     return TextField(
       controller: controller,
       obscureText: isObscure,
       keyboardType: keyboardType,
-      textInputAction: textInputAction, 
-      onSubmitted: onSubmitted, 
+      textInputAction: textInputAction,
+      onSubmitted: onSubmitted,
       style: const TextStyle(color: Colors.black),
       decoration: InputDecoration(
         hintText: hint,

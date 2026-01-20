@@ -1,4 +1,5 @@
 import 'package:ezbiz/modules/home/views/main_page.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -35,12 +36,37 @@ class _SplashScreenState extends State<SplashScreen> {
 
     // Kiểm tra điều kiện tự động đăng nhập
     if (token != null && isLoggedIn) {
-      // Nếu đã có token và đang ở trạng thái đăng nhập, vào thẳng MainPage
-      Get.offAll(() => const MainPage());
+      // Kiểm tra xem user còn tồn tại trên Firebase không
+      try {
+        final currentUser = FirebaseAuth.instance.currentUser;
+        if (currentUser != null) {
+          // Reload để verify user còn tồn tại trên server
+          await currentUser.reload();
+          // Nếu reload thành công, vào MainPage
+          Get.offAll(() => const MainPage());
+        } else {
+          // Không có user, xóa session và về Login
+          await _clearSessionAndGoToLogin(prefs);
+        }
+      } catch (e) {
+        // User đã bị xóa hoặc lỗi khác, xóa session và về Login
+        print("User không còn tồn tại: $e");
+        await _clearSessionAndGoToLogin(prefs);
+      }
     } else {
       // Nếu không thỏa mãn, chuyển sang trang Login
       Get.offAll(() => const LoginPage());
     }
+  }
+
+  // Xóa session và chuyển về trang Login
+  Future<void> _clearSessionAndGoToLogin(SharedPreferences prefs) async {
+    await prefs.remove('user_token');
+    await prefs.setBool('is_logged_in', false);
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {}
+    Get.offAll(() => const LoginPage());
   }
 
   @override

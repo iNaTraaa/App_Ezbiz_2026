@@ -1,6 +1,8 @@
 import 'package:ezbiz/core/widgets/notify_payment_service.dart';
 import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/home/views/splash_screen.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -15,11 +17,12 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Inject AuthController sớm để các trang có thể sử dụng ngay
+  // Đăng kí các controller dùng chung cho app
   Get.put(AuthController());
-
-  //  Kiểm tra quyền sau khi UI đã ổn định hoàn toàn 
-  // Việc này giúp tránh xung đột với tiến trình khởi tạo Token của Firebase Messaging
+  Get.put(ProductController(),
+      permanent: true); // Permanent: true để GetX không tự ý xóa Controller
+  Get.put(OrderHistoryController(),
+      permanent: true); // Permanent: true để GetX không tự ý xóa Controller
   Future.delayed(const Duration(milliseconds: 1500), () {
     NotificationService.checkAndInitNotification();
   });
@@ -50,7 +53,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) { 
+  void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       // Thêm một khoảng nghỉ 1 giây để Android cập nhật xong bảng quyền
       Future.delayed(const Duration(seconds: 1), () async {

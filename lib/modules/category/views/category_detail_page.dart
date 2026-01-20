@@ -4,9 +4,9 @@ import 'package:ezbiz/modules/category/views/edit_category_page.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:ezbiz/modules/warehouse/views/product_detail.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
+import 'package:ezbiz/core/utils/currency_format.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 
 // Trang chi tiết danh mục - hiển thị danh sách sản phẩm thuộc danh mục đã chọn
 class CategoryDetailPage extends StatelessWidget {
@@ -56,10 +56,7 @@ class CategoryDetailPage extends StatelessWidget {
                 ),
                 title: Text(p.name),
                 subtitle: Text("SKU: ${p.sku}"),
-                trailing: Text(
-                    NumberFormat.currency(
-                            locale: 'vi_VN', symbol: 'đ', decimalDigits: 0)
-                        .format(p.price),
+                trailing: Text(CurrencyFormat.format(p.price),
                     style: const TextStyle(
                         color: Colors.blue, fontWeight: FontWeight.bold)),
               );
