@@ -1,3 +1,4 @@
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/home/views/main_page.dart';
 import 'package:get/get.dart';
 import '../services/auth_service.dart';
@@ -90,6 +91,12 @@ class _LoginPageState extends State<LoginPage> {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString('user_token', user?.uid ?? "");
     await prefs.setBool('is_logged_in', true);
+
+    // Reload dữ liệu đơn hàng sau khi đăng nhập
+    if (Get.isRegistered<OrderHistoryController>()) {
+      Get.find<OrderHistoryController>().reloadAfterLogin();
+    }
+
     setState(() => _isLoading = false);
     _showGetXSnackbar(
       title: "Thành công",

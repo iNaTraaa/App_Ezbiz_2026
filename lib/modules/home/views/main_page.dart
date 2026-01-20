@@ -3,8 +3,10 @@ import 'package:ezbiz/core/widgets/fab_bottom_nav_bar.dart';
 import 'package:ezbiz/core/widgets/header.dart';
 import 'package:ezbiz/modules/analysis/views/analytics_main_page.dart';
 import 'package:ezbiz/modules/profile/views/profile_page.dart';
+import 'package:ezbiz/modules/tax_ai/views/tax_ai_page.dart';
 import 'package:ezbiz/modules/warehouse/views/product.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 // Trang chính của ứng dụng - chứa thanh điều hướng và các tab
 class MainPage extends StatefulWidget {
@@ -18,16 +20,31 @@ class _MainPageState extends State<MainPage> {
   // Chỉ số tab hiện tại (mặc định là tab đầu tiên)
   int _currentIndex = 0;
 
-  // Tiêu đề của từng tab - index 0 để trống vì đã có phần "Chào bạn..."
-  final List<String> _title = ["", "Phân Tích", "Nhà Kho", "Cá nhân"];
+
+  // Thứ tự: Trang chủ (0), Phân tích (1), Chat AI (2), Nhà kho (3), Cá nhân (4)
+  final List<String> _title = [
+    "",
+    "Phân Tích",
+    "Chat Với AI",
+    "Nhà Kho",
+    "Cá nhân"
+  ];
 
   // Danh sách các màn hình tương ứng với từng tab
   final List<Widget> _screens = [
     BodyMainPage(),
     const AnalyticsMainPage(),
+    const ChatAiPage(),
     const ProductBody(),
     const ProfilePage(),
   ];
+
+  // Hàm chuyển tab => AI
+  void _goToChatAI() {
+    setState(() {
+      _currentIndex = 2;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,11 +64,10 @@ class _MainPageState extends State<MainPage> {
         ],
       ),
 
-      // Nút bấm ở giữa (Component CustomFab)
+      // Nút bấm ở giữa - Chuyển đến tab Chat AI
       floatingActionButton: Fab(
-        onPressed: () {
-          print("Nút AI được nhấn!");
-        },
+        onPressed: _goToChatAI,
+        isActive: _currentIndex == 2, 
       ),
 
       // Căn lề cho nút FAB lọt vào khe của thanh BottomNav
@@ -61,8 +77,12 @@ class _MainPageState extends State<MainPage> {
       bottomNavigationBar: BottomNavBar(
         currentIndex: _currentIndex,
         onTap: (index) {
+          int actualIndex = index;
+          if (index >= 2) {
+            actualIndex = index + 1; // Dịch index để bỏ qua vị trí FAB
+          }
           setState(() {
-            _currentIndex = index;
+            _currentIndex = actualIndex;
           });
         },
       ),

@@ -1,3 +1,4 @@
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/home/views/main_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -42,6 +43,12 @@ class _SplashScreenState extends State<SplashScreen> {
         if (currentUser != null) {
           // Reload để verify user còn tồn tại trên server
           await currentUser.reload();
+
+          // Reload dữ liệu đơn hàng sau khi xác nhận user hợp lệ
+          if (Get.isRegistered<OrderHistoryController>()) {
+            Get.find<OrderHistoryController>().reloadAfterLogin();
+          }
+
           // Nếu reload thành công, vào MainPage
           Get.offAll(() => const MainPage());
         } else {

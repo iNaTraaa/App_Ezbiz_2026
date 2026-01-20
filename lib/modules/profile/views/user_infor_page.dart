@@ -46,7 +46,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
     }
   }
 
-  // --- HÀM CẬP NHẬT THÔNG TIN ---
+  // Cập nhật thông tin người dùng
   void _updateProfile() async {
     if (_localUser == null) return;
 

@@ -1,3 +1,4 @@
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/auth/services/auth_service.dart';
 import 'package:ezbiz/modules/auth/views/login.dart';
 import 'package:ezbiz/modules/profile/views/user_infor_page.dart';
@@ -6,9 +7,15 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'payment_settings_page.dart';
 
-// Trang cá nhân - hiển thị menu cài đặt tài khoản người dùng
+// Trang cá nhân
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
+
+  // Màu tím chủ đạo của ứng dụng
+  final Color primaryColor = const Color(0xFF2211C2);
+
+  // Lấy AuthController đã được khởi tạo ở main.dart
+  AuthController get authController => Get.find<AuthController>();
 
   // Hàm xử lý đăng xuất - xóa dữ liệu lưu trữ và chuyển về trang đăng nhập
   void _handleLogout() async {
@@ -35,7 +42,7 @@ class ProfilePage extends StatelessWidget {
       // Chuyển hướng và xóa sạch lịch sử điều hướng
       Get.offAll(() => const LoginPage());
     } catch (e) {
-      Get.back(); // Đóng loading nếu lỗi
+      Get.back();
       Get.snackbar("Lỗi", "Không thể đăng xuất. Vui lòng thử lại.",
           backgroundColor: Colors.redAccent, colorText: Colors.white);
     }
@@ -133,8 +140,8 @@ class ProfilePage extends StatelessWidget {
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () {
-                        Get.back(); // Đóng dialog
-                        _handleLogout(); // Gọi hàm logout của bạn
+                        Get.back();
+                        _handleLogout();
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.redAccent,
@@ -160,9 +167,6 @@ class ProfilePage extends StatelessWidget {
       transitionCurve: Curves.easeInOutBack, // Hiệu ứng hiện dialog mượt hơn
     );
   }
-
-  // Màu tím chủ đạo của ứng dụng
-  final Color primaryColor = const Color(0xFF2211C2);
 
   @override
   Widget build(BuildContext context) {
@@ -193,7 +197,12 @@ class ProfilePage extends StatelessWidget {
               icon: Icons.person,
               title: "Thông tin người dùng",
               subtitle: "Thông tin cá nhân cửa hàng",
-              onTap: () => Get.to(() => const UserInfoPage()),
+              onTap: () async {
+                await Get.to(() => const UserInfoPage());
+                // Reload thông tin user sau khi chỉnh sửa
+                authController.currentUser.value =
+                    await AuthService().getProfile();
+              },
             ),
             _buildMenuTile(
               icon: Icons.credit_card,
@@ -238,10 +247,16 @@ class ProfilePage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 15),
-        const Text("Đỗ Na Tra",
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-        const Text("Cửa hàng EzBiz",
-            style: TextStyle(color: Colors.grey, fontSize: 14)),
+        // Hiển thị tên người dùng từ AuthController (đã load sẵn khi đăng nhập)
+        Obx(() => Text(
+              authController.currentUser.value?.fullName ?? "Người dùng EzBiz",
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            )),
+        const SizedBox(height: 4),
+        Obx(() => Text(
+              authController.currentUser.value?.email ?? "Cửa hàng EzBiz",
+              style: const TextStyle(color: Colors.grey, fontSize: 14),
+            )),
       ],
     );
   }
@@ -289,7 +304,7 @@ class ProfilePage extends StatelessWidget {
         width: double.infinity,
         height: 55,
         child: OutlinedButton(
-          // Gọi hàm xác nhận thay vì thực hiện trực tiếp
+          // Gọi hàm xác nhận
           onPressed: _showLogoutConfirmation,
           style: OutlinedButton.styleFrom(
             side: const BorderSide(color: Colors.redAccent, width: 1.5),

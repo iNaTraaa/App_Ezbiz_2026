@@ -33,6 +33,16 @@ class OrderHistoryController extends GetxController {
     super.onClose();
   }
 
+  /// Gọi hàm này sau khi đăng nhập thành công để reload dữ liệu
+  void reloadAfterLogin() {
+    // Hủy listener cũ nếu có
+    _ordersSubscription?.cancel();
+    // Xóa dữ liệu cũ
+    orders.clear();
+    // Lắng nghe lại với user mới
+    listenToOrders();
+  }
+
   // Lắng nghe dữ liệu Realtime từ Firestore
   void listenToOrders() {
     String? currentUid = _auth.currentUser?.uid;
