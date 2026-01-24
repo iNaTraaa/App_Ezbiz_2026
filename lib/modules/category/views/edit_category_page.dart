@@ -65,7 +65,7 @@ class _EditCategoryPageState extends State<EditCategoryPage> {
       Get.snackbar("Thành công", "Đã cập nhật tên danh mục",
           backgroundColor: Colors.green, colorText: Colors.white);
     } catch (e) {
-      Get.snackbar("Lỗi", "Không thể cập nhật: $e");
+      Get.snackbar("Lỗi", "Không thể cập nhật: $e", backgroundColor: Colors.redAccent);
     } finally {
       setState(() => _isLoading = false);
     }

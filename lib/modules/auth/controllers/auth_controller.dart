@@ -95,7 +95,7 @@ class AuthController extends GetxController {
         Get.offAll(() => const MainPage());
       } else {
         Get.snackbar("Lỗi", "Email hoặc mật khẩu không đúng",
-            snackPosition: SnackPosition.BOTTOM);
+            snackPosition: SnackPosition.TOP);
       }
     } finally {
       isLoading.value = false;

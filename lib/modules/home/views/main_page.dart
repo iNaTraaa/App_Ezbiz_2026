@@ -20,7 +20,6 @@ class _MainPageState extends State<MainPage> {
   // Chỉ số tab hiện tại (mặc định là tab đầu tiên)
   int _currentIndex = 0;
 
-
   // Thứ tự: Trang chủ (0), Phân tích (1), Chat AI (2), Nhà kho (3), Cá nhân (4)
   final List<String> _title = [
     "",
@@ -48,6 +47,9 @@ class _MainPageState extends State<MainPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Kiểm tra xem keyboard có đang hiển thị không
+    final isKeyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
+
     return Scaffold(
       // Dùng Column để đặt Header trên cùng
       body: Column(
@@ -57,6 +59,11 @@ class _MainPageState extends State<MainPage> {
             title: _title[_currentIndex],
             showGreeting:
                 _currentIndex == 0, // Chỉ hiện lời chào khi ở Tab đầu tiên
+            onAvatarTap: () {
+              setState(() {
+                _currentIndex = 4; // Tab 4 là Profile
+              });
+            },
           ),
 
           // Nội dung trang chiếm phần diện tích còn lại
@@ -64,11 +71,13 @@ class _MainPageState extends State<MainPage> {
         ],
       ),
 
-      // Nút bấm ở giữa - Chuyển đến tab Chat AI
-      floatingActionButton: Fab(
-        onPressed: _goToChatAI,
-        isActive: _currentIndex == 2, 
-      ),
+      // Nút bấm ở giữa - Chỉ hiện khi không có keyboard
+      floatingActionButton: !isKeyboardVisible
+          ? Fab(
+              onPressed: _goToChatAI,
+              isActive: _currentIndex == 2,
+            )
+          : null, // Ẩn FAB khi keyboard hiển thị
 
       // Căn lề cho nút FAB lọt vào khe của thanh BottomNav
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,

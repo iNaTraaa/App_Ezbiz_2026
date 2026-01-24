@@ -85,9 +85,10 @@ class OrderHistoryController extends GetxController {
     } else if (selectedFilter.value == '7 ngày qua') {
       DateTime weekAgo = now.subtract(const Duration(days: 7));
       tempOrders = orders.where((o) => o.createdAt.isAfter(weekAgo));
-    } else if (selectedFilter.value == 'Tháng này') {
-      tempOrders = orders.where((o) =>
-          o.createdAt.month == now.month && o.createdAt.year == now.year);
+    } else if (selectedFilter.value == 'Tháng này' ||
+        selectedFilter.value == '30 ngày qua') {
+      DateTime monthAgo = now.subtract(const Duration(days: 30));
+      tempOrders = orders.where((o) => o.createdAt.isAfter(monthAgo));
     }
 
     //  Lọc tiếp theo từ khóa tìm kiếm (Mã đơn hàng hoặc Tên khách hàng)

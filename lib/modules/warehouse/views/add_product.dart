@@ -259,7 +259,7 @@ class _AddProductPageState extends State<AddProductPage> {
               if (barcodes.isNotEmpty && barcodes.first.rawValue != null) {
                 setState(() => _skuController.text = barcodes.first.rawValue!);
                 Get.back();
-                Get.snackbar("Thành công", "Đã nhận diện mã SKU");
+                Get.snackbar("Thành công", "Đã nhận diện mã SKU",backgroundColor: Colors.green, colorText: Colors.white);
               }
             },
           ),

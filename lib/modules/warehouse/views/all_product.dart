@@ -266,7 +266,7 @@ class _AllProductsPageState extends State<AllProductsPage> {
               Get.back();
               await ProductController().deleteProduct(product.id);
               Get.snackbar("Thành công", "Đã xóa sản phẩm",
-                  backgroundColor: Colors.black87, colorText: Colors.white);
+                  backgroundColor: Colors.green, colorText: Colors.white);
             },
             style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.redAccent,

@@ -172,7 +172,7 @@ class _RegisterPageState extends State<RegisterPage> {
       _showGetXSnackbar(
           title: "Lỗi hệ thống",
           message: "Đã xảy ra lỗi!",
-          color: Colors.grey,
+          color: Colors.redAccent,
           icon: Icons.cloud_off);
     }
   }

@@ -26,7 +26,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.ezbiz"
-        // minSdk 21 là điều kiện cần để hỗ trợ các Plugin hệ thống và tự động bật MultiDex
+        
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

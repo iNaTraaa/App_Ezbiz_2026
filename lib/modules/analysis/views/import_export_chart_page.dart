@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
@@ -16,9 +17,19 @@ class _RevenueTabState extends State<ImportExportChartPage> {
   final Color importColor = Colors.orangeAccent;
   final Color exportColor = const Color(0xFF2211C2);
 
+  // Bộ định dạng tiền tệ dùng chung
+  final _compactFormat = NumberFormat.compact(locale: 'vi_VN');
+  final _fullCurrencyFormat =
+      NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
+
+  bool get is30Days {
+    if (widget.data.isEmpty) return false;
+    DateTime now = DateTime.now();
+    return widget.data.any((t) => now.difference(t.timestamp).inDays > 7);
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Tính tổng quát để hiện ở thẻ Summary
     double totalIn = widget.data
         .where((t) => t.type == 'import')
         .fold(0.0, (s, i) => s + i.totalValue);
@@ -26,28 +37,24 @@ class _RevenueTabState extends State<ImportExportChartPage> {
         .where((t) => t.type == 'export')
         .fold(0.0, (s, i) => s + i.totalValue);
 
-    // Xử lý dữ liệu cho biểu đồ 
-    final weeklyData = _processWeeklyData(widget.data);
-    double maxVal = _calculateMax(weeklyData);
-
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         _buildSummaryRow(totalIn, totalOut),
         const SizedBox(height: 20),
-        _buildChartCard(weeklyData, maxVal),
+        is30Days
+            ? _build30DaysChartCard(widget.data)
+            : _buildWeeklyChartCard(widget.data),
       ],
     );
   }
 
-  // Thẻ Summary hiển thị tổng tiền Nhập/Xuất
   Widget _buildSummaryRow(double tin, double tout) {
-    final fmt = NumberFormat.compactCurrency(locale: 'vi_VN', symbol: '₫');
     return Row(
       children: [
-        _statBox("Tiền Nhập", tin, importColor),
+        _statBox("Tổng Nhập", tin, importColor),
         const SizedBox(width: 12),
-        _statBox("Tiền Xuất", tout, exportColor),
+        _statBox("Tổng Xuất", tout, exportColor),
       ],
     );
   }
@@ -67,68 +74,102 @@ class _RevenueTabState extends State<ImportExportChartPage> {
           children: [
             Text(title,
                 style: const TextStyle(color: Colors.grey, fontSize: 11)),
-            Text(
-                NumberFormat.compactCurrency(locale: 'vi_VN', symbol: '₫')
-                    .format(val),
+            FittedBox(
+              // Đảm bảo chữ không bị tràn nếu số quá lớn
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _fullCurrencyFormat.format(val),
                 style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.bold, color: color)),
+                    fontSize: 18, fontWeight: FontWeight.bold, color: color),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  // Thẻ chứa biểu đồ fl_chart
-  Widget _buildChartCard(Map<int, List<double>> chartData, double max) {
+  // Cấu hình Tooltip dùng chung cho cả 2 biểu đồ
+  BarTouchData _buildBarTouchData(Map<int, String> labels) {
+    return BarTouchData(
+      enabled: true,
+      touchTooltipData: BarTouchTooltipData(
+        getTooltipColor: (_) => Colors.blueGrey,
+        tooltipPadding: const EdgeInsets.all(8),
+        fitInsideVertically: true,
+        fitInsideHorizontally: true,
+        getTooltipItem: (group, groupIndex, rod, rodIndex) {
+          String label = labels[group.x] ?? '';
+          String type = rodIndex == 0 ? 'Nhập' : 'Xuất';
+          return BarTooltipItem(
+            '$label\n$type: ${NumberFormat.compact(locale: 'vi_VN').format(rod.toY)}đ',
+            const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+          );
+        },
+      ),
+    );
+  }
+
+  // Biểu đồ 30 ngày
+  Widget _build30DaysChartCard(List<InventoryTransaction> data) {
+    DateTime now = DateTime.now();
+    Map<int, List<double>> dailyData = {};
+    Map<int, String> dayLabels = {};
+
+    for (int i = 29; i >= 0; i--) {
+      DateTime date = now.subtract(Duration(days: i));
+      int dayIndex = 29 - i;
+      dailyData[dayIndex] = [0.0, 0.0];
+      dayLabels[dayIndex] = DateFormat('dd/MM').format(date);
+    }
+
+    for (var trans in data) {
+      int daysAgo = now
+          .difference(DateTime(
+              trans.timestamp.year, trans.timestamp.month, trans.timestamp.day))
+          .inDays;
+      if (daysAgo >= 0 && daysAgo < 30) {
+        int dayIndex = 29 - daysAgo;
+        if (trans.type == 'import') {
+          dailyData[dayIndex]![0] += trans.totalValue;
+        } else {
+          dailyData[dayIndex]![1] += trans.totalValue;
+        }
+      }
+    }
+
+    double maxVal = _calculateMax(dailyData);
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
           color: Colors.white, borderRadius: BorderRadius.circular(20)),
       child: Column(
         children: [
-          const Row(
-            children: [
-              Icon(Icons.bar_chart, color: Colors.grey, size: 20),
-              SizedBox(width: 10),
-              Text("Biến động Nhập - Xuất",
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-            ],
-          ),
+          _buildChartHeader("Biến động Nhập - Xuất (30 ngày)"),
           const SizedBox(height: 35),
-          AspectRatio(
-            aspectRatio: 1.2,
-            child: BarChart(
-              BarChartData(
-                maxY: max,
-                barTouchData: BarTouchData(
-                  touchTooltipData: BarTouchTooltipData(
-                    getTooltipColor: (_) => Colors.blueGrey,
+          SizedBox(
+            height: 250,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: 30 * 35.0, 
+                child: BarChart(
+                  BarChartData(
+                    maxY: maxVal,
+                    barTouchData: _buildBarTouchData(dayLabels),
+                    titlesData: _buildTitles(dayLabels, is30: true),
+                    borderData: FlBorderData(show: false),
+                    gridData:
+                        const FlGridData(show: true, drawVerticalLine: false),
+                    barGroups: List.generate(
+                        30,
+                        (i) => _buildBarGroup(
+                            i, dailyData[i]![0], dailyData[i]![1],
+                            width: 6)),
                   ),
                 ),
-                titlesData: FlTitlesData(
-                  show: true,
-                  rightTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
-                  topTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      getTitlesWidget: _bottomTitles,
-                      reservedSize: 30,
-                    ),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 40,
-                      getTitlesWidget: _leftTitles,
-                    ),
-                  ),
-                ),
-                borderData: FlBorderData(show: false),
-                barGroups: _buildBarGroups(chartData),
-                gridData: const FlGridData(show: true, drawVerticalLine: false),
               ),
             ),
           ),
@@ -139,16 +180,129 @@ class _RevenueTabState extends State<ImportExportChartPage> {
     );
   }
 
-  // Xử lý dữ liệu
+  // Biểu đồ tuần
+  Widget _buildWeeklyChartCard(List<InventoryTransaction> data) {
+    final weeklyData = _processWeeklyData(data);
+    double maxVal = _calculateMax(weeklyData);
+    final weeklyLabels = {
+      0: 'T2',
+      1: 'T3',
+      2: 'T4',
+      3: 'T5',
+      4: 'T6',
+      5: 'T7',
+      6: 'CN'
+    };
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+          color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        children: [
+          _buildChartHeader("Biến động Nhập - Xuất (Tuần)"),
+          const SizedBox(height: 35),
+          AspectRatio(
+            aspectRatio: 1.2,
+            child: BarChart(
+              BarChartData(
+                maxY: maxVal,
+                barTouchData: _buildBarTouchData(weeklyLabels),
+                titlesData: _buildTitles(weeklyLabels, is30: false),
+                borderData: FlBorderData(show: false),
+                gridData: const FlGridData(show: true, drawVerticalLine: false),
+                barGroups: List.generate(
+                    7,
+                    (i) => _buildBarGroup(
+                        i, weeklyData[i]![0], weeklyData[i]![1],
+                        width: 10)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildLegend(),
+        ],
+      ),
+    );
+  }
+
+  // Các hàm hỗ trợ
+  FlTitlesData _buildTitles(Map<int, String> labels, {required bool is30}) {
+    return FlTitlesData(
+      show: true,
+      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+      bottomTitles: AxisTitles(
+        sideTitles: SideTitles(
+          showTitles: true,
+          reservedSize: 35,
+          getTitlesWidget: (val, meta) {
+            int index = val.toInt();
+            if (is30 && index % 5 != 0 && index != 29)
+              return const SizedBox.shrink();
+            return SideTitleWidget(
+              meta: meta,
+              space: 8,
+              child: Text(labels[index] ?? '',
+                  style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold)),
+            );
+          },
+        ),
+      ),
+      leftTitles: AxisTitles(
+        sideTitles: SideTitles(
+          showTitles: true,
+          reservedSize: 45, 
+          getTitlesWidget: (val, meta) => SideTitleWidget(
+            meta: meta,
+            child: Text(_compactFormat.format(val),
+                style: const TextStyle(fontSize: 9, color: Colors.grey)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  BarChartGroupData _buildBarGroup(int x, double y1, double y2,
+      {double width = 7}) {
+    return BarChartGroupData(
+      x: x,
+      barRods: [
+        BarChartRodData(
+            toY: y1,
+            color: importColor,
+            width: width,
+            borderRadius: BorderRadius.circular(2)),
+        BarChartRodData(
+            toY: y2,
+            color: exportColor,
+            width: width,
+            borderRadius: BorderRadius.circular(2)),
+      ],
+    );
+  }
+
+  Widget _buildChartHeader(String title) {
+    return Row(
+      children: [
+        const Icon(Icons.bar_chart, color: Colors.grey, size: 20),
+        const SizedBox(width: 10),
+        Text(title,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+      ],
+    );
+  }
+
   Map<int, List<double>> _processWeeklyData(List<InventoryTransaction> list) {
     Map<int, List<double>> data = {};
     for (int i = 0; i < 7; i++) data[i] = [0.0, 0.0];
-
     for (var trans in list) {
-      // Chỉ lấy các giao dịch trong tuần này
       DateTime now = DateTime.now();
       if (now.difference(trans.timestamp).inDays < 7) {
-        int index = trans.timestamp.weekday - 1; // 0 (T2) -> 6 (CN)
+        int index = trans.timestamp.weekday - 1;
         if (trans.type == 'import') {
           data[index]![0] += trans.totalValue;
         } else {
@@ -160,51 +314,12 @@ class _RevenueTabState extends State<ImportExportChartPage> {
   }
 
   double _calculateMax(Map<int, List<double>> data) {
-    double max = 0;
+    double maxVal = 0;
     data.values.forEach((v) {
-      if (v[0] > max) max = v[0];
-      if (v[1] > max) max = v[1];
+      if (v[0] > maxVal) maxVal = v[0];
+      if (v[1] > maxVal) maxVal = v[1];
     });
-    return max == 0 ? 1000 : max * 1.2;
-  }
-
-  List<BarChartGroupData> _buildBarGroups(Map<int, List<double>> data) {
-    return List.generate(7, (i) {
-      return BarChartGroupData(
-        x: i,
-        barRods: [
-          BarChartRodData(
-              toY: data[i]![0],
-              color: importColor,
-              width: barWidth,
-              borderRadius: BorderRadius.circular(2)),
-          BarChartRodData(
-              toY: data[i]![1],
-              color: exportColor,
-              width: barWidth,
-              borderRadius: BorderRadius.circular(2)),
-        ],
-      );
-    });
-  }
-
-  // Định dạng các trục tọa độ
-  Widget _leftTitles(double value, TitleMeta meta) {
-    return SideTitleWidget(
-      meta: meta,
-      child: Text(NumberFormat.compact().format(value),
-          style: const TextStyle(fontSize: 10, color: Colors.grey)),
-    );
-  }
-
-  Widget _bottomTitles(double value, TitleMeta meta) {
-    const titles = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-    return SideTitleWidget(
-      meta: meta,
-      child: Text(titles[value.toInt()],
-          style: const TextStyle(
-              fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey)),
-    );
+    return maxVal == 0 ? 1000 : maxVal * 1.3;
   }
 
   Widget _buildLegend() {

@@ -188,7 +188,7 @@ class _EditSupplierPageState extends State<EditSupplierPage> {
       Get.snackbar("Thành công", "Đã cập nhật thông tin nhà cung cấp",
           backgroundColor: Colors.green,
           colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM);
+          snackPosition: SnackPosition.TOP);
     } catch (e) {
       Get.snackbar("Lỗi", "Cập nhật thất bại: $e",
           backgroundColor: Colors.red, colorText: Colors.white);

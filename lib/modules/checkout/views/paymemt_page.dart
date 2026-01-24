@@ -169,7 +169,7 @@ class _PaymentPageState extends State<PaymentPage> {
           } catch (e) {
             debugPrint("Lỗi khi xử lý sau thanh toán: $e");
             Get.snackbar("Cảnh báo",
-                "Thanh toán thành công nhưng cập nhật dữ liệu gặp lỗi.");
+                "Thanh toán thành công nhưng cập nhật dữ liệu gặp lỗi.", backgroundColor: Colors.redAccent);
           }
         }
       }

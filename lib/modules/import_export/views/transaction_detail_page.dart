@@ -215,7 +215,7 @@ class TransactionDetailPage extends StatelessWidget {
                         Get.back(); 
                         Get.back();
                         Get.snackbar("Thành công", "Đã xóa bản ghi giao dịch",
-                            backgroundColor: Colors.black87,
+                            backgroundColor: Colors.green,
                             colorText: Colors.white);
                       },
                       style: ElevatedButton.styleFrom(

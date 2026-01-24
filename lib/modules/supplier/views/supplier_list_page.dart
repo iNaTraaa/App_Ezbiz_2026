@@ -31,7 +31,7 @@ class _SupplierListPageState extends State<SupplierListPage> {
       await launchUrl(launchUri);
     } else {
       Get.snackbar("Lỗi", "Không thể thực hiện cuộc gọi",
-          snackPosition: SnackPosition.BOTTOM);
+          backgroundColor: Colors.redAccent, snackPosition: SnackPosition.TOP);
     }
   }
 

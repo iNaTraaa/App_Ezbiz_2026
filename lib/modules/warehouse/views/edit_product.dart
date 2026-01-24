@@ -183,7 +183,7 @@ class _EditProductPageState extends State<EditProductPage> {
           await _productController.deleteProduct(widget.product.id);
           Get.close(2); // Đóng cả dialog và trang edit
           Get.snackbar("Thành công", "Đã xóa sản phẩm khỏi kho",
-              backgroundColor: Colors.black87, colorText: Colors.white);
+              backgroundColor: Colors.green, colorText: Colors.white);
         } catch (e) {
           Get.snackbar("Lỗi", "Không thể xóa: $e");
         } finally {

@@ -40,7 +40,7 @@ class _AddCategoryPageState extends State<AddCategoryPage> {
       Get.snackbar("Thành công", "Đã thêm danh mục mới",
           backgroundColor: Colors.green, colorText: Colors.white);
     } catch (e) {
-      Get.snackbar("Lỗi", "Không thể lưu danh mục: $e");
+      Get.snackbar("Lỗi", "Không thể lưu danh mục: $e", backgroundColor: Colors.redAccent);
     } finally {
       setState(() => _isLoading = false);
     }

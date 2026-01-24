@@ -6,8 +6,12 @@ import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 class Header extends StatelessWidget {
   final String title;
   final bool showGreeting;
-
-  const Header({super.key, required this.title, this.showGreeting = false});
+  final VoidCallback? onAvatarTap;
+  const Header(
+      {super.key,
+      required this.title,
+      this.showGreeting = false,
+      this.onAvatarTap});
 
   // Lấy hoặc tạo mới AuthController
   AuthController get authController {
@@ -20,7 +24,6 @@ class Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       color: const Color(0xFFE8F9F1),
@@ -33,7 +36,7 @@ class Header extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   GestureDetector(
-                    onTap: () => Get.to(() => const ProfilePage()),
+                    onTap: onAvatarTap,
                     child: Container(
                       padding: const EdgeInsets.all(2),
                       decoration: const BoxDecoration(
@@ -51,7 +54,7 @@ class Header extends StatelessWidget {
                     ),
                   ),
 
-                  // Chỉ hiện khi ở trang chủ (showGreeting = true)
+                  // Chỉ hiện khi ở trang chủ
                   if (showGreeting) ...[
                     const SizedBox(width: 10),
                     Flexible(
