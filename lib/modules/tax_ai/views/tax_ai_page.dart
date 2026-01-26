@@ -34,6 +34,11 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   bool _showHistory = false;
   bool _isLoading = true;
 
+  // --- VARIABLES CHO HIỆU ỨNG NHẢ CHỮ (TYPEWRITER) ---
+  String _aiResponseBuffer = ''; // Kho chứa dữ liệu thô từ Server
+  bool _isApiDone = false; // Đánh dấu khi Server đã gửi xong toàn bộ
+  Timer? _typewriterTimer; // Timer chịu trách nhiệm hiển thị từng chữ
+
   // Firebase
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -96,31 +101,107 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     }
   }
 
-  void _onDataReceived(dynamic data) {
+  // --- LOGIC TIMER HINT ---
+
+  void _startHintTimer() {
+    _hintIndex = 0;
+    _hintTimer?.cancel();
+    _hintTimer = Timer.periodic(const Duration(seconds: 13), (timer) {
+      if (_hintIndex < _processingHints.length - 2) {
+        setState(() => _hintIndex++);
+      }
+    });
+  }
+
+  // --- LOGIC TYPEWRITER (NHẢ CHỮ) ---
+
+  void _startTypewriter() {
+    _typewriterTimer?.cancel();
+    _typewriterTimer =
+        Timer.periodic(const Duration(milliseconds: 30), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (_messages.isEmpty || _messages.last['isUser']) return;
+
+      String displayedText = _messages.last['text'];
+      int bufferLength = _aiResponseBuffer.length;
+
+      if (displayedText.length < bufferLength) {
+        setState(() {
+          int diff = bufferLength - displayedText.length;
+          int step = (diff > 50)
+              ? 5
+              : (diff > 20)
+                  ? 2
+                  : 1;
+
+          int nextLength = displayedText.length + step;
+          if (nextLength > bufferLength) nextLength = bufferLength;
+
+          _messages.last['text'] = _aiResponseBuffer.substring(0, nextLength);
+        });
+
+        if (_isAutoScroll) _scrollToBottom();
+      } else if (_isApiDone) {
+        timer.cancel();
+        _fastForwardHintsAndFinish();
+      }
+    });
+  }
+
+  void _onDataReceived(dynamic data) async {
+    String rawString = data.toString();
+
+    if (_currentState == ChatState.thinking ||
+        _currentState == ChatState.idle) {
+      _setChatState(ChatState.streaming);
+      _addEmptyAiMessage();
+      _startTypewriter();
+    }
+
     try {
-      final decoded = json.decode(data.toString());
-      if (_currentState == ChatState.thinking) {
-        _setChatState(ChatState.streaming);
-        _addEmptyAiMessage();
-      }
+      final decoded = json.decode(rawString);
+
       if (decoded['response'] != null) {
-        _updateLastAiMessage(decoded['response'].toString());
+        _aiResponseBuffer += decoded['response'].toString();
       }
+
       if (decoded['status'] == 'done') {
-        _finalizeAiResponse();
+        if (mounted && _messages.isNotEmpty && !_messages.last['isUser']) {
+          _messages.last['intent'] = decoded['intent'];
+        }
+        _isApiDone = true;
       }
     } catch (e) {
-      if (_currentState == ChatState.thinking) {
-        _setChatState(ChatState.streaming);
-        _addEmptyAiMessage();
-      }
-      _updateLastAiMessage(data.toString());
+      _aiResponseBuffer += rawString;
+    }
+  }
+
+  Future<void> _fastForwardHintsAndFinish() async {
+    _hintTimer?.cancel();
+    int targetIndex = _processingHints.length - 1;
+
+    while (_hintIndex < targetIndex) {
+      if (!mounted) return;
+      await Future.delayed(const Duration(milliseconds: 100));
+      setState(() {
+        _hintIndex++;
+      });
+    }
+
+    if (mounted) {
+      await Future.delayed(const Duration(milliseconds: 500));
+      _finalizeAiResponse();
     }
   }
 
   void _setChatState(ChatState newState) {
     if (!mounted) return;
     setState(() => _currentState = newState);
+
     if (newState == ChatState.thinking) {
       _startHintTimer();
     } else {
@@ -128,36 +209,33 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     }
   }
 
-  void _startHintTimer() {
-    _hintIndex = 0;
-    _hintTimer?.cancel();
-    _hintTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
-      setState(() => _hintIndex = (_hintIndex + 1) % _processingHints.length);
-    });
-  }
-
   void _addEmptyAiMessage() {
+    _aiResponseBuffer = '';
+    _isApiDone = false;
+
     setState(() {
       _messages.add({
         'text': '',
         'isUser': false,
         'time': DateTime.now().toIso8601String(),
+        'status': 'streaming',
+        'intent': null,
       });
     });
   }
 
-  void _updateLastAiMessage(String chunk) {
-    if (_messages.isNotEmpty && !_messages.last['isUser']) {
-      setState(() {
-        _messages.last['text'] += chunk;
-      });
-      if (_isAutoScroll) _scrollToBottom();
-    }
-  }
-
   void _finalizeAiResponse() {
+    setState(() {
+      if (_messages.isNotEmpty && !_messages.last['isUser']) {
+        _messages.last['status'] = 'done';
+        _messages.last['text'] = _aiResponseBuffer;
+      }
+    });
+
     _setChatState(ChatState.completed);
+    _typewriterTimer?.cancel();
     _saveMessage(_messages.last['text'], false);
+
     Future.delayed(const Duration(seconds: 1), () {
       if (mounted) _setChatState(ChatState.idle);
     });
@@ -205,6 +283,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
           .collection('chat_sessions')
           .where('status', isEqualTo: 0)
           .orderBy('updatedAt', descending: true)
+          .limit(5)
           .get();
 
       setState(() {
@@ -219,8 +298,12 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       });
 
       if (_sessionHistory.isNotEmpty) {
-        _currentSessionId = _sessionHistory.first['id'];
-        await _loadMessages();
+        bool currentExists =
+            _sessionHistory.any((s) => s['id'] == _currentSessionId);
+        if (!currentExists || _currentSessionId.isEmpty) {
+          _currentSessionId = _sessionHistory.first['id'];
+          await _loadMessages();
+        }
       } else {
         await _createNewSession();
       }
@@ -248,32 +331,79 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
             'time': (doc.data()['timestamp'] as Timestamp)
                 .toDate()
                 .toIso8601String(),
+            'status': 'done',
+            'intent': doc.data()['intent']
           }));
+
+      _showScrollToBottom = false;
+      _isAutoScroll = true;
     });
+
     _scrollToBottom();
   }
 
+  // --- CẬP NHẬT: Logic đặt tiêu đề tự động ---
   Future<void> _saveMessage(String text, bool isUser) async {
     final userId = _getUserId();
     final now = Timestamp.now();
+
+    // Lưu tin nhắn
     await _firestore
         .collection('users')
         .doc(userId)
         .collection('chat_sessions')
         .doc(_currentSessionId)
         .collection('messages')
-        .add({'text': text, 'isUser': isUser, 'timestamp': now});
+        .add({
+      'text': text,
+      'isUser': isUser,
+      'timestamp': now,
+      'intent':
+          !isUser && _messages.isNotEmpty ? _messages.last['intent'] : null
+    });
+
+    // Cập nhật 'updatedAt'
     await _firestore
         .collection('users')
         .doc(userId)
         .collection('chat_sessions')
         .doc(_currentSessionId)
         .update({'updatedAt': now});
+
+    // LOGIC ĐẶT TIÊU ĐỀ: Nếu là tin nhắn User và là tin đầu tiên
+    if (isUser) {
+      int index =
+          _sessionHistory.indexWhere((s) => s['id'] == _currentSessionId);
+      if (index != -1) {
+        // Kiểm tra xem tiêu đề hiện tại có phải mặc định không
+        if (_sessionHistory[index]['title'] == 'Cuộc trò chuyện mới') {
+          // Cắt ngắn tiêu đề nếu quá dài
+          String newTitle =
+              text.length > 30 ? "${text.substring(0, 30)}..." : text;
+
+          // Cập nhật Firebase
+          await _firestore
+              .collection('users')
+              .doc(userId)
+              .collection('chat_sessions')
+              .doc(_currentSessionId)
+              .update({'title': newTitle});
+
+          // Cập nhật UI ngay lập tức
+          setState(() {
+            _sessionHistory[index]['title'] = newTitle;
+          });
+        }
+      }
+    }
   }
 
+  // --- CẬP NHẬT: Fix Bug tạo mới không hiện trong lịch sử ---
   Future<void> _createNewSession() async {
     final userId = _getUserId();
     final now = Timestamp.now();
+
+    // Tạo trên Firebase
     final doc = await _firestore
         .collection('users')
         .doc(userId)
@@ -284,14 +414,53 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       'updatedAt': now,
       'status': 0,
     });
+
     setState(() {
       _currentSessionId = doc.id;
       _messages.clear();
       _showHistory = false;
+      _showScrollToBottom = false;
+
+      // CHÈN NGAY VÀO LIST CỤC BỘ ĐỂ HIGHLIGHT VÀ HIỆN LÊN ĐẦU
+      _sessionHistory.insert(0, {
+        'id': doc.id,
+        'title': 'Cuộc trò chuyện mới',
+        'updatedAt': now,
+      });
+
+      // Giữ danh sách không quá dài nếu muốn (tuỳ chọn)
+      if (_sessionHistory.length > 6) {
+        _sessionHistory.removeLast();
+      }
     });
   }
 
-  // --- HÀNH ĐỘNG NGƯỜI DÙNG ---
+  Future<void> _softDeleteSession(String sessionId) async {
+    final userId = _getUserId();
+
+    await _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('chat_sessions')
+        .doc(sessionId)
+        .update({'status': 1});
+
+    setState(() {
+      _sessionHistory.removeWhere((item) => item['id'] == sessionId);
+    });
+
+    _loadSessionHistory();
+
+    if (_currentSessionId == sessionId) {
+      await Future.delayed(const Duration(milliseconds: 200));
+      if (_sessionHistory.isNotEmpty) {
+        _currentSessionId = _sessionHistory.first['id'];
+        _loadMessages();
+      } else {
+        _createNewSession();
+      }
+    }
+  }
 
   void _sendMessage() async {
     if (_controller.text.trim().isEmpty || _currentState != ChatState.idle) {
@@ -300,6 +469,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     final query = _controller.text.trim();
     _controller.clear();
     _focusNode.unfocus();
+
     setState(() {
       _messages.add({
         'text': query,
@@ -310,29 +480,47 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     });
     _scrollToBottom();
     _setChatState(ChatState.thinking);
+
     try {
       await _saveMessage(query, true);
-      _channel?.sink.add(json.encode({
+      final historyList = _getRecentHistory();
+
+      final payload = {
         'user_id': _getUserId(),
         'query': query,
-        'history': _getRecentHistory(),
-      }));
+        'history': historyList,
+      };
+
+      final jsonPayload = json.encode(payload);
+      _channel?.sink.add(jsonPayload);
     } catch (e) {
       _setChatState(ChatState.error);
     }
   }
 
   List<Map<String, String>> _getRecentHistory() {
-    return _messages.reversed
-        .take(6)
-        .map((m) => {
-              'role': m['isUser'] ? 'user' : 'assistant',
-              'content': m['text'].toString(),
-            })
-        .toList()
-        .reversed
-        .cast<Map<String, String>>()
-        .toList();
+    List<Map<String, String>> history = [];
+    int pairCount = 0;
+    for (int i = _messages.length - 2; i >= 1; i--) {
+      var aiMsg = _messages[i];
+      bool isValidAiResponse = (aiMsg['isUser'] == false) &&
+          (aiMsg['status'] == 'done') &&
+          (aiMsg['intent'] == 'RAG_REQUIRED');
+
+      if (isValidAiResponse) {
+        var userMsg = _messages[i - 1];
+        if (userMsg['isUser'] == true) {
+          String aiContent = aiMsg['text']?.toString() ?? "";
+          String userContent = userMsg['text']?.toString() ?? "";
+          history.add({"role": "AI", "content": aiContent});
+          history.add({"role": "User", "content": userContent});
+          pairCount++;
+          i--;
+        }
+      }
+      if (pairCount >= 5) break;
+    }
+    return history.reversed.toList();
   }
 
   // --- GIAO DIỆN CHÍNH ---
@@ -344,12 +532,10 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       resizeToAvoidBottomInset: true,
       body: Stack(
         children: [
-          // LỚP 1: Nội dung Chat
           Column(
             children: [
               Expanded(
                 child: Padding(
-                  // QUAN TRỌNG: Chừa khoảng trống 60px ở trên đầu để không bị Header che
                   padding: EdgeInsets.only(
                       top: MediaQuery.of(context).padding.top + 0),
                   child: _buildMessageList(),
@@ -359,38 +545,30 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
               _buildInputArea(),
             ],
           ),
-
-          // LỚP 2: Header Tự Chế (Sát trần, chứa 2 nút)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
             child: Container(
-              color: Colors.white, // Nền trắng để che nội dung khi cuộn
+              color: Colors.white,
               child: SafeArea(
-                top: false, // Thêm dòng này để không chừa khoảng top
+                top: false,
                 bottom: false,
                 child: Container(
-                  height: 60, // Chiều cao cố định cho header
+                  height: 60,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   decoration: const BoxDecoration(
                     color: Colors.white,
-                    border: Border(
-                        bottom: BorderSide(
-                            color: Colors.black12)), // Đường kẻ mờ ngăn cách
+                    border: Border(bottom: BorderSide(color: Colors.black12)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Nút Lịch Sử
                       IconButton(
                         icon: const Icon(Icons.menu_open_rounded,
                             color: Colors.blueAccent, size: 28),
                         onPressed: () => setState(() => _showHistory = true),
                       ),
-                      // Tiêu đề nhỏ (Tùy chọn, nếu không thích có thể xóa Text này)
-
-                      // Nút Chat Mới
                       IconButton(
                         icon: const Icon(Icons.add_box_outlined,
                             color: Colors.blueAccent, size: 28),
@@ -402,8 +580,6 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
               ),
             ),
           ),
-
-          // LỚP 3: Overlay
           if (_showHistory) _buildHistoryOverlay(),
           if (_showScrollToBottom) _buildJumpToBottomButton(),
         ],
@@ -417,7 +593,6 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
 
     return ListView.builder(
       controller: _scrollController,
-      // Padding top = 0 vì đã padding ở container cha rồi
       padding: const EdgeInsets.only(top: 0, left: 16, right: 16, bottom: 20),
       itemCount: _messages.length,
       itemBuilder: (context, index) => _buildMessageBubble(_messages[index]),
@@ -426,6 +601,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
 
   Widget _buildMessageBubble(Map<String, dynamic> msg) {
     final bool isUser = msg['isUser'];
+    String displayText = msg['text'];
+
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Row(
@@ -443,6 +620,10 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                   width: 30,
                   height: 30,
                   fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => const Icon(
+                      Icons.auto_awesome,
+                      color: Colors.blueAccent,
+                      size: 14),
                 ),
               ),
             ),
@@ -458,7 +639,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                   ? Text(msg['text'],
                       style: const TextStyle(color: Colors.white, fontSize: 15))
                   : MarkdownBody(
-                      data: msg['text'],
+                      data: displayText,
                       selectable: true,
                       styleSheet: MarkdownStyleSheet(
                         p: const TextStyle(
@@ -596,35 +777,128 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         child: Row(
           children: [
             Container(
-              width: MediaQuery.of(context).size.width * 0.75,
-              color: Colors.white,
+              width: MediaQuery.of(context).size.width * 0.8,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.only(
+                    topRight: Radius.circular(20),
+                    bottomRight: Radius.circular(20)),
+              ),
               child: SafeArea(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                        height: 60,
-                        alignment: Alignment.center,
-                        child: const Text("Lịch sử trò chuyện",
-                            style: TextStyle(
-                                fontSize: 18, fontWeight: FontWeight.bold))),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: _sessionHistory.length,
-                        itemBuilder: (context, index) {
-                          final s = _sessionHistory[index];
-                          return ListTile(
-                            title: Text(s['title'], maxLines: 1),
-                            selected: _currentSessionId == s['id'],
-                            onTap: () {
-                              setState(() {
-                                _currentSessionId = s['id'];
-                                _showHistory = false;
-                              });
-                              _loadMessages();
-                            },
-                          );
-                        },
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.history,
+                              color: Colors.blueAccent, size: 28),
+                          const SizedBox(width: 12),
+                          const Text("Lịch sử trò chuyện",
+                              style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.black87)),
+                          const Spacer(),
+                          IconButton(
+                              onPressed: () =>
+                                  setState(() => _showHistory = false),
+                              icon: const Icon(Icons.close))
+                        ],
                       ),
+                    ),
+                    const Divider(height: 1),
+                    Expanded(
+                      child: _sessionHistory.isEmpty
+                          ? const Center(child: Text("Chưa có lịch sử"))
+                          : ListView.builder(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              itemCount: _sessionHistory.length,
+                              itemBuilder: (context, index) {
+                                final s = _sessionHistory[index];
+                                final isSelected = _currentSessionId == s['id'];
+
+                                return Dismissible(
+                                  key: Key(s['id']),
+                                  direction: DismissDirection.endToStart,
+                                  background: Container(
+                                    margin:
+                                        const EdgeInsets.symmetric(vertical: 4),
+                                    padding: const EdgeInsets.only(right: 20),
+                                    alignment: Alignment.centerRight,
+                                    color: Colors.redAccent,
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: const [
+                                        Text("Xóa",
+                                            style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.bold)),
+                                        SizedBox(width: 8),
+                                        Icon(Icons.delete_outline,
+                                            color: Colors.white),
+                                      ],
+                                    ),
+                                  ),
+                                  onDismissed: (direction) {
+                                    _softDeleteSession(s['id']);
+                                  },
+                                  child: Container(
+                                    margin: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? Colors.blue.withOpacity(0.1)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: isSelected
+                                          ? Border.all(
+                                              color: Colors.blueAccent
+                                                  .withOpacity(0.3))
+                                          : null,
+                                    ),
+                                    child: ListTile(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 16, vertical: 4),
+                                      leading: CircleAvatar(
+                                        radius: 18,
+                                        backgroundColor: isSelected
+                                            ? Colors.blueAccent
+                                            : Colors.grey.shade200,
+                                        child: Icon(Icons.chat_bubble_outline,
+                                            size: 18,
+                                            color: isSelected
+                                                ? Colors.white
+                                                : Colors.grey),
+                                      ),
+                                      title: Text(
+                                        s['title'],
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            fontWeight: isSelected
+                                                ? FontWeight.w600
+                                                : FontWeight.normal,
+                                            color: isSelected
+                                                ? Colors.blueAccent
+                                                : Colors.black87),
+                                      ),
+                                      onTap: () {
+                                        setState(() {
+                                          _currentSessionId = s['id'];
+                                          _showHistory = false;
+                                          _showScrollToBottom = false;
+                                          _isAutoScroll = true;
+                                        });
+                                        _loadMessages();
+                                      },
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                     ),
                   ],
                 ),
@@ -665,6 +939,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   @override
   void dispose() {
     _hintTimer?.cancel();
+    _typewriterTimer?.cancel();
     _streamSubscription?.cancel();
     _channel?.sink.close();
     _scrollController.dispose();
