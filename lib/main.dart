@@ -5,12 +5,16 @@ import 'package:ezbiz/modules/home/views/splash_screen.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:notification_listener_service/notification_listener_service.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Load file .env
+  await dotenv.load(fileName: ".env");
 
   // Khởi tạo Firebase
   await Firebase.initializeApp(
