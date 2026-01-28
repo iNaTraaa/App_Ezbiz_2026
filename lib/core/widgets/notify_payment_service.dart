@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:get/get.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 // Lớp này dùng để lắng nghe thông báo thanh toán
 // Khi nhận thông báo có mã EZxxxx sẽ tự động xác nhận đơn hàng
@@ -78,9 +79,8 @@ class NotificationService {
     print("SellerId: $sellerId. Chuẩn bị gửi http");
 
     try {
-      // URL API Backend để xác nhận thanh toán
-      final String url =
-          'https://exemplary-unexaggerating-arron.ngrok-free.dev/confirm-payment';
+      final String baseUrl = dotenv.env['baseUrl'] ?? '';
+      final String url = '$baseUrl/confirm-payment';
       print("Đang gửi POST tới: $url");
 
       // Gửi request POST với mã đơn hàng và ID người bán
@@ -95,8 +95,8 @@ class NotificationService {
           )
           .timeout(const Duration(seconds: 10));
 
-      print("Server phản hồi! Status: ${response.statusCode}");
-      print("Body: ${response.body}");
+      print("Server phản hồi! Status: \\${response.statusCode}");
+      print("Body: \\${response.body}");
 
       // Nếu thành công thì lấy thông tin đơn hàng và chuyển sang trang Success
       if (response.statusCode == 200) {

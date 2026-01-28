@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class UserModel {
   String? id;
   String? fullName;
@@ -32,7 +34,10 @@ class UserModel {
       fullName: json['fullName'],
       email: json['email'],
       mst: json['mst'],
-      aiProfile: json['ai_profile'],
+      aiProfile: json['ai_profile'] is Map
+          ? jsonEncode(
+              json['ai_profile']) 
+          : json['ai_profile'],
       momoNo: json['momo_no'],
       momoOwner: json['momo_owner'],
       bankName: json['bank_name'],

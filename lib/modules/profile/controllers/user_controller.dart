@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
+import 'dart:convert';
 
 // Lớp này dùng để quản lý thông tin người dùng
 // Bao gồm: cập nhật hồ sơ và lấy thông tin người dùng
@@ -38,20 +39,19 @@ class UserController {
   // Trả về UserModel nếu tìm thấy, null nếu không có
   Future<UserModel?> getUserInfo(String userId) async {
     try {
-      // Truy vấn document trong collection 'users'
       DocumentSnapshot doc = await FirebaseFirestore.instance
           .collection('users')
           .doc(userId)
           .get();
 
       if (doc.exists) {
-        // Chuyển dữ liệu sang dạng Map
         Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
-
-        // Gán ID document vào dữ liệu để Model có thể sử dụng
         data['_id'] = doc.id;
 
-        print("Dữ liệu lấy về thành công cho ID: ${doc.id}");
+        data.forEach((key, value) {
+          if (value is Map || value.runtimeType.toString().contains("Map")) {}
+        });
+
         return UserModel.fromJson(data);
       }
       print("Không tìm thấy Document cho ID: $userId");

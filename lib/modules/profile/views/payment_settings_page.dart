@@ -1,3 +1,4 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
 import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
@@ -114,8 +115,8 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
   // Loại bỏ MoMo vì MoMo có phần riêng
   Future<void> _fetchBankList() async {
     try {
-      final response = await http.get(Uri.parse(
-          'https://exemplary-unexaggerating-arron.ngrok-free.dev/banks'));
+      final String baseUrl = dotenv.env['baseUrl'] ?? '';
+      final response = await http.get(Uri.parse('$baseUrl/banks'));
       if (response.statusCode == 200) {
         List<dynamic> data = jsonDecode(response.body);
         setState(() {
@@ -183,10 +184,10 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
   Future<String?> _requestVerify(
       String endpoint, Map<String, dynamic> body) async {
     try {
+      final String baseUrl = dotenv.env['baseUrl'] ?? '';
       final res = await http
           .post(
-            Uri.parse(
-                'https://exemplary-unexaggerating-arron.ngrok-free.dev/$endpoint'),
+            Uri.parse('$baseUrl/$endpoint'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode(body),
           )

@@ -4,7 +4,7 @@ class AppConfig {
 
   static const Map<String, String> headers = {
     "Content-Type": "application/json",
-    "ngrok-skip-browser-warning": "true",
+    // "ngrok-skip-browser-warning": "true",
     'Accept': 'application/json',
   };
 }

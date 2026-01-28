@@ -286,7 +286,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     try {
       final decoded = json.decode(rawString);
       if (decoded['response'] != null) {
-       String rawChunk = decoded['response'].toString();
+        String rawChunk = decoded['response'].toString();
         _aiResponseBuffer += _cleanText(rawChunk);
       }
       if (decoded['status'] == 'done') {
@@ -476,7 +476,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
           .collection('users')
           .doc(userId)
           .collection('chat_sessions')
-          .where('status', isEqualTo: 0)
+          .where('status', isEqualTo: 0) // Chỉ lấy session chưa xóa
           .orderBy('updatedAt', descending: true)
           .limit(5)
           .get();
@@ -493,13 +493,20 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       });
 
       if (_sessionHistory.isNotEmpty) {
+        // Kiểm tra xem session đang chọn có còn tồn tại trong list mới tải về không
         bool currentExists =
             _sessionHistory.any((s) => s['id'] == _currentSessionId);
+
+        // Nếu session hiện tại không còn (đã bị xóa) hoặc chưa có ID nào được chọn
         if (!currentExists || _currentSessionId.isEmpty) {
-          _currentSessionId = _sessionHistory.first['id'];
+          // Chuyển sang session đầu tiên trong danh sách
+          setState(() {
+            _currentSessionId = _sessionHistory.first['id'];
+          });
           await _loadMessages();
         }
       } else {
+        // BUG FIX: Nếu danh sách rỗng sau khi load, tạo mới 1 cái duy nhất tại đây
         await _createNewSession();
       }
     } catch (e) {
@@ -624,6 +631,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   Future<void> _softDeleteSession(String sessionId) async {
     final userId = _getUserId();
 
+    // Bước 1: Cập nhật Firestore trước
     await _firestore
         .collection('users')
         .doc(userId)
@@ -631,21 +639,15 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         .doc(sessionId)
         .update({'status': 1});
 
+    // Bước 2: Xóa khỏi list local ngay lập tức để UI phản hồi nhanh
     setState(() {
       _sessionHistory.removeWhere((item) => item['id'] == sessionId);
     });
 
-    _loadSessionHistory();
-
-    if (_currentSessionId == sessionId) {
-      await Future.delayed(const Duration(milliseconds: 200));
-      if (_sessionHistory.isNotEmpty) {
-        _currentSessionId = _sessionHistory.first['id'];
-        _loadMessages();
-      } else {
-        _createNewSession();
-      }
-    }
+    // Bước 3: Load lại dữ liệu chuẩn từ Server
+    // BUG FIX: Chỉ gọi hàm này và AWAIT nó.
+    // Không tự viết logic _createNewSession ở đây nữa để tránh xung đột.
+    await _loadSessionHistory();
   }
 
   List<Map<String, String>> _getRecentHistory() {
@@ -806,15 +808,18 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         .replaceAll(r'\times', 'x'); // Chuyển \times thành x
   }
 
-
   // Listview chat
   Widget _buildMessageList() {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
     if (_messages.isEmpty) return _buildEmptyState();
 
+    // Nếu đang hiển thị status indicator thì tăng padding bottom để không bị che
+    final double bottomPadding =
+        _currentState == ChatState.thinking ? 16.0 : 40.0;
     return ListView.builder(
       controller: _scrollController,
-      padding: const EdgeInsets.only(top: 0, left: 16, right: 16, bottom: 20),
+      padding:
+          EdgeInsets.only(top: 0, left: 16, right: 16, bottom: bottomPadding),
       itemCount: _messages.length,
       itemBuilder: (context, index) => _buildMessageBubble(_messages[index]),
     );
@@ -913,7 +918,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
           left: 16,
           right: 16,
           top: 12,
-          bottom: MediaQuery.of(context).padding.bottom + 50),
+          bottom: MediaQuery.of(context).padding.bottom + 45),
       decoration: BoxDecoration(
         color: Colors.white,
         boxShadow: [
@@ -981,7 +986,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
 
   Widget _buildJumpToBottomButton() {
     return Positioned(
-      bottom: MediaQuery.of(context).padding.bottom + 100,
+      bottom: MediaQuery.of(context).padding.bottom + 110,
       right: 16,
       child: FloatingActionButton.small(
         elevation: 2,
