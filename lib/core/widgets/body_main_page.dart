@@ -1,3 +1,4 @@
+import 'package:ezbiz/modules/analysis/views/analytics_main_page.dart';
 import 'package:ezbiz/modules/category/views/category_list_page.dart';
 import 'package:ezbiz/modules/checkout/views/checkout_page.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
@@ -7,6 +8,7 @@ import 'package:ezbiz/modules/inventory_warning/views/inventory_warning_page.dar
 import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart';
 import 'package:intl/intl.dart';
 
 class BodyMainPage extends StatelessWidget {
@@ -24,12 +26,12 @@ class BodyMainPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20.0),
+      padding: const EdgeInsets.all(15.0),
       child: Column(
         children: [
           // Số dư
           _buildBalanceCard(),
-          const SizedBox(height: 20),
+          const SizedBox(height: 1),
 
           // Menu các chức năng
           GridView.count(
@@ -96,59 +98,164 @@ class BodyMainPage extends StatelessWidget {
   }
 
   final currencyFormat = NumberFormat('#,###', 'vi_VN');
-  // Widget Số dư
+  // Widget Số dư - Phong cách "Blue Crystal" (Xanh Trắng Trong Trẻo)
   Widget _buildBalanceCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(25),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF5F9),
-        borderRadius: BorderRadius.circular(25),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            spreadRadius: 2,
-            blurRadius: 15,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      // Stack để tạo các lớp layer trang trí
+      child: Stack(
         children: [
-          const Text(
-            "Doanh thu hôm nay",
-            style: TextStyle(
-              color: Colors.grey,
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
+          // 1. Lớp nền Gradient Xanh Sáng (Vivid Blue)
+          Container(
+            padding: const EdgeInsets.all(25),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [
+                  Color(0xFF00C6FB), // Xanh da trời sáng
+                  Color(0xFF005BEA), // Xanh dương đậm
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(30),
+              // Đổ bóng màu xanh tạo hiệu ứng "Glow" nhẹ
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF005BEA).withOpacity(0.3),
+                  spreadRadius: 2,
+                  blurRadius: 20,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header: Tiêu đề + Icon Ví
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2), // Nền trắng mờ
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.account_balance_wallet,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      "Tổng Doanh Thu",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const Spacer(),
+                    // Icon 3 chấm menu (trang trí)
+                    GestureDetector(
+                      onTap: () {
+                        Get.to(() => const AnalyticsMainPage());
+                      },
+                      child: Icon(
+                        Icons.more_horiz,
+                        color: const Color.fromARGB(255, 255, 255, 255)
+                            .withOpacity(0.6),
+                      ),
+                    )
+                  ],
+                ),
+
+                const SizedBox(height: 25),
+
+                // --- PHẦN LOGIC GIỮ NGUYÊN ---
+                Obx(() {
+                  double targetAmount = orderController.todaySale;
+                  return TweenAnimationBuilder<double>(
+                    duration: const Duration(seconds: 1),
+                    tween: Tween<double>(begin: 0, end: targetAmount),
+                    curve: Curves.easeOutBack, // Hiệu ứng nảy nhẹ
+                    builder: (context, value, child) {
+                      return Text(
+                        "${currencyFormat.format(value.toInt())} đ",
+                        style: const TextStyle(
+                          fontSize: 38,
+                          fontWeight: FontWeight.w800, // Chữ dày
+                          color: Colors.white,
+                          height: 1.0,
+                          shadows: [
+                            Shadow(
+                              offset: Offset(0, 2),
+                              blurRadius: 5.0,
+                              color: Colors.black12,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  );
+                }),
+                // ------------------------------
+
+                const SizedBox(height: 10),
+                // Dòng text nhỏ phía dưới
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    "Hôm nay",
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          // Bọc Obx bên ngoài TweenAnimationBuilder để lắng nghe dữ liệu
-          Obx(() {
-            // Lấy giá trị đích từ controller
-            double targetAmount = orderController.todaySale;
-            return TweenAnimationBuilder<double>(
-              // Thời gian chạy hiệu ứng
-              duration: const Duration(seconds: 1),
-              // Chạy từ 0 - doanh thu
-              tween: Tween<double>(begin: 0, end: targetAmount),
-              // Kiểu chuyển động: Nhanh lúc đầu và chậm dần về sau
-              curve: Curves.easeOutQuart,
-              builder: (context, value, child) {
-                return Text(
-                  "${currencyFormat.format(value.toInt())} vnđ",
-                  style: TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black.withOpacity(0.85),
-                    letterSpacing: -0.5,
-                  ),
-                );
-              },
-            );
-          }),
+
+          // 2. Họa tiết trang trí (Vòng tròn trắng mờ)
+          // Tạo cảm giác "Pha lê" hoặc "Bong bóng"
+          Positioned(
+            right: -20,
+            top: -20,
+            child: Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.white.withOpacity(0.2),
+                    Colors.white.withOpacity(0.0),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -30,
+            right: 40,
+            child: Container(
+              width: 100,
+              height: 100,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.08),
+              ),
+            ),
+          ),
         ],
       ),
     );
