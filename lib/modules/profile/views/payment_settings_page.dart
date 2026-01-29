@@ -433,7 +433,6 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
     );
   }
 
-  // (Các hàm bổ trợ _buildBankPickerTrigger, _buildValidatedField, _buildSaveButton... giữ nguyên như cũ)
 
   Widget _buildBankPickerTrigger() {
     final sel = _banks.firstWhere(

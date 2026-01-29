@@ -11,8 +11,6 @@ class UserModel {
   String? bankName;
   String? bankNo;
   String? bankOwner;
-
-  // Getter để tương thích với code cũ dùng uid
   String? get uid => id;
 
   UserModel({

@@ -224,7 +224,7 @@ class _AddSupplierPageState extends State<AddSupplierPage> {
                   padding: const EdgeInsets.fromLTRB(24, 10, 24, 120),
                   child: Column(
                     children: [
-                      // Avatar Picker (giữ nguyên thiết kế cũ)
+                      // Avatar Picker 
                       Center(
                         child: GestureDetector(
                           onTap: _pickImage,
