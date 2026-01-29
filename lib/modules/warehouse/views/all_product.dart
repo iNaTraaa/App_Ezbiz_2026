@@ -245,7 +245,7 @@ class _AllProductsPageState extends State<AllProductsPage> {
     );
   }
 
-  // Dialog xác nhận xóa (Giữ nguyên logic của bạn nhưng tối ưu UI)
+  // Dialog xác nhận xóa 
   void _showDeleteDialog(BuildContext context, Product product) {
     Get.dialog(
       AlertDialog(

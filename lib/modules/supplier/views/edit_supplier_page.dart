@@ -217,7 +217,7 @@ class _EditSupplierPageState extends State<EditSupplierPage> {
             padding: const EdgeInsets.fromLTRB(24, 10, 24, 120),
             child: Column(
               children: [
-                // Ảnh đại diện (giữ nguyên logic của bạn)
+                // Ảnh đại diện 
                 Center(
                   child: Stack(
                     children: [

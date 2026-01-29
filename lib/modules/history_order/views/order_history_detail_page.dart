@@ -1,3 +1,4 @@
+import 'package:ezbiz/core/widgets/pdf_invoice_service.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -10,8 +11,7 @@ class OrderDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // In ra tên các sản phẩm nếu có
-    for (var item in order.items) {
-    }
+    for (var item in order.items) {}
     final dateFormat = DateFormat('dd/MM/yyyy HH:mm');
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
 
@@ -56,7 +56,7 @@ class OrderDetailPage extends StatelessWidget {
             ),
             const SizedBox(height: 20),
 
-            // Danh sách sản phẩm 
+            // Danh sách sản phẩm
             _buildSectionTitle("Danh sách sản phẩm"),
             _buildProductList(currencyFormat), // Gọi hàm cập nhật tiền
             const SizedBox(height: 20),
@@ -94,7 +94,9 @@ class OrderDetailPage extends StatelessWidget {
               children: [
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: () {},
+                    onPressed: () async {
+                      await PdfInvoiceService.createAndShareOrder(order);
+                    },
                     icon: const Icon(Icons.print),
                     label: const Text("In hóa đơn"),
                     style: ElevatedButton.styleFrom(
@@ -109,7 +111,9 @@ class OrderDetailPage extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: () {},
+                    onPressed: () async {
+                      await PdfInvoiceService.createAndShareOrder(order);
+                    },
                     icon: const Icon(Icons.share),
                     label: const Text("Chia sẻ"),
                     style: ElevatedButton.styleFrom(
@@ -211,7 +215,7 @@ class OrderDetailPage extends StatelessWidget {
       child: ListView.separated(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        itemCount: order.items.length, 
+        itemCount: order.items.length,
         separatorBuilder: (context, index) => const Divider(height: 1),
         itemBuilder: (context, index) {
           final item = order.items[index]; // Lấy từng sản phẩm từ list

@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'payment_settings_page.dart';
+import 'change_password_page.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 // Trang cá nhân
 class ProfilePage extends StatelessWidget {
@@ -210,11 +212,20 @@ class ProfilePage extends StatelessWidget {
               subtitle: "Cấu hình thanh toán của bạn",
               onTap: () => Get.to(() => const PaymentSettingsPage()),
             ),
-            _buildMenuTile(
-              icon: Icons.verified_user,
-              title: "Bảo mật",
-              subtitle: "Bảo mật tài khoản của bạn",
-              onTap: () {},
+            Builder(
+              builder: (context) {
+                final user = FirebaseAuth.instance.currentUser;
+                final isEmailUser =
+                    user?.providerData.any((p) => p.providerId == 'password') ??
+                        false;
+                if (!isEmailUser) return const SizedBox.shrink();
+                return _buildMenuTile(
+                  icon: Icons.verified_user,
+                  title: "Đổi mật khẩu",
+                  subtitle: "Thay đổi mật khẩu tài khoản",
+                  onTap: () => Get.to(() => const ChangePasswordPage()),
+                );
+              },
             ),
 
             const SizedBox(height: 40),

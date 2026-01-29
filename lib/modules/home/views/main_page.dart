@@ -24,7 +24,7 @@ class _MainPageState extends State<MainPage> {
   final List<String> _title = [
     "",
     "Phân Tích",
-    "Chat Với AI",
+    "EZBIZ AI",
     "Nhà Kho",
     "Cá nhân"
   ];

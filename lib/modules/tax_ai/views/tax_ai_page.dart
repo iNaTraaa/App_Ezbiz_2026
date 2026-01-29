@@ -10,54 +10,63 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-// Quản lí trạng thái hệ thống
+// Trang chat AI về thuế - hỗ trợ hỏi đáp, lưu lịch sử, nhận diện giọng nói, giao diện hiện đại
+// Tác giả: ...
+
+// Các trạng thái của chat
 enum ChatState { idle, thinking, streaming, completed, error }
 
 class ChatAiPage extends StatefulWidget {
   const ChatAiPage({super.key});
-
   @override
   State<ChatAiPage> createState() => _ChatAiPageState();
 }
 
 class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
-  // --- CONTROLLERS & UI ---
+  // Controller nhập liệu chat
   final TextEditingController _controller = TextEditingController();
+  // Controller cuộn danh sách tin nhắn
   final ScrollController _scrollController = ScrollController();
+  // Focus cho input chat
   final FocusNode _focusNode = FocusNode();
 
-  // --- STATES ---
+  // Trạng thái chat hiện tại
   ChatState _currentState = ChatState.idle;
+  // Danh sách tin nhắn
   final List<Map<String, dynamic>> _messages = [];
+  // Tự động cuộn xuống khi có tin nhắn mới
   bool _isAutoScroll = true;
+  // Hiện nút nhảy xuống cuối
   bool _showScrollToBottom = false;
+  // Hiện overlay lịch sử chat
   bool _showHistory = false;
+  // Đang tải dữ liệu
   bool _isLoading = true;
 
-  // --- LOGIC KẾT NỐI & HỦY ---
+  // Kết nối websocket
   bool _isSocketConnected = false;
-  String?
-      _currentRequestId; // ID của yêu cầu hiện tại (null nếu không có yêu cầu hoặc đã hủy)
-
+  // ID của request hiện tại
+  String? _currentRequestId;
+  // Thông báo lỗi kết nối
   final String _connectionErrorMessage =
       "Xin lỗi, bạn vui lòng kiểm tra lại kết nối internet hoặc thử lại sau ít phút.";
 
-  // --- HIỆU ỨNG TYPEWRITER ---
+  // Hiệu ứng gõ chữ từng ký tự
   String _aiProfile = "";
   String _aiResponseBuffer = '';
   bool _isApiDone = false;
   Timer? _typewriterTimer;
 
-  // --- FIREBASE ---
+  // Kết nối Firebase
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // --- WEBSOCKET ---
+  // Websocket gửi/nhận dữ liệu AI
   WebSocketChannel? _channel;
   StreamSubscription? _streamSubscription;
   String get _wsUrl => dotenv.env['WS_URL'] ?? 'ws://10.0.2.2:8686/ws/chat';
 
-  // --- HINT PROCESSING ---
+  // Danh sách gợi ý trạng thái xử lý
   Timer? _hintTimer;
   int _hintIndex = 0;
   final List<String> _processingHints = [
@@ -68,19 +77,19 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     "Đang hoàn tất nội dung..."
   ];
 
-  // --- SPEECH TO TEXT ---
+  // Nhận diện giọng nói
   final stt.SpeechToText _speech = stt.SpeechToText();
   bool _isListening = false;
 
-  // --- SESSION ---
+  // Quản lý phiên chat và lịch sử
   String _currentSessionId = '';
   List<Map<String, dynamic>> _sessionHistory = [];
 
   @override
   void initState() {
     super.initState();
-    _initChat();
-    _scrollController.addListener(_handleScroll);
+    _initChat(); // Khởi tạo chat
+    _scrollController.addListener(_handleScroll); // Theo dõi cuộn
   }
 
   Future<void> _initChat() async {
@@ -90,7 +99,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     _connectWebSocket();
   }
 
-  // --- XỬ LÝ KẾT NỐI WEBSOCKET ---
+  // Xử lý kết nối với websocket
   void _connectWebSocket() {
     if (_isSocketConnected && _channel != null) return;
 
@@ -153,7 +162,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     });
   }
 
-  // --- XỬ LÝ TIN NHẮN ---
+  // Xử lý tin nhắn
   void _sendMessage() async {
     if (_controller.text.trim().isEmpty) return;
     if (_currentState == ChatState.thinking ||
@@ -163,7 +172,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     _controller.clear();
     _focusNode.unfocus();
 
-    // 1. Tạo Request ID mới cho phiên hỏi này
+    // Tạo Request ID mới cho phiên hỏi
     final newRequestId = DateTime.now().millisecondsSinceEpoch.toString();
     setState(() {
       _currentRequestId = newRequestId; // Gán ID mới
@@ -210,24 +219,24 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     }
   }
 
-  // --- LOGIC HỦY (CANCEL) ---
+  // Hủy tin nhắn
   void _cancelRequest() {
     if (_currentState == ChatState.idle) return;
 
     setState(() {
-      // 1. Vô hiệu hóa ID hiện tại -> App sẽ từ chối mọi data đến sau này
+      // Vô hiệu hóa ID hiện tại -> App sẽ từ chối mọi data đến sau này
       _currentRequestId = null;
 
-      // 2. Dừng hiệu ứng
+      //  Dừng hiệu ứng
       _hintTimer?.cancel();
       _typewriterTimer?.cancel();
 
-      // 3. Reset giao diện về Idle
+      // Reset giao diện về Idle
       _currentState = ChatState.idle;
       _isApiDone = true;
     });
 
-    // 4. Gửi lệnh báo server dừng (Best effort)
+    // Gửi lệnh báo server dừng (Best effort)
     try {
       if (_isSocketConnected) {
         _channel?.sink.add(json.encode({"cmd": "abort"}));
@@ -236,8 +245,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       debugPrint("Gửi lệnh hủy thất bại: $e");
     }
 
-    // 5. Ngắt kết nối socket và kết nối lại (Đảm bảo sạch đường truyền)
-    // Đây là cách chắc chắn nhất để không bị nhận dữ liệu thừa.
+    // Ngắt kết nối socket và kết nối lại
     debugPrint("Đang reset socket do hủy yêu cầu...");
     _reconnectWebSocket();
   }
@@ -264,15 +272,12 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     if (!_isSocketConnected) _reconnectWebSocket();
   }
 
-  // --- NHẬN DATA VÀ CHECK ID ---
+  // Nhận data và kiểm tra id
   void _onDataReceived(dynamic data) async {
-    // 1. Kiểm tra ID: Nếu ID hiện tại là null (đã hủy) thì LỜ ĐI NGAY LẬP TỨC
+    // Kiểm tra ID: Nếu ID hiện tại là null (đã hủy) thì bỏ qua
     if (_currentRequestId == null) {
       return;
     }
-
-    // (Tùy chọn nâng cao: Nếu Server có trả về request_id trong response,
-    // hãy check: if (decoded['request_id'] != _currentRequestId) return;)
 
     String rawString = data.toString();
 
@@ -300,8 +305,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     }
   }
 
-  // --- CÁC HÀM UI VÀ PHỤ TRỢ (GIỮ NGUYÊN HOẶC CẬP NHẬT NHỎ) ---
-
+  // Các hàm UI
+  // Bắt đầu tính thời gian processing hint
   void _startHintTimer() {
     _hintIndex = 0;
     _hintTimer?.cancel();
@@ -312,6 +317,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     });
   }
 
+  // Hiệu ứng khi render kết quả
   void _startTypewriter() {
     _typewriterTimer?.cancel();
     _typewriterTimer =
@@ -321,7 +327,6 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         return;
       }
 
-      // Check thêm ở đây cho an toàn
       if (_currentRequestId == null) {
         timer.cancel();
         return;
@@ -352,6 +357,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     });
   }
 
+  // Hàm load profile khi gửi tin nhắn
   Future<void> _loadUserProfile() async {
     try {
       final userId = _getUserId();
@@ -432,7 +438,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     _typewriterTimer?.cancel();
     _saveMessage(_messages.last['text'], false);
 
-    // Reset ID về null sau khi hoàn thành xong xuôi
+    // Reset ID về null sau khi hoàn thành
     _currentRequestId = null;
 
     Future.delayed(const Duration(seconds: 1), () {
@@ -440,6 +446,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     });
   }
 
+  // Hàm xử lý cuộn tin nhắn
   void _handleScroll() {
     if (!_scrollController.hasClients) return;
     final maxScroll = _scrollController.position.maxScrollExtent;
@@ -455,6 +462,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     }
   }
 
+  // Hàm cuộn xuống dưới cùng
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients && _isAutoScroll) {
@@ -467,8 +475,9 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     });
   }
 
-  String _getUserId() => _auth.currentUser?.uid ?? 'anonymous';
+  String _getUserId() => _auth.currentUser?.uid ?? '';
 
+  // Hàm load lịch lử đoạn chat
   Future<void> _loadSessionHistory() async {
     try {
       final userId = _getUserId();
@@ -497,7 +506,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         bool currentExists =
             _sessionHistory.any((s) => s['id'] == _currentSessionId);
 
-        // Nếu session hiện tại không còn (đã bị xóa) hoặc chưa có ID nào được chọn
+        // Nếu session hiện tại không còn hoặc chưa có ID nào được chọn
         if (!currentExists || _currentSessionId.isEmpty) {
           // Chuyển sang session đầu tiên trong danh sách
           setState(() {
@@ -506,7 +515,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
           await _loadMessages();
         }
       } else {
-        // BUG FIX: Nếu danh sách rỗng sau khi load, tạo mới 1 cái duy nhất tại đây
+        // Nếu danh sách rỗng sau khi load, tạo mới 1 cái tại đây
         await _createNewSession();
       }
     } catch (e) {
@@ -514,6 +523,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     }
   }
 
+  // Hàm load tin nhắn
   Future<void> _loadMessages() async {
     final userId = _getUserId();
     final snapshot = await _firestore
@@ -547,6 +557,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     _scrollToBottom();
   }
 
+  // Hàm lưu tin nhắn lên firebase
   Future<void> _saveMessage(String text, bool isUser) async {
     final userId = _getUserId();
     final now = Timestamp.now();
@@ -595,7 +606,13 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     }
   }
 
+  // Hàm tạo session mới
   Future<void> _createNewSession() async {
+    // Kiểm tra xem session hiện tại có tin nhắn không
+    if (_currentSessionId.isNotEmpty && _messages.isEmpty) {
+      return;
+    }
+
     final userId = _getUserId();
     final now = Timestamp.now();
 
@@ -628,10 +645,11 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     });
   }
 
+  // Xóa mềm (1: là xóa)
   Future<void> _softDeleteSession(String sessionId) async {
     final userId = _getUserId();
 
-    // Bước 1: Cập nhật Firestore trước
+    // Cập nhật Firestore
     await _firestore
         .collection('users')
         .doc(userId)
@@ -639,17 +657,16 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         .doc(sessionId)
         .update({'status': 1});
 
-    // Bước 2: Xóa khỏi list local ngay lập tức để UI phản hồi nhanh
+    // Xóa khỏi list local để UI phản hồi nhanh
     setState(() {
       _sessionHistory.removeWhere((item) => item['id'] == sessionId);
     });
 
-    // Bước 3: Load lại dữ liệu chuẩn từ Server
-    // BUG FIX: Chỉ gọi hàm này và AWAIT nó.
-    // Không tự viết logic _createNewSession ở đây nữa để tránh xung đột.
+    // Load lại dữ liệu chuẩn
     await _loadSessionHistory();
   }
 
+  // Hàm lấy lấy lịch sử (5 cặp rag)
   List<Map<String, String>> _getRecentHistory() {
     // List tạm chứa kqua từ gần nhất - xa
     List<Map<String, String>> tempHistory = [];
@@ -737,7 +754,6 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   }
 
   // Giao diện
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -758,7 +774,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
               _buildInputArea(),
             ],
           ),
-          // ... (Header giữ nguyên)
+          // Header
           Positioned(
             top: 0,
             left: 0,
@@ -813,7 +829,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
     if (_messages.isEmpty) return _buildEmptyState();
 
-    // Nếu đang hiển thị status indicator thì tăng padding bottom để không bị che
+    // Nếu đang hiển thị status indicator thì tăng padding bottom để không bị che phần tin nhắn
     final double bottomPadding =
         _currentState == ChatState.thinking ? 16.0 : 40.0;
     return ListView.builder(
@@ -825,6 +841,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     );
   }
 
+  // Xây dựng giao diện tin nhắn
   Widget _buildMessageBubble(Map<String, dynamic> msg) {
     final bool isUser = msg['isUser'];
     final bool isError = msg['intent'] == 'ERROR_NOTIFY';
@@ -886,6 +903,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     );
   }
 
+  // Giao diện processing hint
   Widget _buildStatusIndicator() {
     if (_currentState != ChatState.thinking) return const SizedBox.shrink();
     return Container(
@@ -907,7 +925,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     );
   }
 
-  // --- UI INPUT AREA (CẬP NHẬT NÚT HỦY) ---
+  // Giao diện input
   Widget _buildInputArea() {
     // Trạng thái đang xử lý (Thinking hoặc Streaming)
     final bool isProcessing = _currentState == ChatState.thinking ||
@@ -945,16 +963,22 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                       focusNode: _focusNode,
                       maxLines: 5,
                       minLines: 1,
-                      // Chỉ cho nhập liệu khi KHÔNG xử lý
+                      // Chỉ cho nhập liệu khi không xử lý
                       enabled: !isProcessing,
                       decoration: const InputDecoration(
                           hintText: "Nhập tin nhắn...",
                           border: InputBorder.none),
                     ),
                   ),
+                  // Icon mic
                   IconButton(
-                    icon: Icon(Icons.mic_none, color: Colors.grey.shade600),
-                    // Tắt mic khi đang xử lý
+                    icon: Icon(
+                      Icons.mic_none,
+                      color: _isListening
+                          ? Colors.blueAccent
+                          : Colors.grey.shade600,
+                    ),
+                    // Đổi màu mic khi đang lắng nghe
                     onPressed: isProcessing ? null : _toggleListening,
                   ),
                 ],
@@ -963,7 +987,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
           ),
           const SizedBox(width: 8),
 
-          // --- THAY ĐỔI NÚT DỰA VÀO TRẠNG THÁI ---
+          // Thay đổi button dựa vào trạng thái xử lý
           GestureDetector(
             // Nếu đang xử lý -> Gọi hàm Hủy. Nếu không -> Gọi hàm Gửi
             onTap: isProcessing ? _cancelRequest : _sendMessage,
@@ -973,7 +997,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
               backgroundColor:
                   isProcessing ? Colors.red.shade400 : Colors.blueAccent,
               child: isProcessing
-                  // Icon Hủy (Vuông) hoặc Dừng
+                  // Icon Hủy hoặc Dừng
                   ? const Icon(Icons.stop_rounded,
                       color: Colors.white, size: 24)
                   : const Icon(Icons.send, color: Colors.white, size: 18),
@@ -984,6 +1008,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     );
   }
 
+  // Buttom scroll
   Widget _buildJumpToBottomButton() {
     return Positioned(
       bottom: MediaQuery.of(context).padding.bottom + 110,
@@ -1000,20 +1025,30 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     );
   }
 
+  // Giao diện lúc chưa có đoạn chat
   Widget _buildEmptyState() {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.chat_outlined, size: 50, color: Colors.grey.shade300),
-          const SizedBox(height: 16),
-          const Text("Bắt đầu cuộc trò chuyện mới về thuế",
-              style: TextStyle(color: Colors.grey)),
+          Image.asset(
+            'lib/assets/images/logo_eb.png',
+            width: 95,
+            height: 95,
+            fit: BoxFit.contain, // Giữ tỉ lệ ảnh không bị méo
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            "Bắt đầu cuộc trò chuyện mới về thuế",
+            style: TextStyle(
+                color: Colors.grey, fontSize: 16, fontWeight: FontWeight.w500),
+          ),
         ],
       ),
     );
   }
 
+  // Giao diện lịch sử đoạn chat
   Widget _buildHistoryOverlay() {
     return GestureDetector(
       onTap: () => setState(() => _showHistory = false),
@@ -1156,16 +1191,19 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     );
   }
 
+  // Speech to text
   Future<void> _initSpeech() async => await _speech.initialize();
-
   Future<void> _toggleListening() async {
     if (!_isListening) {
+      // Khởi tạo nhận diện tiếng Việt
       bool available = await _speech.initialize();
       if (available) {
         setState(() => _isListening = true);
         _speech.listen(
-            onResult: (val) =>
-                setState(() => _controller.text = val.recognizedWords));
+          localeId: 'vi_VN', // Nhận diện tiếng Việt
+          onResult: (val) =>
+              setState(() => _controller.text = val.recognizedWords),
+        );
       }
     } else {
       setState(() => _isListening = false);

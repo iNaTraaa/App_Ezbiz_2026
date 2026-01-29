@@ -199,8 +199,8 @@ class ProductController extends GetxController{
   // Tìm sản phẩm theo mã SKU (dùng cho quét barcode)
   Future<Product?> getProductBySKU(String sku) async {
     print("---------- DEBUG DATABASE ----------");
-    print("1. SKU nhận từ Camera: '$sku'");
-    print("2. Độ dài chuỗi SKU: ${sku.length}");
+    print("SKU nhận từ Camera: '$sku'");
+    print("Độ dài chuỗi SKU: ${sku.length}");
 
     try {
       // Tìm sản phẩm có SKU trùng khớp
@@ -210,18 +210,18 @@ class ProductController extends GetxController{
           .get();
 
       print(
-          "3. Số lượng sản phẩm khớp trong DB của bạn: ${snapshot.docs.length}");
+          "Số lượng sản phẩm khớp trong DB: ${snapshot.docs.length}");
 
       if (snapshot.docs.isNotEmpty) {
         var data = snapshot.docs.first.data() as Map<String, dynamic>;
-        print("4. Dữ liệu tìm thấy: ${data['name']}");
+        print("Dữ liệu tìm thấy: ${data['name']}");
         return Product.fromMap(data, snapshot.docs.first.id);
       } else {
-        print("=> KHÔNG TÌM THẤY SKU NÀY TRONG KHO CỦA BẠN.");
+        print(">>> KHÔNG TÌM THẤY SKU NÀY TRONG KHO .");
 
         // In ra một vài SKU mẫu để đối chiếu
         var checkData = await _productCollection.limit(2).get();
-        print("5. Kiểm tra 2 SKU mẫu đang có trong kho của bạn để đối chiếu:");
+        print("Kiểm tra 2 SKU mẫu đang có trong kho để đối chiếu:");
         for (var doc in checkData.docs) {
           var d = doc.data() as Map<String, dynamic>;
           print("   - Tên: ${d['name']} | SKU thực tế trong DB: '${d['sku']}'");

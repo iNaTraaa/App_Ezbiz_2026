@@ -105,7 +105,7 @@ class BodyMainPage extends StatelessWidget {
       // Stack để tạo các lớp layer trang trí
       child: Stack(
         children: [
-          // 1. Lớp nền Gradient Xanh Sáng (Vivid Blue)
+          // Lớp nền Gradient Xanh Sáng (Vivid Blue)
           Container(
             padding: const EdgeInsets.all(25),
             decoration: BoxDecoration(
@@ -121,7 +121,7 @@ class BodyMainPage extends StatelessWidget {
               // Đổ bóng màu xanh tạo hiệu ứng "Glow" nhẹ
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF005BEA).withOpacity(0.3),
+                  color: const Color.fromARGB(255, 255, 255, 255).withOpacity(0.3),
                   spreadRadius: 2,
                   blurRadius: 20,
                   offset: const Offset(0, 10),
@@ -137,7 +137,7 @@ class BodyMainPage extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2), // Nền trắng mờ
+                        color: Colors.white.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(
@@ -157,35 +157,35 @@ class BodyMainPage extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    // Icon 3 chấm menu (trang trí)
-                    GestureDetector(
-                      onTap: () {
-                        Get.to(() => const AnalyticsMainPage());
-                      },
-                      child: Icon(
-                        Icons.more_horiz,
-                        color: const Color.fromARGB(255, 255, 255, 255)
-                            .withOpacity(0.6),
-                      ),
-                    )
+                    // Icon 3 chấm menu
+                    // IconButton(
+                    //   icon: Icon(
+                    //     Icons.more_horiz,
+                    //     color: const Color.fromARGB(255, 255, 255, 255)
+                    //         .withOpacity(0.6),
+                    //   ),
+                    //   onPressed: () {
+                    //     print('Đã nhấn nút 3 chấm');
+                    //     Get.to(() => const AnalyticsMainPage());
+                    //   },
+                    // ),
                   ],
                 ),
 
                 const SizedBox(height: 25),
 
-                // --- PHẦN LOGIC GIỮ NGUYÊN ---
+                // Phần xử lý doanh thu
                 Obx(() {
                   double targetAmount = orderController.todaySale;
                   return TweenAnimationBuilder<double>(
                     duration: const Duration(seconds: 1),
                     tween: Tween<double>(begin: 0, end: targetAmount),
-                    curve: Curves.easeOutBack, // Hiệu ứng nảy nhẹ
                     builder: (context, value, child) {
                       return Text(
                         "${currencyFormat.format(value.toInt())} đ",
                         style: const TextStyle(
                           fontSize: 38,
-                          fontWeight: FontWeight.w800, // Chữ dày
+                          fontWeight: FontWeight.w800,
                           color: Colors.white,
                           height: 1.0,
                           shadows: [
@@ -200,7 +200,6 @@ class BodyMainPage extends StatelessWidget {
                     },
                   );
                 }),
-                // ------------------------------
 
                 const SizedBox(height: 10),
                 // Dòng text nhỏ phía dưới
@@ -223,8 +222,8 @@ class BodyMainPage extends StatelessWidget {
             ),
           ),
 
-          // 2. Họa tiết trang trí (Vòng tròn trắng mờ)
-          // Tạo cảm giác "Pha lê" hoặc "Bong bóng"
+          // Họa tiết trang trí (Vòng tròn trắng mờ)
+
           Positioned(
             right: -20,
             top: -20,

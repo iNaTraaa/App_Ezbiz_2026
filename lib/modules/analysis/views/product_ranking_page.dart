@@ -51,7 +51,7 @@ class ProductRankingPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
 
-                // Hiển thị biểu đồ theo mẫu bạn cung cấp
+                // Hiển thị biểu đồ 
                 Container(
                   height: 300,
                   padding: const EdgeInsets.only(top: 20, right: 10, left: 10),

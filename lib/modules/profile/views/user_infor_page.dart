@@ -33,7 +33,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
       String? uid = FirebaseAuth.instance.currentUser?.uid;
       if (uid == null) return null;
 
-      // Gọi hàm lấy dữ liệu từ UserController cũ của bạn
+      // Gọi hàm lấy dữ liệu từ UserController
       UserModel? fetchedUser = await UserController().getUserInfo(uid);
 
       // Gán vào biến cục bộ để sử dụng trong các TextFormField
