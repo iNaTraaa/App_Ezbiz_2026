@@ -26,6 +26,7 @@ class _BestSellingPageState extends State<BestSellingPage> {
 
   late List<Product> rankedProducts;
   late Map<String, int> salesData;
+  late Map<String, Product> idToProduct;
 
   @override
   void initState() {
@@ -35,32 +36,29 @@ class _BestSellingPageState extends State<BestSellingPage> {
 
   void _calculateAndSort() {
     salesData = {};
-
-    // Tính tổng số lượng bán
+    idToProduct = {for (var p in widget.allProducts) p.id: p};
+    // Gom nhóm theo productId
     for (var order in widget.orders) {
       if (order.status == 'completed') {
         for (var item in order.items) {
-          String name = item.productName ?? "";
-          if (name.isNotEmpty) {
-            salesData[name] = (salesData[name] ?? 0) + item.quantity;
+          final pid = item.productId;
+          if (pid.isNotEmpty) {
+            salesData[pid] = (salesData[pid] ?? 0) + item.quantity;
           }
         }
       }
     }
-
-    // Lọc sp có bán > 0
-    rankedProducts = widget.allProducts.where((p) {
-      int sold = salesData[p.name] ?? 0;
-      return sold > 0;
-    }).toList();
-
+    // Lọc sản phẩm có bán > 0
+    rankedProducts = salesData.keys
+        .where((id) => idToProduct.containsKey(id))
+        .map((id) => idToProduct[id]!)
+        .toList();
     // Sắp xếp
     rankedProducts.sort((a, b) {
-      int soldA = salesData[a.name] ?? 0;
-      int soldB = salesData[b.name] ?? 0;
+      int soldA = salesData[a.id] ?? 0;
+      int soldB = salesData[b.id] ?? 0;
       return soldB.compareTo(soldA);
     });
-
     // Top 10
     if (rankedProducts.length > 10) {
       rankedProducts = rankedProducts.take(10).toList();
@@ -91,7 +89,6 @@ class _BestSellingPageState extends State<BestSellingPage> {
               padding: const EdgeInsets.all(16),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                // [FIX] Giảm tỷ lệ để thẻ cao hơn, tránh lỗi Overflow khi font chữ to
                 childAspectRatio: 0.65,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
@@ -99,7 +96,7 @@ class _BestSellingPageState extends State<BestSellingPage> {
               itemCount: rankedProducts.length,
               itemBuilder: (context, index) {
                 final product = rankedProducts[index];
-                final int soldQty = salesData[product.name] ?? 0;
+                final int soldQty = salesData[product.id] ?? 0;
                 return _buildProductCard(product, index + 1, soldQty);
               },
             ),

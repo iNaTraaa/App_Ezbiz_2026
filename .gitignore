@@ -11,8 +11,9 @@
 .svn/
 .swiftpm/
 .env
-firebase_option
-google-services
+lib\firebase_options.dart
+android/app/google-services.josn
+
 migrate_working_dir/
 
 # IntelliJ related

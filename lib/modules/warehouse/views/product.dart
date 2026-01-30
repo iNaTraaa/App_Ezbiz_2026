@@ -76,59 +76,49 @@ class _ProductBodyState extends State<ProductBody> {
   Widget _buildBestSellingList() {
     return SizedBox(
       height: 280,
-      // Sử dụng Obx để lắng nghe thay đổi từ đơn hàng và sản phẩm
       child: Obx(() {
-        // Lấy dữ liệu trực tiếp từ RxList
         final orders = orderController.orders;
         final products = productController.productList;
-
         if (products.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
-
-        // Tính toán số lượng bán
+        // Gom nhóm và tính toán theo productId
         Map<String, int> salesData = {};
+        Map<String, Product> idToProduct = {for (var p in products) p.id: p};
         for (var order in orders) {
           if (order.status == 'completed') {
             for (var item in order.items) {
-              String name = item.productName ?? "";
-              if (name.isNotEmpty) {
-                salesData[name] = (salesData[name] ?? 0) + item.quantity;
+              final pid = item.productId;
+              if (pid.isNotEmpty) {
+                salesData[pid] = (salesData[pid] ?? 0) + item.quantity;
               }
             }
           }
         }
-
-        // Lọc & sắp xếp
-        List<Product> rankedProducts = products.where((p) {
-          return (salesData[p.name] ?? 0) > 0; // Chỉ lấy sp có lượt bán > 0
-        }).toList();
-
+        List<Product> rankedProducts = salesData.keys
+            .where((id) => idToProduct.containsKey(id))
+            .map((id) => idToProduct[id]!)
+            .toList();
         rankedProducts.sort((a, b) {
-          int soldA = salesData[a.name] ?? 0;
-          int soldB = salesData[b.name] ?? 0;
-          return soldB.compareTo(soldA); // Giảm dần
+          int soldA = salesData[a.id] ?? 0;
+          int soldB = salesData[b.id] ?? 0;
+          return soldB.compareTo(soldA);
         });
-
-        // Giới hạn top 10 sản phẩm
         if (rankedProducts.length > 10) {
           rankedProducts = rankedProducts.take(10).toList();
         }
-        // Nếu không có sản phẩm nào được bán
         if (rankedProducts.isEmpty) {
           return const Center(
               child: Text("Chưa có sản phẩm nào bán chạy",
                   style: TextStyle(color: Colors.grey)));
         }
-
-        //Hiển thị list theo chiều ngang
         return ListView.builder(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.only(left: 16),
           itemCount: rankedProducts.length,
           itemBuilder: (context, index) {
             final product = rankedProducts[index];
-            final int soldQty = salesData[product.name] ?? 0;
+            final int soldQty = salesData[product.id] ?? 0;
             return _buildBestSellingCard(product, index + 1, soldQty);
           },
         );

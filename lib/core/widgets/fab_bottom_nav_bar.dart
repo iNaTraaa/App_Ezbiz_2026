@@ -38,6 +38,7 @@ class Fab extends StatelessWidget {
             : null,
       ),
       child: FloatingActionButton(
+        heroTag: 'main_chat_fab_unique_tag',
         onPressed: onPressed,
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -85,7 +86,6 @@ class BottomNavBar extends StatelessWidget {
                 currentIndex == 3), // Nhà kho - tab thực tế là 3
             _buildNavItem(Icons.person_outline, 3,
                 currentIndex == 4), // Cá nhân - tab thực tế là 4
-            
           ],
         ),
       ),

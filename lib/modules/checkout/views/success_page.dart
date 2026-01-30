@@ -91,23 +91,9 @@ class _SuccessPageState extends State<SuccessPage> {
                         padding: const EdgeInsets.only(bottom: 16),
                         child: OutlinedButton.icon(
                           onPressed: () {
-                
-                            final tempTrans = InventoryTransaction(
-                              id: widget.order!.orderCode ?? "EZ",
-                              productId: "ORDER",
-                              productName:
-                                  "Hóa đơn đơn hàng ${widget.order!.orderCode}",
-                              type: "export",
-                              quantity: 1,
-                              priceAtTime: widget.order!.totalAmount,
-                              totalValue: widget.order!.totalAmount,
-                              timestamp: widget.order!.createdAt,
-                              note: "Thanh toán thành công qua hệ thống EzBiz",
-                              stockAfter: 0,
-                            );
-
-                            // Gọi hàm tạo và chia sẻ file PDF
-                            PdfInvoiceService.createAndShareInvoice(tempTrans);
+                            // Gọi hàm xuất hóa đơn đúng từng sản phẩm trong đơn hàng
+                            PdfInvoiceService.createAndShareOrder(
+                                widget.order!);
                           },
                           label: const Text(
                             "XUẤT HÓA ĐƠN BÁN HÀNG",

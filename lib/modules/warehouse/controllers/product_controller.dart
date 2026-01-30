@@ -299,4 +299,28 @@ class ProductController extends GetxController {
       rethrow;
     }
   }
+
+  // Kiểm tra SKU đã tồn tại chưa (trừ sản phẩm đang sửa)
+  Future<bool> isSkuUnique(String sku, {String? excludeProductId}) async {
+    final snapshot =
+        await _productCollection.where('sku', isEqualTo: sku.trim()).get();
+    if (snapshot.docs.isEmpty) return true;
+    if (excludeProductId != null) {
+      // Cho phép trùng với chính mình khi sửa
+      return snapshot.docs.every((doc) => doc.id == excludeProductId);
+    }
+    return false;
+  }
+
+  // Lấy tên sản phẩm theo id (public, dùng cho thống kê)
+  Future<String?> getProductNameById(String id) async {
+    try {
+      final doc = await _productCollection.doc(id).get();
+      if (doc.exists) {
+        final data = doc.data() as Map<String, dynamic>;
+        return data['name'] as String?;
+      }
+    } catch (_) {}
+    return null;
+  }
 }

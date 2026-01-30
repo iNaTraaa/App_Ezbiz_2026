@@ -8,6 +8,8 @@ import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
 import 'package:ezbiz/modules/category/controllers/category_controller.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // Cần import để dùng InputFormatter
+import 'package:intl/intl.dart'; // Cần import để format số lúc init
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -40,15 +42,26 @@ class _EditProductPageState extends State<EditProductPage> {
   String? _selectedSupplierName;
   String? _selectedCategoryName;
 
+  // Helper để format số lúc init (VD: 1000 -> 1.000)
+  String _formatNumber(dynamic number) {
+    if (number == null) return "";
+    final formatter = NumberFormat("#,###", "vi_VN");
+    return formatter.format(number).replaceAll(",", ".");
+  }
+
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.product.name);
     _skuController = TextEditingController(text: widget.product.sku);
+
+    // --- CẬP NHẬT: Format giá và tồn kho khi load lên ---
     _priceController =
-        TextEditingController(text: widget.product.price.toString());
+        TextEditingController(text: _formatNumber(widget.product.price));
     _stockController =
-        TextEditingController(text: widget.product.stock.toString());
+        TextEditingController(text: _formatNumber(widget.product.stock));
+    // ----------------------------------------------------
+
     _descController = TextEditingController(text: widget.product.description);
 
     _selectedSupplierName = widget.product.provider == "Chưa có nhà cung cấp"
@@ -200,6 +213,18 @@ class _EditProductPageState extends State<EditProductPage> {
       return;
     }
 
+    // Kiểm tra SKU duy nhất (trừ chính sản phẩm đang sửa)
+    final sku = _skuController.text.trim();
+    if (sku.isNotEmpty) {
+      final isUnique = await _productController.isSkuUnique(sku,
+          excludeProductId: widget.product.id);
+      if (!isUnique) {
+        Get.snackbar("Lỗi", "Mã SKU đã tồn tại, vui lòng nhập mã khác!",
+            backgroundColor: Colors.red, colorText: Colors.white);
+        return;
+      }
+    }
+
     setState(() => _isLoading = true);
     String? finalImageUrl = widget.product.imageUrl;
 
@@ -207,12 +232,18 @@ class _EditProductPageState extends State<EditProductPage> {
       finalImageUrl = base64Encode(_newImageFile!.readAsBytesSync());
     }
 
+    // --- CẬP NHẬT: Xử lý xóa dấu chấm trước khi lưu ---
+    double price =
+        double.tryParse(_priceController.text.replaceAll('.', '')) ?? 0;
+    int stock = int.tryParse(_stockController.text.replaceAll('.', '')) ?? 0;
+    // -------------------------------------------------
+
     Product updatedProduct = Product(
       id: widget.product.id,
       name: _nameController.text.trim(),
-      sku: _skuController.text.trim(),
-      price: double.tryParse(_priceController.text) ?? 0,
-      stock: int.tryParse(_stockController.text) ?? 0,
+      sku: sku,
+      price: price, // Sử dụng biến đã xử lý
+      stock: stock, // Sử dụng biến đã xử lý
       provider: _selectedSupplierName ?? "Chưa có nhà cung cấp",
       category: _selectedCategoryName ?? "Chưa phân loại",
       description: _descController.text.trim(),
@@ -397,7 +428,7 @@ class _EditProductPageState extends State<EditProductPage> {
     );
   }
 
-  // --- WIDGET HỖ TRỢ ---
+  // Widget hỗ trợ
   Widget _buildField(
       TextEditingController controller, String label, IconData icon,
       {bool isNumber = false, int maxLines = 1}) {
@@ -407,6 +438,16 @@ class _EditProductPageState extends State<EditProductPage> {
         controller: controller,
         keyboardType: isNumber ? TextInputType.number : TextInputType.text,
         maxLines: maxLines,
+
+
+        inputFormatters: isNumber
+            ? [
+                FilteringTextInputFormatter.digitsOnly, // Chỉ cho nhập số
+                Formatter(), // Tự động thêm dấu chấm
+              ]
+            : [],
+
+
         style: const TextStyle(fontWeight: FontWeight.w500),
         decoration: InputDecoration(
           labelText: label,
@@ -422,6 +463,8 @@ class _EditProductPageState extends State<EditProductPage> {
               borderSide: BorderSide(color: primaryColor.withOpacity(0.5))),
           contentPadding:
               const EdgeInsets.symmetric(vertical: 15, horizontal: 20),
+          // Thêm suffix text 
+          suffixText: isNumber ? (label.contains("Giá") ? "VNĐ" : null) : null,
         ),
       ),
     );
@@ -462,6 +505,33 @@ class _EditProductPageState extends State<EditProductPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+// Formatter
+class Formatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    if (newValue.text.isEmpty) {
+      return newValue.copyWith(text: '');
+    }
+
+    // Xóa tất cả ký tự không phải số
+    String valueToFormat = newValue.text.replaceAll(RegExp(r'\D'), '');
+
+    if (valueToFormat.isEmpty) {
+      return newValue.copyWith(text: '');
+    }
+
+    // Dùng Regex để thêm dấu chấm phân cách hàng nghìn
+    String newString = valueToFormat.replaceAllMapped(
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.');
+
+    return TextEditingValue(
+      text: newString,
+      selection: TextSelection.collapsed(offset: newString.length),
     );
   }
 }

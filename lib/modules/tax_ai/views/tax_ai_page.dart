@@ -171,6 +171,12 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     if (_currentState == ChatState.thinking ||
         _currentState == ChatState.streaming) return;
 
+    // Nếu đang lắng nghe thì dừng lại trước khi gửi
+    if (_isListening) {
+      await _speech.stop();
+      setState(() => _isListening = false);
+    }
+
     final query = _controller.text.trim();
     _controller.clear();
     _focusNode.unfocus();
@@ -864,52 +870,50 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         children: [
           Column(
             children: [
+              // Header
+              Container(
+                color: Colors.white,
+                child: SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: Container(
+                    height: 50,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(bottom: BorderSide(color: Colors.black12)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.menu_open_rounded,
+                              color: Colors.blueAccent, size: 28),
+                          onPressed: () => setState(() => _showHistory = true),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.add_box_outlined,
+                              color: Colors.blueAccent, size: 28),
+                          onPressed: _createNewSession,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(
-                      top: MediaQuery.of(context).padding.top + 0),
+                  padding: EdgeInsets.only(top: 0),
                   child: _buildMessageList(),
                 ),
               ),
-              _buildStatusIndicator(),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeInOut,
+                child: _buildStatusIndicator(),
+              ),
               _buildInputArea(),
             ],
-          ),
-          // Header
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              color: Colors.white,
-              child: SafeArea(
-                top: false,
-                bottom: false,
-                child: Container(
-                  height: 60,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(bottom: BorderSide(color: Colors.black12)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.menu_open_rounded,
-                            color: Colors.blueAccent, size: 28),
-                        onPressed: () => setState(() => _showHistory = true),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add_box_outlined,
-                            color: Colors.blueAccent, size: 28),
-                        onPressed: _createNewSession,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
           ),
           if (_showHistory) _buildHistoryOverlay(),
           if (_showScrollToBottom) _buildJumpToBottomButton(),
@@ -930,13 +934,13 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
     if (_messages.isEmpty) return _buildEmptyState();
 
-    // Nếu đang hiển thị status indicator thì tăng padding bottom để không bị che phần tin nhắn
-    final double bottomPadding =
-        _currentState == ChatState.thinking ? 16.0 : 40.0;
+    // Nếu status indicator hiện, thêm padding phía dưới để không bị che
+    final double statusHeight =
+        (_currentState == ChatState.thinking) ? 46.0 : 30.0;
     return ListView.builder(
       controller: _scrollController,
-      padding:
-          EdgeInsets.only(top: 0, left: 16, right: 16, bottom: bottomPadding),
+      padding: EdgeInsets.only(
+          top: 0, left: 16, right: 16, bottom: 16 + statusHeight),
       itemCount: _messages.length,
       itemBuilder: (context, index) => _buildMessageBubble(_messages[index]),
     );
@@ -1006,22 +1010,27 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
 
   // Giao diện processing hint
   Widget _buildStatusIndicator() {
-    if (_currentState != ChatState.thinking) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      child: Row(
-        children: [
-          const SizedBox(
-              width: 12,
-              height: 12,
-              child: CircularProgressIndicator(strokeWidth: 2)),
-          const SizedBox(width: 10),
-          Text(_processingHints[_hintIndex],
-              style: const TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey,
-                  fontStyle: FontStyle.italic)),
-        ],
+    if (_currentState != ChatState.thinking) return const SizedBox(height: 0);
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        color: Colors.transparent,
+        child: Row(
+          children: [
+            const SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 10),
+            Text(_processingHints[_hintIndex],
+                style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey,
+                    fontStyle: FontStyle.italic)),
+          ],
+        ),
       ),
     );
   }
@@ -1039,7 +1048,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
           top: 12,
           bottom: MediaQuery.of(context).padding.bottom + 45),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color.fromARGB(255, 255, 255, 255),
         boxShadow: [
           BoxShadow(
               color: Colors.black.withOpacity(0.05),
@@ -1152,7 +1161,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
           ),
         ],
       ),
-    );  
+    );
   }
 
   // Giao diện lịch sử đoạn chat (Đã fix logic onTap)
@@ -1333,13 +1342,17 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         setState(() => _isListening = true);
         _speech.listen(
           localeId: 'vi_VN', // Nhận diện tiếng Việt
-          onResult: (val) =>
-              setState(() => _controller.text = val.recognizedWords),
+          onResult: (val) {
+            // Chỉ cập nhật input nếu vẫn đang lắng nghe
+            if (_isListening) {
+              setState(() => _controller.text = val.recognizedWords);
+            }
+          },
         );
       }
     } else {
+      await _speech.stop();
       setState(() => _isListening = false);
-      _speech.stop();
     }
   }
 

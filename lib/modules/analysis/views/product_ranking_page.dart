@@ -1,7 +1,8 @@
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
+import 'package:ezbiz/modules/warehouse/models/product_model.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-
 
 class ProductRankingPage extends StatelessWidget {
   final List<OrderModel> data;
@@ -9,14 +10,18 @@ class ProductRankingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Xử lý dữ liệu: Gom nhóm số lượng bán theo tên sản phẩm từ các đơn hàng
+    // Gom nhóm số lượng bán theo productId
     Map<String, int> productStats = {};
-
+    Map<String, String> productIdToName = {};
     for (var order in data) {
       if (order.status == 'completed') {
         for (var item in order.items) {
-          String name = item.productName ?? "Sản phẩm ẩn";
-          productStats[name] = (productStats[name] ?? 0) + item.quantity;
+          final pid = item.productId;
+          productStats[pid] = (productStats[pid] ?? 0) + item.quantity;
+          // Lưu lại tên cũ để fallback nếu không tìm thấy tên mới
+          if (!productIdToName.containsKey(pid)) {
+            productIdToName[pid] = item.productName ?? "Sản phẩm ẩn";
+          }
         }
       }
     }
@@ -24,10 +29,7 @@ class ProductRankingPage extends StatelessWidget {
     // Sắp xếp lấy 5 sản phẩm bán chạy nhất
     var sortedEntries = productStats.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-
     var topProducts = sortedEntries.take(5).toList();
-
-    // Tính giá trị maxY để biểu đồ cân đối
     double maxQty = topProducts.isEmpty
         ? 10
         : topProducts
@@ -50,8 +52,7 @@ class ProductRankingPage extends StatelessWidget {
                       color: Color(0xFF2211C2)),
                 ),
                 const SizedBox(height: 20),
-
-                // Hiển thị biểu đồ 
+                // Biểu đồ
                 Container(
                   height: 300,
                   padding: const EdgeInsets.only(top: 20, right: 10, left: 10),
@@ -59,21 +60,60 @@ class ProductRankingPage extends StatelessWidget {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: _BarChart(topProducts: topProducts, maxY: maxQty + 2),
+                  child: FutureBuilder<Map<String, String>>(
+                    future: _fetchProductNames(
+                        topProducts.map((e) => e.key).toList(),
+                        productIdToName),
+                    builder: (context, snapshot) {
+                      final nameMap = snapshot.data ?? productIdToName;
+                      // Truyền tên mới nhất vào BarChart
+                      final chartData = topProducts
+                          .map(
+                              (e) => MapEntry(nameMap[e.key] ?? e.key, e.value))
+                          .toList();
+                      return _BarChart(
+                          topProducts: chartData, maxY: maxQty + 2);
+                    },
+                  ),
                 ),
-
                 const SizedBox(height: 25),
-
-                // Danh sách chi tiết bên dưới
                 const Text(
                   "Chi tiết số lượng",
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 10),
-                ...topProducts.map((e) => _buildDetailItem(e.key, e.value)),
+                FutureBuilder<Map<String, String>>(
+                  future: _fetchProductNames(
+                      topProducts.map((e) => e.key).toList(), productIdToName),
+                  builder: (context, snapshot) {
+                    final nameMap = snapshot.data ?? productIdToName;
+                    return Column(
+                      children: topProducts
+                          .map((e) => _buildDetailItem(
+                              nameMap[e.key] ?? e.key, e.value))
+                          .toList(),
+                    );
+                  },
+                ),
               ],
             ),
     );
+  }
+
+  // Lấy tên mới nhất từ kho cho danh sách productId
+  Future<Map<String, String>> _fetchProductNames(
+      List<String> ids, Map<String, String> fallback) async {
+    final controller = ProductController();
+    Map<String, String> result = Map.from(fallback);
+    for (final id in ids) {
+      try {
+        final name = await controller.getProductNameById(id);
+        if (name != null && name.isNotEmpty) {
+          result[id] = name;
+        }
+      } catch (_) {}
+    }
+    return result;
   }
 
   Widget _buildDetailItem(String name, int qty) {
@@ -176,8 +216,8 @@ class _BarChart extends StatelessWidget {
 
   LinearGradient get _barsGradient => const LinearGradient(
         colors: [
-          Color(0xFF2211C2), 
-          Color(0xFF00BCD4), 
+          Color(0xFF2211C2),
+          Color(0xFF00BCD4),
         ],
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
