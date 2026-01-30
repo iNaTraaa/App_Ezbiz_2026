@@ -4,17 +4,46 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:get/get.dart';
 
-// Lớp này dùng để quản lý sản phẩm trong kho
+// Lớp dùng để quản lý sản phẩm trong kho
 // Bao gồm: thêm, sửa, xóa, lọc sản phẩm và xử lý nhập/xuất kho
-class ProductController extends GetxController{
+class ProductController extends GetxController {
   // Đối tượng Firestore để truy cập database
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   // Đối tượng Firebase Auth để lấy thông tin người dùng hiện tại
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
+  // Biến dùng để lưu danh sách sản phẩm realtime
+  // Giúp truyền dữ liệu sang trang "Bán chạy nhất" mà không bị lỗi
+  RxList<Product> productList = <Product>[].obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    // Gắn luồng dữ liệu vào biến productList ngay khi khởi tạo
+    productList.bindStream(getAllProductsStream());
+  }
+
+  // Hàm lấy luồng dữ liệu an toàn
+  Stream<List<Product>> getAllProductsStream() {
+    final User? user = _auth.currentUser;
+    if (user == null) {
+      return Stream.value([]); // Trả về rỗng nếu chưa đăng nhập
+    }
+
+    return _db
+        .collection('users')
+        .doc(user.uid)
+        .collection('inventory')
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        return Product.fromMap(doc.data(), doc.id);
+      }).toList();
+    });
+  }
+
   // Lấy collection "inventory" của riêng từng người dùng
-  // Mỗi người dùng có kho hàng riêng biệt
   CollectionReference get _productCollection {
     final User? user = _auth.currentUser;
     if (user == null) {
@@ -24,23 +53,18 @@ class ProductController extends GetxController{
   }
 
   // Thêm sản phẩm mới vào kho
-  // Nếu có số lượng ban đầu > 0 thì tự động tạo phiếu nhập kho
   Future<void> addProduct(Product product) async {
     final User? user = _auth.currentUser;
     if (user == null) return;
 
-    // Tạo document mới với ID tự động
     DocumentReference productDoc =
         _db.collection('users').doc(user.uid).collection('inventory').doc();
 
-    // Sử dụng batch để thực hiện nhiều thao tác cùng lúc
     WriteBatch batch = _db.batch();
 
-    // Gán ID vào sản phẩm và thêm vào batch
     product.id = productDoc.id;
     batch.set(productDoc, product.toMap());
 
-    // Nếu có tồn kho ban đầu thì tạo phiếu nhập kho
     if (product.stock > 0) {
       DocumentReference transDoc = _db
           .collection('users')
@@ -61,18 +85,12 @@ class ProductController extends GetxController{
       });
     }
 
-    // Thực hiện cả 2 thao tác cùng lúc
     await batch.commit();
   }
 
-  // Lấy danh sách tất cả sản phẩm trong kho
-  // Trả về Stream để tự động cập nhật khi có thay đổi
+  // Lấy danh sách tất cả sản phẩm (Getter cũ - vẫn giữ để tương thích code cũ)
   Stream<List<Product>> get products {
-    return _productCollection.snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) {
-        return Product.fromMap(doc.data() as Map<String, dynamic>, doc.id);
-      }).toList();
-    });
+    return getAllProductsStream(); // Trỏ về hàm an toàn mới viết ở trên
   }
 
   // Cập nhật thông tin sản phẩm
@@ -106,8 +124,7 @@ class ProductController extends GetxController{
         .snapshots()
         .map((snapshot) {
       return snapshot.docs
-          .map((doc) =>
-              Product.fromMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Product.fromMap(doc.data(), doc.id))
           .toList();
     });
   }
@@ -123,14 +140,12 @@ class ProductController extends GetxController{
         .collection('inventory')
         .snapshots()
         .map((snapshot) {
-      // Lấy tất cả danh mục từ sản phẩm và loại bỏ trùng lặp
       final categories = snapshot.docs
           .map((doc) => doc.data()['category'] as String? ?? '')
           .where((cat) => cat.isNotEmpty)
           .toSet()
           .toList();
 
-      // Sắp xếp theo thứ tự bảng chữ cái
       categories.sort();
       return categories;
     });
@@ -164,23 +179,22 @@ class ProductController extends GetxController{
         .snapshots()
         .map((snapshot) {
       return snapshot.docs
-          .map((doc) =>
-              Product.fromMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Product.fromMap(doc.data(), doc.id))
           .toList();
     });
   }
 
   // Lọc sản phẩm theo danh mục
-  // Nếu chọn "Phân loại" thì trả về tất cả sản phẩm
   Stream<List<Product>> getFilteredProducts(String category) {
     final User? user = _auth.currentUser;
-    var query = _db.collection('users').doc(user!.uid).collection('inventory');
+    if (user == null) return Stream.value([]);
+
+    var query = _db.collection('users').doc(user.uid).collection('inventory');
 
     if (category == "Phân loại") {
       return query.snapshots().map((snapshot) {
         return snapshot.docs
-            .map((doc) =>
-                Product.fromMap(doc.data() as Map<String, dynamic>, doc.id))
+            .map((doc) => Product.fromMap(doc.data(), doc.id))
             .toList();
       });
     }
@@ -190,42 +204,27 @@ class ProductController extends GetxController{
         .snapshots()
         .map((snapshot) {
       return snapshot.docs
-          .map((doc) =>
-              Product.fromMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Product.fromMap(doc.data(), doc.id))
           .toList();
     });
   }
 
-  // Tìm sản phẩm theo mã SKU (dùng cho quét barcode)
+  // Tìm sản phẩm theo mã SKU
   Future<Product?> getProductBySKU(String sku) async {
     print("---------- DEBUG DATABASE ----------");
     print("SKU nhận từ Camera: '$sku'");
-    print("Độ dài chuỗi SKU: ${sku.length}");
 
     try {
-      // Tìm sản phẩm có SKU trùng khớp
       var snapshot = await _productCollection
           .where('sku', isEqualTo: sku.trim())
           .limit(1)
           .get();
 
-      print(
-          "Số lượng sản phẩm khớp trong DB: ${snapshot.docs.length}");
-
       if (snapshot.docs.isNotEmpty) {
         var data = snapshot.docs.first.data() as Map<String, dynamic>;
-        print("Dữ liệu tìm thấy: ${data['name']}");
         return Product.fromMap(data, snapshot.docs.first.id);
       } else {
-        print(">>> KHÔNG TÌM THẤY SKU NÀY TRONG KHO .");
-
-        // In ra một vài SKU mẫu để đối chiếu
-        var checkData = await _productCollection.limit(2).get();
-        print("Kiểm tra 2 SKU mẫu đang có trong kho để đối chiếu:");
-        for (var doc in checkData.docs) {
-          var d = doc.data() as Map<String, dynamic>;
-          print("   - Tên: ${d['name']} | SKU thực tế trong DB: '${d['sku']}'");
-        }
+        print(">>> KHÔNG TÌM THẤY SKU NÀY TRONG KHO.");
       }
       return null;
     } catch (e) {
@@ -237,26 +236,39 @@ class ProductController extends GetxController{
   // Cập nhật số lượng tồn kho sau khi bán hàng
   Future<void> decreaseStockAfterPayment(List<CartItem> cartItems) async {
     try {
-      // Chạy Transaction để đảm bảo tính nhất quán (tất cả cùng thành công hoặc cùng thất bại)
       await _db.runTransaction((transaction) async {
-        for (var item in cartItems) {
-          // Lấy đúng DocumentReference của sản phẩm trong kho của người dùng hiện tại
-          DocumentReference docRef = _productCollection.doc(item.product.id);
+        // read phase
+        // Đọc tất cả dữ liệu hiện tại của các sản phẩm trước khi thực hiện bất kỳ lệnh ghi
+        List<DocumentSnapshot> snapshots = [];
+        List<DocumentReference> refs = [];
 
-          // Đọc dữ liệu thực tế hiện tại trên server
+        for (var item in cartItems) {
+          DocumentReference docRef = _productCollection.doc(item.product.id);
+          // Đọc dữ liệu từ server
           DocumentSnapshot snapshot = await transaction.get(docRef);
+
+          snapshots.add(snapshot);
+          refs.add(docRef);
+        }
+
+        // write phase
+        // Sau khi đã đọc xong hết, mới tiến hành tính toán và cập nhật
+        for (int i = 0; i < cartItems.length; i++) {
+          var item = cartItems[i];
+          var snapshot = snapshots[i];
+          var docRef = refs[i];
 
           if (snapshot.exists) {
             var data = snapshot.data() as Map<String, dynamic>;
             int currentStock = data['stock'] ?? 0;
 
-            // Tính toán số lượng mới sau khi trừ đi số khách đã mua
+            // Tính toán số lượng mới
             int newStock = currentStock - item.quantity;
 
-            // Chống trường hợp số lượng bị âm (đưa về 0 nếu khách mua lố)
+            // Chống âm kho
             if (newStock < 0) newStock = 0;
 
-            // Cập nhật giá trị mới vào Transaction
+            // Thực hiện lệnh ghi
             transaction.update(docRef, {'stock': newStock});
           }
         }
@@ -264,7 +276,7 @@ class ProductController extends GetxController{
       print("Đã trừ kho thành công cho toàn bộ sản phẩm trong đơn hàng.");
     } catch (e) {
       print("Lỗi hệ thống khi trừ kho: $e");
-      rethrow; // Đẩy lỗi ra ngoài để trang thanh toán có thể bắt được và báo cho khách
+      rethrow;
     }
   }
 }

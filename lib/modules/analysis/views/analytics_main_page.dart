@@ -49,7 +49,7 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
       length: 3,
       child: Column(
         children: [
-          // 1. Thanh Tab điều hướng
+          // Thanh Tab điều hướng
           Container(
             color: Colors.white,
             child: const TabBar(

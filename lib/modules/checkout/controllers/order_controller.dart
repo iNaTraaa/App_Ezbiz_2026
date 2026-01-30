@@ -2,10 +2,50 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
+import 'package:get/get.dart';
 
 // Lớp này dùng để tạo đơn hàng khi thanh toán
 // Lưu đơn hàng vào collection 'orders' trên Firestore
-class OrderController {
+class OrderController extends GetxController {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  // Biến này dùng để truyền sang trang bán chạy
+  RxList<OrderModel> orders = <OrderModel>[].obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    // Ngay khi app chạy (hoặc controller được gọi), bắt đầu lắng nghe dữ liệu
+    _bindOrderStream();
+  }
+
+  // [MỚI] Hàm lắng nghe dữ liệu từ Firestore
+  void _bindOrderStream() {
+    String? uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    // Tạo luồng dữ liệu (Stream)
+    Stream<List<OrderModel>> stream = _firestore
+        .collection('orders')
+        .where('sellerId', isEqualTo: uid) // Chỉ lấy đơn của sellerID
+        // .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((query) {
+      List<OrderModel> retVal = [];
+      for (var element in query.docs) {
+        try {
+          retVal.add(OrderModel.fromJson(element.data()));
+        } catch (e) {
+          print("OrderController: Lỗi parse đơn hàng ${element.id}: $e");
+        }
+      }
+      return retVal;
+    });
+
+    // Gắn luồng dữ liệu vào biến 'orders'
+    orders.bindStream(stream);
+  }
+
   // Tạo đơn hàng mới
   // Trả về ID của đơn hàng nếu thành công, null nếu thất bại
   Future<String?> createOrder(OrderModel order) async {

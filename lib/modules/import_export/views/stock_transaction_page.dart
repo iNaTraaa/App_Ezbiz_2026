@@ -88,7 +88,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
           "${_transactionType == 'import' ? 'Nhập' : 'Xuất'} kho thành công",
           backgroundColor: Colors.green,
           colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM);
+          snackPosition: SnackPosition.TOP);
     } catch (e) {
       Get.snackbar("Lỗi hệ thống", "Giao dịch thất bại: $e",
           backgroundColor: Colors.red, colorText: Colors.white);

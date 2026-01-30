@@ -1,15 +1,17 @@
 import 'package:ezbiz/modules/category/models/category_model.dart';
+import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
+import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:ezbiz/modules/category/controllers/category_controller.dart';
 import 'package:ezbiz/core/utils/currency_format.dart';
 import 'package:ezbiz/modules/warehouse/views/all_product.dart';
+import 'package:ezbiz/modules/warehouse/views/best_selling_page.dart';
 import 'package:ezbiz/modules/warehouse/views/product_detail.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-// Thân trang Nhà Kho - hiển thị sản phẩm theo danh mục và các mục bán chạy
 class ProductBody extends StatefulWidget {
   const ProductBody({super.key});
 
@@ -18,8 +20,17 @@ class ProductBody extends StatefulWidget {
 }
 
 class _ProductBodyState extends State<ProductBody> {
-  // Danh mục đang được chọn để lọc sản phẩm (mặc định là "Phân loại" - tất cả)
   String _selectedCategory = "Phân loại";
+
+  final ProductController productController = Get.put(ProductController());
+
+  OrderController get orderController {
+    if (Get.isRegistered<OrderController>()) {
+      return Get.find<OrderController>();
+    } else {
+      return Get.put(OrderController());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,19 +38,33 @@ class _ProductBodyState extends State<ProductBody> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Thanh phân loại có đếm số lượng và tương tác
           const SizedBox(height: 10),
           _buildCategoryTags(),
 
-          // Phần Bán chạy nhất (Hiển thị sản phẩm theo danh mục đã chọn)
-          _buildSectionHeader("Bán chạy nhất", context),
-          _buildProductHorizontalList(
-              ProductController().getFilteredProducts(_selectedCategory)),
+          // Phần bán chạy nhất
+          _buildSectionHeader(
+            title: "Bán chạy nhất",
+            onTap: () {
+              List<OrderModel> currentOrders = orderController.orders;
+              Get.to(() => BestSellingPage(
+                    orders: currentOrders,
+                    allProducts: productController.productList,
+                  ));
+            },
+          ),
+          // Danh sách bán chạy
+          _buildBestSellingList(),
 
-          // Phần Tất cả sản phẩm (Hiển thị sản phẩm theo danh mục đã chọn)
-          _buildSectionHeader("Tất cả sản phẩm", context),
+          // Tất cả sản phẩm
+          _buildSectionHeader(
+            title: "Tất cả sản phẩm",
+            onTap: () {
+              Get.to(() => const AllProductsPage());
+            },
+          ),
+          // Danh sách thường (Lọc theo danh mục)
           _buildProductHorizontalList(
-              ProductController().getFilteredProducts(_selectedCategory)),
+              productController.getFilteredProducts(_selectedCategory)),
 
           const SizedBox(height: 100),
         ],
@@ -47,8 +72,216 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // Widget tiêu đề mục với nút "Xem thêm" chuyển đến trang tất cả sản phẩm
-  Widget _buildSectionHeader(String title, BuildContext context) {
+// Giao diện
+  Widget _buildBestSellingList() {
+    return SizedBox(
+      height: 280,
+      // Sử dụng Obx để lắng nghe thay đổi từ đơn hàng và sản phẩm
+      child: Obx(() {
+        // Lấy dữ liệu trực tiếp từ RxList
+        final orders = orderController.orders;
+        final products = productController.productList;
+
+        if (products.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        // Tính toán số lượng bán
+        Map<String, int> salesData = {};
+        for (var order in orders) {
+          if (order.status == 'completed') {
+            for (var item in order.items) {
+              String name = item.productName ?? "";
+              if (name.isNotEmpty) {
+                salesData[name] = (salesData[name] ?? 0) + item.quantity;
+              }
+            }
+          }
+        }
+
+        // Lọc & sắp xếp
+        List<Product> rankedProducts = products.where((p) {
+          return (salesData[p.name] ?? 0) > 0; // Chỉ lấy sp có lượt bán > 0
+        }).toList();
+
+        rankedProducts.sort((a, b) {
+          int soldA = salesData[a.name] ?? 0;
+          int soldB = salesData[b.name] ?? 0;
+          return soldB.compareTo(soldA); // Giảm dần
+        });
+
+        // Giới hạn top 10 sản phẩm
+        if (rankedProducts.length > 10) {
+          rankedProducts = rankedProducts.take(10).toList();
+        }
+        // Nếu không có sản phẩm nào được bán
+        if (rankedProducts.isEmpty) {
+          return const Center(
+              child: Text("Chưa có sản phẩm nào bán chạy",
+                  style: TextStyle(color: Colors.grey)));
+        }
+
+        //Hiển thị list theo chiều ngang
+        return ListView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(left: 16),
+          itemCount: rankedProducts.length,
+          itemBuilder: (context, index) {
+            final product = rankedProducts[index];
+            final int soldQty = salesData[product.name] ?? 0;
+            return _buildBestSellingCard(product, index + 1, soldQty);
+          },
+        );
+      }),
+    );
+  }
+
+  // Thẻ sản phẩm bán chạy
+  Widget _buildBestSellingCard(Product product, int rank, int soldQty) {
+    Color badgeColor;
+    if (rank == 1)
+      badgeColor = const Color(0xFFFFD700); // Vàng
+    else if (rank == 2)
+      badgeColor = const Color(0xFFC0C0C0); // Bạc
+    else if (rank == 3)
+      badgeColor = const Color(0xFFCD7F32); // Đồng
+    else
+      badgeColor = const Color(0xFF2211C2); // Các hạng khác
+
+    return GestureDetector(
+      onTap: () => Get.to(() => ProductDetailPage(product: product)),
+      child: Container(
+        width: 150,
+        margin: const EdgeInsets.only(right: 15, bottom: 5),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 5,
+              offset: const Offset(0, 3),
+            )
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Ảnh + Badge
+            Expanded(
+              flex: 3,
+              child: Stack(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[50],
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+                    child: ClipRRect(
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                      child: DisplayImage(
+                        imageUrl: product.imageUrl,
+                        width: double.infinity,
+                        height: double.infinity,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(20),
+                          bottomRight: Radius.circular(20),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (rank <= 3)
+                            const Padding(
+                              padding: EdgeInsets.only(right: 2),
+                              child: Icon(Icons.emoji_events,
+                                  color: Colors.white, size: 12),
+                            ),
+                          Text(
+                            "TOP $rank",
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Thông tin
+            Expanded(
+              flex: 2,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          product.name,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(Icons.local_fire_department,
+                                size: 12, color: Colors.orange),
+                            const SizedBox(width: 2),
+                            Text(
+                              "Đã bán: $soldQty",
+                              style: TextStyle(
+                                  color: Colors.orange[800],
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        )
+                      ],
+                    ),
+                    Text(
+                      CurrencyFormat.format(product.price),
+                      style: const TextStyle(
+                          color: Color(0xFF2211C2),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Giao diện header...
+  Widget _buildSectionHeader(
+      {required String title, required VoidCallback onTap}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       child: Row(
@@ -57,17 +290,17 @@ class _ProductBodyState extends State<ProductBody> {
           Text(
             title,
             style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF333333),
-            ),
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF333333)),
           ),
           GestureDetector(
-            onTap: () => Get.to(() => const AllProductsPage()),
+            onTap: onTap,
             child: const Row(
               children: [
                 Text("Xem thêm",
                     style: TextStyle(color: Colors.grey, fontSize: 16)),
+                SizedBox(width: 4),
                 Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey),
               ],
             ),
@@ -77,7 +310,7 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // Widget thanh phân loại - lấy danh mục từ Firestore + đếm số lượng + cho phép lọc
+  // Giao diện danh mục sản phẩm
   Widget _buildCategoryTags() {
     return SizedBox(
       height: 45,
@@ -146,16 +379,6 @@ class _ProductBodyState extends State<ProductBody> {
                               ],
                             ),
                           ),
-                          // Chấm nhỏ dưới tên phân loại
-                          // if (isSelected)
-                          //   Container(
-                          //     margin: const EdgeInsets.only(top: 4),
-                          //     height: 4,
-                          //     width: 4,
-                          //     decoration: const BoxDecoration(
-                          //         color: Color(0xFF2211C2),
-                          //         shape: BoxShape.circle),
-                          //   )
                         ],
                       ),
                     ),
@@ -169,7 +392,7 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // Logic danh sách sản phẩm cuộn ngang có nhận tham số Stream để lọc
+  // Giao diện danh sách sản phẩm bán chạy
   Widget _buildProductHorizontalList(Stream<List<Product>> productStream) {
     return SizedBox(
       height: 280,
@@ -194,7 +417,7 @@ class _ProductBodyState extends State<ProductBody> {
             itemCount: products.length,
             itemBuilder: (context, index) {
               final item = products[index];
-              return _buildProductCard(item, context);
+              return _buildNormalProductCard(item, context);
             },
           );
         },
@@ -202,8 +425,8 @@ class _ProductBodyState extends State<ProductBody> {
     );
   }
 
-  // Chi tiết từng thẻ sản phẩm
-  Widget _buildProductCard(Product product, BuildContext context) {
+  // Giao diện sản phẩm
+  Widget _buildNormalProductCard(Product product, BuildContext context) {
     return Container(
       width: 150,
       margin: const EdgeInsets.only(right: 15),
@@ -211,7 +434,6 @@ class _ProductBodyState extends State<ProductBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GestureDetector(
-            // onLongPress: () => _confirmDelete(context, product.id),
             onTap: () => Get.to(() => ProductDetailPage(product: product)),
             child: Container(
               height: 180,
@@ -244,110 +466,12 @@ class _ProductBodyState extends State<ProductBody> {
             overflow: TextOverflow.ellipsis,
           ),
           Text(
-            "${CurrencyFormat.format(product.price)}",
+            CurrencyFormat.format(product.price),
             style: const TextStyle(
                 fontWeight: FontWeight.w600, color: Colors.lightBlue),
           ),
         ],
       ),
-    );
-  }
-
-  void _confirmDelete(BuildContext context, String id) {
-    Get.dialog(
-      Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-        backgroundColor: Colors.white,
-        child: Padding(
-          padding: const EdgeInsets.all(25),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.delete_forever_rounded,
-                    color: Colors.redAccent, size: 40),
-              ),
-              const SizedBox(height: 20),
-
-              // Tiêu đề
-              const Text(
-                "Xác nhận xóa?",
-                style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87),
-              ),
-              const SizedBox(height: 10),
-
-              // Nội dung thông báo
-              const Text(
-                "Dữ liệu sản phẩm sẽ bị xóa vĩnh viễn khỏi kho hàng.",
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey, fontSize: 14, height: 1.5),
-              ),
-              const SizedBox(height: 30),
-
-              // Hàng nút bấm
-              Row(
-                children: [
-                  // Nút Hủy
-                  Expanded(
-                    child: SizedBox(
-                      height: 50,
-                      child: OutlinedButton(
-                        onPressed: () => Get.back(),
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: Colors.grey.shade300),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15)),
-                        ),
-                        child: const Text("Hủy",
-                            style: TextStyle(
-                                color: Colors.black54,
-                                fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 15),
-
-                  // Nút Xóa
-                  Expanded(
-                    child: SizedBox(
-                      height: 50,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          ProductController().deleteProduct(id);
-                          Get.back();
-                          Get.snackbar(
-                              "Thông báo", "Đã xóa sản phẩm thành công",
-                              backgroundColor: Colors.green,
-                              colorText: Colors.white);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.redAccent,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15)),
-                        ),
-                        child: const Text("Xóa ngay",
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            ],
-          ),
-        ),
-      ),
-      transitionCurve: Curves.easeInOutBack, // Hiệu ứng hiện ra mượt mà
     );
   }
 }

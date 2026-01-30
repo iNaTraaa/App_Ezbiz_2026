@@ -216,7 +216,7 @@ class _CheckoutPageState extends State<CheckoutPage>
       ),
       body: Column(
         children: [
-          // 1. SCANNER AREA
+          // SCANNER AREA
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: Container(
@@ -252,7 +252,7 @@ class _CheckoutPageState extends State<CheckoutPage>
             ),
           ),
 
-          // 2. GIỎ HÀNG (Swipe to delete)
+          // Giỏ hàng
           Expanded(
             child: Container(
               width: double.infinity,
@@ -291,7 +291,7 @@ class _CheckoutPageState extends State<CheckoutPage>
             ),
           ),
 
-          // 3. FOOTER
+          // Footer
           _buildFooter(),
         ],
       ),
