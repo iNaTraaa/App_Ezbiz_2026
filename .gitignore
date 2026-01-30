@@ -11,8 +11,8 @@
 .svn/
 .swiftpm/
 .env
-lib\firebase_options.dart
-android/app/google-services.josn
+/lib/firebase_options.dart
+/android/app/google-services.json
 
 migrate_working_dir/
 
