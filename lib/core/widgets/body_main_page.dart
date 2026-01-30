@@ -5,6 +5,7 @@ import 'package:ezbiz/modules/history_order/controller/order_history_controller.
 import 'package:ezbiz/modules/history_order/views/order_history_page.dart';
 import 'package:ezbiz/modules/import_export/views/inventory_history_page.dart';
 import 'package:ezbiz/modules/inventory_warning/views/inventory_warning_page.dart';
+import 'package:ezbiz/modules/news/view/news_page.dart';
 import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
 import 'package:ezbiz/modules/warehouse/views/all_product.dart';
 import 'package:flutter/material.dart';
@@ -97,6 +98,14 @@ class BodyMainPage extends StatelessWidget {
                 Colors.pink,
                 onTap: () {
                   Get.to(() => const AllProductsPage());
+                },
+              ),
+              _buildMenuItem(
+                Icons.newspaper,
+                "Tin tức",
+                Colors.orange,
+                onTap: () {
+                  Get.to(() => const NewsPage());
                 },
               ),
             ],
