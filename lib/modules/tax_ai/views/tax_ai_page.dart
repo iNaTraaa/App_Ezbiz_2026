@@ -224,12 +224,12 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     }
   }
 
-  // Hủy tin nhắn 
+  // Hủy tin nhắn
   void _cancelRequest() {
-    // Nếu đang rảnh 
+    // Nếu đang rảnh
     if (_currentState == ChatState.idle) return;
 
-    // Lưu lại các giá trị cần thiết để xử lý ngầm 
+    // Lưu lại các giá trị cần thiết để xử lý ngầm
     final userId = _getUserId();
     final messageIdToHide = _currentUserMessageId;
 
@@ -238,7 +238,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       // Đưa về idle để mở khóa ô nhập liệu ngay
       _currentState = ChatState.idle;
 
-      // Ngắt liên kết với request cũ 
+      // Ngắt liên kết với request cũ
       _currentRequestId = null;
       _currentUserMessageId = null;
 
@@ -258,7 +258,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       //   }
       // }
 
-      // Thêm thông báo nhỏ là đã hủy 
+      // Thêm thông báo nhỏ là đã hủy
       _messages.add({
         'text': "Đã dừng câu trả lời.",
         'isUser': false,
@@ -280,7 +280,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   Future<void> _handleBackgroundCancellation(
       String userId, String? msgId) async {
     try {
-      // Gọi API Stop 
+      // Gọi API Stop
       final uri = Uri.parse('$_apiUrl/chat/stop');
 
       http
@@ -1148,11 +1148,11 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
           const Text(
             "Bắt đầu cuộc trò chuyện mới về thuế",
             style: TextStyle(
-                color: Colors.grey, fontSize: 16, fontWeight: FontWeight.w500),
+                color: Colors.grey, fontSize: 12, fontWeight: FontWeight.w500),
           ),
         ],
       ),
-    );
+    );  
   }
 
   // Giao diện lịch sử đoạn chat (Đã fix logic onTap)

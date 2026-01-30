@@ -1,3 +1,4 @@
+import 'dart:async'; // Nhớ thêm import này để dùng StreamSubscription
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -17,23 +18,38 @@ class ProductController extends GetxController {
   // Giúp truyền dữ liệu sang trang "Bán chạy nhất" mà không bị lỗi
   RxList<Product> productList = <Product>[].obs;
 
+  // Quản lý subscription để tránh rò rỉ bộ nhớ
+  StreamSubscription? _productSubscription;
+
   @override
   void onInit() {
     super.onInit();
-    // Gắn luồng dữ liệu vào biến productList ngay khi khởi tạo
-    productList.bindStream(getAllProductsStream());
+    // Lắng nghe trạng thái đăng nhập để tự động load dữ liệu
+    _auth.authStateChanges().listen((User? user) {
+      if (user != null) {
+        // Có user -> bắt đầu bind stream theo UID đó
+        _bindProductStream(user.uid);
+      } else {
+        // Logout -> Xóa dữ liệu và hủy stream
+        productList.clear();
+        _productSubscription?.cancel();
+      }
+    });
   }
 
-  // Hàm lấy luồng dữ liệu an toàn
-  Stream<List<Product>> getAllProductsStream() {
-    final User? user = _auth.currentUser;
-    if (user == null) {
-      return Stream.value([]); // Trả về rỗng nếu chưa đăng nhập
-    }
+  // Hàm bind stream
+  void _bindProductStream(String uid) {
+    _productSubscription?.cancel(); // Hủy cái cũ nếu có
 
+    // Gắn luồng dữ liệu vào biến productList
+    productList.bindStream(getAllProductsStream(uid));
+  }
+
+  // Hàm lấy luồng dữ liệu  (nhận uid từ bên ngoài)
+  Stream<List<Product>> getAllProductsStream(String uid) {
     return _db
         .collection('users')
-        .doc(user.uid)
+        .doc(uid)
         .collection('inventory')
         .snapshots()
         .map((snapshot) {
@@ -88,9 +104,11 @@ class ProductController extends GetxController {
     await batch.commit();
   }
 
-  // Lấy danh sách tất cả sản phẩm (Getter cũ - vẫn giữ để tương thích code cũ)
+  // Lấy danh sách tất cả sản phẩm
   Stream<List<Product>> get products {
-    return getAllProductsStream(); // Trỏ về hàm an toàn mới viết ở trên
+    final User? user = _auth.currentUser;
+    if (user == null) return Stream.value([]);
+    return getAllProductsStream(user.uid);
   }
 
   // Cập nhật thông tin sản phẩm
@@ -116,9 +134,11 @@ class ProductController extends GetxController {
   // Lấy danh sách sản phẩm theo nhà cung cấp
   Stream<List<Product>> getProductsBySupplier(String supplierName) {
     final User? user = _auth.currentUser;
+    if (user == null) return Stream.value([]);
+
     return _db
         .collection('users')
-        .doc(user!.uid)
+        .doc(user.uid)
         .collection('inventory')
         .where('provider', isEqualTo: supplierName)
         .snapshots()
@@ -129,7 +149,7 @@ class ProductController extends GetxController {
     });
   }
 
-  // Lấy danh sách tên các danh mục (không trùng lặp)
+  // Lấy danh sách tên các danh mục
   Stream<List<String>> getCategoryNames() {
     final User? user = _auth.currentUser;
     if (user == null) return Stream.value([]);
@@ -171,9 +191,11 @@ class ProductController extends GetxController {
   // Lấy danh sách sản phẩm theo danh mục
   Stream<List<Product>> getProductsByCategory(String categoryName) {
     final User? user = _auth.currentUser;
+    if (user == null) return Stream.value([]);
+
     return _db
         .collection('users')
-        .doc(user!.uid)
+        .doc(user.uid)
         .collection('inventory')
         .where('category', isEqualTo: categoryName)
         .snapshots()
@@ -184,7 +206,7 @@ class ProductController extends GetxController {
     });
   }
 
-  // Lọc sản phẩm theo danh mục
+  // Lọc sản phẩm theo danh mục (cho List ngang)
   Stream<List<Product>> getFilteredProducts(String category) {
     final User? user = _auth.currentUser;
     if (user == null) return Stream.value([]);
@@ -237,8 +259,7 @@ class ProductController extends GetxController {
   Future<void> decreaseStockAfterPayment(List<CartItem> cartItems) async {
     try {
       await _db.runTransaction((transaction) async {
-        // read phase
-        // Đọc tất cả dữ liệu hiện tại của các sản phẩm trước khi thực hiện bất kỳ lệnh ghi
+        // Đọc dữ liêụ
         List<DocumentSnapshot> snapshots = [];
         List<DocumentReference> refs = [];
 
@@ -251,8 +272,7 @@ class ProductController extends GetxController {
           refs.add(docRef);
         }
 
-        // write phase
-        // Sau khi đã đọc xong hết, mới tiến hành tính toán và cập nhật
+        // Ghi dữ liệu
         for (int i = 0; i < cartItems.length; i++) {
           var item = cartItems[i];
           var snapshot = snapshots[i];

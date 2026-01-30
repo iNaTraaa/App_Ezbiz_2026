@@ -230,7 +230,7 @@ class _ProductBodyState extends State<ProductBody> {
             Expanded(
               flex: 2,
               child: Padding(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(8.0), // Padding vừa phải
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -242,7 +242,7 @@ class _ProductBodyState extends State<ProductBody> {
                           product.name,
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 13),
-                          maxLines: 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 4),
@@ -251,23 +251,33 @@ class _ProductBodyState extends State<ProductBody> {
                             const Icon(Icons.local_fire_department,
                                 size: 12, color: Colors.orange),
                             const SizedBox(width: 2),
-                            Text(
-                              "Đã bán: $soldQty",
-                              style: TextStyle(
-                                  color: Colors.orange[800],
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600),
+                            // Dùng Flexible để tránh lỗi overflow khi số lượng lớn
+                            Flexible(
+                              child: Text(
+                                "Đã bán: $soldQty",
+                                style: TextStyle(
+                                    color: Colors.orange[800],
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                              ),
                             ),
                           ],
                         )
                       ],
                     ),
-                    Text(
-                      CurrencyFormat.format(product.price),
-                      style: const TextStyle(
-                          color: Color(0xFF2211C2),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14),
+                    // Dùng FittedBox cho giá tiền để tự co nhỏ nếu quá dài
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        CurrencyFormat.format(product.price),
+                        style: const TextStyle(
+                            color: Color(0xFF2211C2),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14),
+                      ),
                     ),
                   ],
                 ),
@@ -275,6 +285,94 @@ class _ProductBodyState extends State<ProductBody> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  // Giao diện danh sách sản phẩm bán chạy
+  Widget _buildProductHorizontalList(Stream<List<Product>> productStream) {
+    return SizedBox(
+      height: 280,
+      child: StreamBuilder<List<Product>>(
+        stream: productStream,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (!snapshot.hasData || snapshot.data!.isEmpty) {
+            return const Center(
+              child: Text("Không có sản phẩm trong danh mục này",
+                  style: TextStyle(color: Colors.grey)),
+            );
+          }
+
+          final products = snapshot.data!;
+
+          return ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(left: 16),
+            itemCount: products.length,
+            itemBuilder: (context, index) {
+              final item = products[index];
+              return _buildNormalProductCard(item, context);
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  // Giao diện sản phẩm
+  Widget _buildNormalProductCard(Product product, BuildContext context) {
+    return Container(
+      width: 150,
+      margin: const EdgeInsets.only(right: 15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: () => Get.to(() => ProductDetailPage(product: product)),
+            child: Container(
+              height: 180,
+              width: 150,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade200,
+                borderRadius: BorderRadius.circular(25),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(25),
+                child: DisplayImage(
+                  imageUrl: product.imageUrl,
+                  width: 150,
+                  height: 180,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            product.name,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            product.provider,
+            style: const TextStyle(color: Colors.grey, fontSize: 12),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          // Dùng FittedBox cho giá tiền ở đây luôn cho đồng bộ
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              CurrencyFormat.format(product.price),
+              style: const TextStyle(
+                  fontWeight: FontWeight.w600, color: Colors.lightBlue),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -388,89 +486,6 @@ class _ProductBodyState extends State<ProductBody> {
             },
           );
         },
-      ),
-    );
-  }
-
-  // Giao diện danh sách sản phẩm bán chạy
-  Widget _buildProductHorizontalList(Stream<List<Product>> productStream) {
-    return SizedBox(
-      height: 280,
-      child: StreamBuilder<List<Product>>(
-        stream: productStream,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(
-              child: Text("Không có sản phẩm trong danh mục này",
-                  style: TextStyle(color: Colors.grey)),
-            );
-          }
-
-          final products = snapshot.data!;
-
-          return ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(left: 16),
-            itemCount: products.length,
-            itemBuilder: (context, index) {
-              final item = products[index];
-              return _buildNormalProductCard(item, context);
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  // Giao diện sản phẩm
-  Widget _buildNormalProductCard(Product product, BuildContext context) {
-    return Container(
-      width: 150,
-      margin: const EdgeInsets.only(right: 15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: () => Get.to(() => ProductDetailPage(product: product)),
-            child: Container(
-              height: 180,
-              width: 150,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade200,
-                borderRadius: BorderRadius.circular(25),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(25),
-                child: DisplayImage(
-                  imageUrl: product.imageUrl,
-                  width: 150,
-                  height: 180,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            product.name,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            product.provider,
-            style: const TextStyle(color: Colors.grey, fontSize: 12),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            CurrencyFormat.format(product.price),
-            style: const TextStyle(
-                fontWeight: FontWeight.w600, color: Colors.lightBlue),
-          ),
-        ],
       ),
     );
   }

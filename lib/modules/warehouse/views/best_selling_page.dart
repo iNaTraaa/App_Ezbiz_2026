@@ -24,9 +24,7 @@ class BestSellingPage extends StatefulWidget {
 class _BestSellingPageState extends State<BestSellingPage> {
   final Color primaryColor = const Color(0xFF2211C2);
 
-  // Danh sách sản phẩm đã được sắp xếp theo doanh số
   late List<Product> rankedProducts;
-  // Map lưu trữ số lượng bán của từng sản phẩm
   late Map<String, int> salesData;
 
   @override
@@ -38,7 +36,7 @@ class _BestSellingPageState extends State<BestSellingPage> {
   void _calculateAndSort() {
     salesData = {};
 
-    // Tính tổng số lượng bán từ các đơn hàng hoàn thành
+    // Tính tổng số lượng bán
     for (var order in widget.orders) {
       if (order.status == 'completed') {
         for (var item in order.items) {
@@ -50,20 +48,20 @@ class _BestSellingPageState extends State<BestSellingPage> {
       }
     }
 
-    //  Lọc danh sách lấy những sản phẩm có lượt bán > 0
+    // Lọc sp có bán > 0
     rankedProducts = widget.allProducts.where((p) {
       int sold = salesData[p.name] ?? 0;
-      return sold > 0; // đk phải có ít nhất 1 lượt bán
+      return sold > 0;
     }).toList();
 
-    // Sắp xếp giảm dần theo số lượng bán
+    // Sắp xếp
     rankedProducts.sort((a, b) {
       int soldA = salesData[a.name] ?? 0;
       int soldB = salesData[b.name] ?? 0;
-      return soldB.compareTo(soldA); // Số lớn lên đầu
+      return soldB.compareTo(soldA);
     });
 
-    // Giới hạn chỉ lấy top 10
+    // Top 10
     if (rankedProducts.length > 10) {
       rankedProducts = rankedProducts.take(10).toList();
     }
@@ -93,17 +91,15 @@ class _BestSellingPageState extends State<BestSellingPage> {
               padding: const EdgeInsets.all(16),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                childAspectRatio: 0.70,
+                // [FIX] Giảm tỷ lệ để thẻ cao hơn, tránh lỗi Overflow khi font chữ to
+                childAspectRatio: 0.65,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
               ),
               itemCount: rankedProducts.length,
               itemBuilder: (context, index) {
                 final product = rankedProducts[index];
-                // Lấy số lượng đã bán từ Map
                 final int soldQty = salesData[product.name] ?? 0;
-
-                // Index + 1 là thứ hạng
                 return _buildProductCard(product, index + 1, soldQty);
               },
             ),
@@ -111,16 +107,15 @@ class _BestSellingPageState extends State<BestSellingPage> {
   }
 
   Widget _buildProductCard(Product product, int rank, int soldQty) {
-    // Màu sắc cho Top 1, 2, 3
     Color badgeColor;
     if (rank == 1)
-      badgeColor = const Color(0xFFFFD700); // Vàng
+      badgeColor = const Color(0xFFFFD700);
     else if (rank == 2)
-      badgeColor = const Color(0xFFC0C0C0); // Bạc
+      badgeColor = const Color(0xFFC0C0C0);
     else if (rank == 3)
-      badgeColor = const Color(0xFFCD7F32); // Đồng
+      badgeColor = const Color(0xFFCD7F32);
     else
-      badgeColor = const Color(0xFF2211C2); // Các hạng còn lại
+      badgeColor = const Color(0xFF2211C2);
 
     return GestureDetector(
       onTap: () => Get.to(() => ProductDetailPage(product: product)),
@@ -139,7 +134,7 @@ class _BestSellingPageState extends State<BestSellingPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Phần Ảnh
+            // Phần Ảnh (Giữ nguyên Flex 3)
             Expanded(
               flex: 3,
               child: Stack(
@@ -161,8 +156,6 @@ class _BestSellingPageState extends State<BestSellingPage> {
                       ),
                     ),
                   ),
-
-                  // Badge hiển thị thứ hạng
                   Positioned(
                     top: 0,
                     left: 0,
@@ -200,10 +193,11 @@ class _BestSellingPageState extends State<BestSellingPage> {
               ),
             ),
 
-            // Phần thông tin chữ
+            // Phần thông tin chữ (Giữ Flex 2 nhưng tối ưu layout)
             Expanded(
               flex: 2,
               child: Padding(
+                // [FIX] Giảm padding để nội dung có thêm không gian
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,30 +206,35 @@ class _BestSellingPageState extends State<BestSellingPage> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // Tên sản phẩm
                         Text(
                           product.name,
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 14),
-                          maxLines: 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4), // Giảm khoảng cách
 
-                        // Hiển thị số lượng đã bán
+                        // Hàng hiển thị số lượng bán
                         Row(
                           children: [
                             const Icon(Icons.local_fire_department,
                                 size: 14, color: Colors.orange),
                             const SizedBox(width: 2),
-                            Text(
-                              "Đã bán: $soldQty",
-                              style: TextStyle(
-                                  color: Colors.orange[800],
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600),
+                            // [FIX] Dùng Flexible để tránh lỗi overflow ngang
+                            Flexible(
+                              child: Text(
+                                "Đã bán: $soldQty",
+                                style: TextStyle(
+                                    color: Colors.orange[800],
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ],
-                        )
+                        ),
                       ],
                     ),
 
