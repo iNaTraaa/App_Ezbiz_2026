@@ -30,9 +30,6 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     setState(() => _isLoading = true);
 
     try {
-      // Giả sử gọi API Python Backend qua Ngrok tại đây
-      // await ApiService.updatePassword(widget.email, pass);
-
       setState(() => _isLoading = false);
 
       // Hiển thị Snackbar qua GetX
@@ -44,7 +41,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
       );
 
       // Đợi hiệu ứng Snackbar và bàn phím xong xuôi (1 giây)
-      await Future.delayed(const Duration(milliseconds: 1000));
+      await Future.delayed(const Duration(seconds: 1));
 
       // Chuyển trang
       Get.offAll(() => const LoginPage());
@@ -54,7 +51,6 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     }
   }
 
-  // Widget dùng chung cho TextField để giữ giao diện đồng nhất
   Widget _buildPasswordField({
     required String hint,
     required TextEditingController controller,

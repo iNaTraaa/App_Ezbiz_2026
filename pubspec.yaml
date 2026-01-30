@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.10.4
+  sdk: '>=3.0.0 <4.0.0'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -39,12 +39,33 @@ dependencies:
   google_sign_in: 6.2.1 
   cloud_firestore: ^5.6.12
   pinput: ^6.0.1
+  mobile_scanner: ^7.1.4
+  image_picker: ^1.2.1
+  firebase_storage: ^12.4.10
+  url_launcher: ^6.2.5
+  intl: ^0.20.2
+  pdf: ^3.10.8
+  printing: ^5.11.1
+  path_provider: ^2.1.1
+  qr_flutter: ^4.1.0
+  audioplayers: ^5.2.1
+  firebase_messaging: ^15.0.0
+  notification_listener_service: ^0.3.4
+  confetti: ^0.7.0
+  cached_network_image: ^3.3.0
+  fl_chart: ^1.1.1
+  flutter_dotenv: ^5.1.0
+  web_socket_channel: ^2.4.0
+  flutter_markdown: ^0.7.1
+  flutter_launcher_icons: ^0.13.1
+
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   http: ^1.6.0
   get: ^4.7.3
   dio: ^5.4.0
+  speech_to_text: ^7.3.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -67,6 +88,23 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - lib/assets/images/logo_eb.png
+    - lib/assets/images/logo_momo.png
+    - lib/assets/sounds/beep.mp3
+    - .env
+
+flutter_launcher_icons:
+  android: "launcher_icon" 
+  ios: true
+  image_path: "lib/assets/images/logo_eb.png"
+  min_sdk_android: 21 # Hỗ trợ Android cũ
+  # Nếu muốn icon thích ứng (Adaptive Icon - Android 8+), bỏ comment 2 dòng dưới:
+  adaptive_icon_background: "#FFFFFF" # Mã màu nền (hoặc đường dẫn ảnh nền)
+  # adaptive_icon_foreground: "assets/logo.png" # Ảnh logo chính
+
+
+
 
   # To add assets to your application, add an assets section, like this:
   # assets:
