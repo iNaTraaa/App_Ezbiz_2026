@@ -1,14 +1,65 @@
-from fastapi import FastAPI
-from app.auth.routes import router as auth_router
-from app.database import check_db_connection
+from fastapi import FastAPI, APIRouter
+import os
+from dotenv import load_dotenv
+import httpx
+from app.auth.otp import router as otp_router
+from app.payment.transaction import router as transaction_router
+from app.auth.verify_bank import router as verify_bank_router
+from app.auth.verify_bank import router as get_bank_list_router
+from fastapi.middleware.cors import CORSMiddleware
+from app.long_term_ai.ai_profile import router as ai_profile_router
 
-app = FastAPI()
+load_dotenv() 
+BANK_API_KEY = os.getenv("BANK_API_KEY")
+BANK_API_SECRET = os.getenv("BANK_API_SECRET")
+app = FastAPI(title="EzBiz Backend")
 
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"], # Cho phép tất cả các nguồn 
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(otp_router, tags=["Dịch vụ OTP"])
+app.include_router(transaction_router, tags=["Dịch vụ thông báo"])
+app.include_router(verify_bank_router, tags=["Dịch vụ Ngân hàng"])
+app.include_router(get_bank_list_router, tags=["Dịch vụ Ngân hàng"])
+app.include_router(ai_profile_router, tags=["Lấy AI Profile Người Dùng"])
+#Kiểm tra credit
 @app.on_event("startup")
-async def startup_db_client():
-    await check_db_connection()
+async def check_credit_on_startup():
+    headers = {
+        "x-api-key": BANK_API_KEY,
+        "x-api-secret": BANK_API_SECRET,
+        "Content-Type": "application/json"
+    }
+    
+    async with httpx.AsyncClient() as client:
+        try:
+            # Gọi URL kiểm tra Credit
+            url = "https://api.banklookup.net/my-credit"
+            res = await client.post(url, headers=headers)
+            
+            if res.status_code == 200:
+                val = res.json().get("data", {}).get("value", 0)
+                print(f"BankLookUp: Số credit còn lại: {val}")
+              
+            else:
+                # In ra lỗi
+                print(f"API báo lỗi {res.status_code}")
+                print(f"Chi tiết lỗi: {res.text}") 
+        except Exception as e:
+            print(f"Lỗi kết nối API: {str(e)}")
 
-app.include_router(auth_router, prefix="/api/auth", tags=["Authentication"])
+
+@app.get("/")
+def root():
+    return {"message": "EzBiz Backend "}
+
+
 
 if __name__ == "__main__":
     import uvicorn

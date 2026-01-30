@@ -3,15 +3,15 @@ import random
 import time
 from typing import Dict
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import FastAPI, HTTPException, BackgroundTasks, APIRouter
 from pydantic import BaseModel, EmailStr
 from fastapi_mail import ConnectionConfig, FastMail, MessageSchema, MessageType
 from datetime import datetime, timedelta
 
-
+router = APIRouter()
 #  Load file .env ngay khi khởi động
 load_dotenv()
-print(f"DEBUG: Email đang dùng là {os.getenv('MAIL_USERNAME')}")
+print(f"OTP: Email đang dùng là {os.getenv('MAIL_USERNAME')}")
 app = FastAPI()
 otp_cooldowns = {}
 # Cấu hình email từ file .env
@@ -45,7 +45,7 @@ async def send_otp_email(email: str, otp: str):
     )
     fm = FastMail(conf)
     await fm.send_message(message)
-@app.post("/auth/send-otp")
+@router.post("/auth/send-otp")
 async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
     email = data.email
     now = datetime.now()
@@ -57,7 +57,7 @@ async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
         if now < last_sent + timedelta(seconds=60):
             seconds_left = int((last_sent + timedelta(seconds=60) - now).total_seconds())
             raise HTTPException(
-                status_code=429, # 429 là lỗi Too Many Requests
+                status_code=429, # Lỗi yêu cầu quá nhiều request
                 detail=f"Vui lòng đợi {seconds_left} giây nữa để gửi lại mã."
             )
 
@@ -77,8 +77,8 @@ async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
     return {"message": "OTP đã được gửi!"}
 
 
-
-@app.post("/auth/verify-otp")
+# Xác nhận OTP 
+@router.post("/auth/verify-otp")
 async def verify_otp(data: VerifyOTPSchema):
     user_otp_data = otp_db.get(data.email)
     
