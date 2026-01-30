@@ -21,7 +21,7 @@ class BankVerifyRequest(BaseModel):
 @router.post("/verify-bank")
 async def verify_bank_account(req: BankVerifyRequest):
     req.bank_code == 'MOMO',
-    # Kiểm tra xem key đã được nạp thành công chưa
+    # Kiểm tra xem key đã được nạp thành công chưa                                                          
     if not BANK_API_KEY or not BANK_API_SECRET:
         raise HTTPException(status_code=500, detail="Thiếu cấu hình API Key trong server")
 
