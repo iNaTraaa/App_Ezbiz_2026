@@ -6,20 +6,33 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
-// Lớp này dùng để tạo hóa đơn PDF từ giao dịch
-// Cho phép chia sẻ file PDF qua các ứng dụng khác
 class PdfInvoiceService {
-  // Tạo và chia sẻ hóa đơn PDF cho một giao dịch
-  static Future<void> createAndShareInvoice(InventoryTransaction trans) async {
-    // Tạo document PDF mới
-    final pdf = pw.Document();
+  static Future<void> createAndShareInvoice(List<InventoryTransaction> invoiceGroup) async {
+    if (invoiceGroup.isEmpty) return;
 
-    // Tải font Roboto hỗ trợ tiếng Việt
+    final pdf = pw.Document();
     final font = await PdfGoogleFonts.robotoRegular();
     final boldFont = await PdfGoogleFonts.robotoBold();
 
     final formatCurrency = NumberFormat('#,###');
     final formatDate = DateFormat('HH:mm - dd/MM/yyyy');
+
+    // Lấy thông tin chung từ item đầu tiên
+    InventoryTransaction firstItem = invoiceGroup.first;
+    bool isImport = firstItem.type == 'import';
+    
+    // Tính tổng tiền của hóa đơn
+    double totalInvoiceValue = invoiceGroup.fold(0, (sum, item) => sum + item.totalValue);
+
+    // Chuẩn bị dữ liệu bảng (Danh sách các món hàng)
+    final tableData = invoiceGroup.map((item) {
+      return [
+        item.productName,
+        '${item.quantity}',
+        formatCurrency.format(item.priceAtTime),
+        formatCurrency.format(item.totalValue),
+      ];
+    }).toList();
 
     pdf.addPage(
       pw.Page(
@@ -39,7 +52,7 @@ class PdfInvoiceService {
                             font: boldFont,
                             fontSize: 18,
                             color: PdfColors.indigo)),
-                    pw.Text("HOÁ ĐƠN GIAO DỊCH",
+                    pw.Text(isImport ? "PHIẾU NHẬP KHO" : "PHIẾU XUẤT KHO",
                         style: pw.TextStyle(font: boldFont, fontSize: 20)),
                   ],
                 ),
@@ -47,9 +60,9 @@ class PdfInvoiceService {
                 pw.SizedBox(height: 20),
 
                 // Thông tin chung
-                pw.Text("Mã giao dịch: ${trans.id.toUpperCase()}",
+                pw.Text("Mã giao dịch (Ref): ${firstItem.id.substring(0, 8).toUpperCase()}",
                     style: pw.TextStyle(font: font, fontSize: 12)),
-                pw.Text("Ngày lập: ${formatDate.format(trans.timestamp)}",
+                pw.Text("Ngày lập: ${formatDate.format(firstItem.timestamp)}",
                     style: pw.TextStyle(font: font, fontSize: 12)),
                 pw.SizedBox(height: 30),
 
@@ -57,10 +70,8 @@ class PdfInvoiceService {
                 pw.TableHelper.fromTextArray(
                   context: context,
                   border: pw.TableBorder.all(),
-                  headerStyle:
-                      pw.TextStyle(font: boldFont, color: PdfColors.white),
-                  headerDecoration:
-                      const pw.BoxDecoration(color: PdfColors.indigo),
+                  headerStyle: pw.TextStyle(font: boldFont, color: PdfColors.white),
+                  headerDecoration: const pw.BoxDecoration(color: PdfColors.indigo),
                   cellStyle: pw.TextStyle(font: font),
                   columnWidths: {
                     0: const pw.FlexColumnWidth(3),
@@ -69,23 +80,18 @@ class PdfInvoiceService {
                     3: const pw.FlexColumnWidth(2),
                   },
                   headers: ['Tên sản phẩm', 'SL', 'Đơn giá', 'Thành tiền'],
-                  data: [
-                    [
-                      trans.productName,
-                      '${trans.quantity}',
-                      '${formatCurrency.format(trans.priceAtTime)}',
-                      '${formatCurrency.format(trans.totalValue)}',
-                    ],
-                  ],
+                  data: tableData, // Đưa danh sách vào bảng
                 ),
 
                 pw.SizedBox(height: 20),
+                
+                // Tổng tiền
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.end,
                   children: [
                     pw.Text("TỔNG CỘNG: ",
                         style: pw.TextStyle(font: boldFont, fontSize: 16)),
-                    pw.Text("${formatCurrency.format(trans.totalValue)} vnđ",
+                    pw.Text("${formatCurrency.format(totalInvoiceValue)} vnđ",
                         style: pw.TextStyle(
                             font: boldFont,
                             fontSize: 16,
@@ -94,9 +100,9 @@ class PdfInvoiceService {
                 ),
 
                 pw.SizedBox(height: 40),
-                pw.Text("Ghi chú: ${trans.note.isEmpty ? "..." : trans.note}",
-                    style: pw.TextStyle(
-                        font: font, fontStyle: pw.FontStyle.italic)),
+                if (firstItem.note.isNotEmpty)
+                  pw.Text("Ghi chú: ${firstItem.note}",
+                      style: pw.TextStyle(font: font, fontStyle: pw.FontStyle.italic)),
 
                 pw.Spacer(),
                 pw.Center(
@@ -110,10 +116,11 @@ class PdfInvoiceService {
       ),
     );
 
-    // Hiển thị hộp thoại chia sẻ file PDF
     await Printing.sharePdf(
-        bytes: await pdf.save(), filename: 'invoice_${trans.id}.pdf');
+        bytes: await pdf.save(), filename: 'invoice_${firstItem.id.substring(0, 6)}.pdf');
   }
+
+  // Hàm in hóa đơn Bán lẻ 
   static Future<void> createAndShareOrder(OrderModel order) async {
     final pdf = pw.Document();
 
@@ -122,7 +129,6 @@ class PdfInvoiceService {
     final formatCurrency = NumberFormat('#,###', 'vi_VN');
     final formatDate = DateFormat('HH:mm - dd/MM/yyyy');
 
-    // Chuẩn bị dữ liệu cho bảng (Vì Order có nhiều món)
     final tableData = order.items.map((item) {
       return [
         item.productName,
@@ -141,15 +147,11 @@ class PdfInvoiceService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                // Header (Giữ nguyên style)
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    pw.Text("EzBiz - CỬA HÀNG", // Đổi nhẹ text cho hợp ngữ cảnh bán hàng
-                        style: pw.TextStyle(
-                            font: boldFont,
-                            fontSize: 18,
-                            color: PdfColors.indigo)),
+                    pw.Text("EzBiz - CỬA HÀNG", 
+                        style: pw.TextStyle(font: boldFont, fontSize: 18, color: PdfColors.indigo)),
                     pw.Text("HOÁ ĐƠN BÁN LẺ",
                         style: pw.TextStyle(font: boldFont, fontSize: 20)),
                   ],
@@ -157,7 +159,6 @@ class PdfInvoiceService {
                 pw.Divider(thickness: 2),
                 pw.SizedBox(height: 20),
 
-                // Thông tin chung (Mapping dữ liệu từ OrderModel)
                 pw.Text("Mã đơn hàng: ${order.orderCode?.toUpperCase() ?? 'N/A'}",
                     style: pw.TextStyle(font: font, fontSize: 12)),
                 pw.Text("Khách hàng: ${order.customerId ?? 'Khách lẻ'}",
@@ -166,14 +167,11 @@ class PdfInvoiceService {
                     style: pw.TextStyle(font: font, fontSize: 12)),
                 pw.SizedBox(height: 30),
 
-                // Bảng chi tiết (Dùng danh sách items thực tế)
                 pw.TableHelper.fromTextArray(
                   context: context,
                   border: pw.TableBorder.all(),
-                  headerStyle:
-                      pw.TextStyle(font: boldFont, color: PdfColors.white),
-                  headerDecoration:
-                      const pw.BoxDecoration(color: PdfColors.indigo),
+                  headerStyle: pw.TextStyle(font: boldFont, color: PdfColors.white),
+                  headerDecoration: const pw.BoxDecoration(color: PdfColors.indigo),
                   cellStyle: pw.TextStyle(font: font),
                   columnWidths: {
                     0: const pw.FlexColumnWidth(3),
@@ -182,26 +180,21 @@ class PdfInvoiceService {
                     3: const pw.FlexColumnWidth(2),
                   },
                   headers: ['Tên sản phẩm', 'SL', 'Đơn giá', 'Thành tiền'],
-                  data: tableData, // Đã chuẩn bị ở trên
+                  data: tableData, 
                 ),
 
                 pw.SizedBox(height: 20),
-                // Tổng cộng
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.end,
                   children: [
                     pw.Text("TỔNG CỘNG: ",
                         style: pw.TextStyle(font: boldFont, fontSize: 16)),
                     pw.Text("${formatCurrency.format(order.totalAmount)} đ",
-                        style: pw.TextStyle(
-                            font: boldFont,
-                            fontSize: 16,
-                            color: PdfColors.red)),
+                        style: pw.TextStyle(font: boldFont, fontSize: 16, color: PdfColors.red)),
                   ],
                 ),
 
                 pw.SizedBox(height: 40),
-                // Footer
                 pw.Spacer(),
                 pw.Center(
                   child: pw.Text("Cảm ơn quý khách đã mua hàng!",
@@ -214,7 +207,6 @@ class PdfInvoiceService {
       ),
     );
 
-    // Chia sẻ file
     await Printing.sharePdf(
         bytes: await pdf.save(), 
         filename: 'hoadon_${order.orderCode ?? "ezbiz"}.pdf'
