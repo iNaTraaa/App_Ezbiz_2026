@@ -14,12 +14,13 @@ class OrderHistoryController extends GetxController {
   // Danh sách đơn hàng gốc từ Firebase
   var orders = <OrderModel>[].obs;
 
-  // Trạng thái tải dữ liệu (Sửa lỗi: isLoading undefined)
+  // Trạng thái tải dữ liệu
   var isLoading = true.obs;
 
-  // Bộ lọc hiện tại (Sửa lỗi: selectedFilter undefined)
+  // Bộ lọc hiện tại
   var selectedFilter = 'Tất cả'.obs;
   var searchQuery = ''.obs;
+
   @override
   void onInit() {
     super.onInit();
@@ -77,21 +78,31 @@ class OrderHistoryController extends GetxController {
     DateTime now = DateTime.now();
     DateTime todayStart = DateTime(now.year, now.month, now.day);
 
-    // Lọc theo thời gian
     Iterable<OrderModel> tempOrders = orders;
 
-    if (selectedFilter.value == 'Hôm nay') {
-      tempOrders = orders.where((o) => o.createdAt.isAfter(todayStart));
-    } else if (selectedFilter.value == '7 ngày qua') {
+    // Đưa tất cả về chữ thường và xóa khoảng trắng 2 đầu để dễ kiểm tra
+    String currentFilter = selectedFilter.value.toLowerCase().trim();
+
+    if (currentFilter.contains('hôm nay')) {
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(todayStart) ||
+          o.createdAt.isAtSameMomentAs(todayStart));
+    } else if (currentFilter.contains('7')) {
       DateTime weekAgo = now.subtract(const Duration(days: 7));
       tempOrders = orders.where((o) => o.createdAt.isAfter(weekAgo));
-    } else if (selectedFilter.value == 'Tháng này' ||
-        selectedFilter.value == '30 ngày qua') {
+    } else if (currentFilter.contains('30') ||
+        currentFilter.contains('tháng')) {
       DateTime monthAgo = now.subtract(const Duration(days: 30));
       tempOrders = orders.where((o) => o.createdAt.isAfter(monthAgo));
     }
+    else if (currentFilter.contains('năm')) {
+      DateTime yearStart = DateTime(now.year, 1, 1); // Ngày 1/1 năm nay
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(yearStart) ||
+          o.createdAt.isAtSameMomentAs(yearStart));
+    }
 
-    //  Lọc tiếp theo từ khóa tìm kiếm (Mã đơn hàng hoặc Tên khách hàng)
+    // Lọc theo từ khóa tìm kiếm
     if (searchQuery.value.isNotEmpty) {
       String query = searchQuery.value.toLowerCase();
       tempOrders = tempOrders.where((o) =>

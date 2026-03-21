@@ -34,13 +34,7 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
 
   // Hàm đồng bộ filter sang OrderHistoryController
   void _syncOrderFilter(String filterName) {
-    if (filterName == "Hôm nay") {
-      orderController.selectedFilter.value = 'Hôm nay';
-    } else if (filterName == "7 ngày") {
-      orderController.selectedFilter.value = '7 ngày qua';
-    } else if (filterName == "30 ngày") {
-      orderController.selectedFilter.value = 'Tháng này';
-    }
+    orderController.selectedFilter.value = filterName;
   }
 
   @override
@@ -110,7 +104,7 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
       color: Colors.white,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: ["Hôm nay", "7 ngày", "30 ngày"].map((f) {
+        children: ["Hôm nay", "7 ngày", "30 ngày", "Năm nay"].map((f) {
           bool isSelected = _filter == f;
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -142,13 +136,30 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
   List<InventoryTransaction> _applyFilter(List<InventoryTransaction> list) {
     DateTime now = DateTime.now();
     DateTime today = DateTime(now.year, now.month, now.day);
+
     if (_filter == "Hôm nay") {
-      return list.where((t) => t.timestamp.isAfter(today)).toList();
+      return list
+          .where((t) =>
+              t.timestamp.isAfter(today) || t.timestamp.isAtSameMomentAs(today))
+          .toList();
     } else if (_filter == "7 ngày") {
       return list
           .where((t) => now.difference(t.timestamp).inDays <= 7)
           .toList();
+    } else if (_filter == "30 ngày") {
+      return list
+          .where((t) => now.difference(t.timestamp).inDays <= 30)
+          .toList();
     }
-    return list.where((t) => now.difference(t.timestamp).inDays <= 30).toList();
+    else if (_filter == "Năm nay") {
+      DateTime yearStart = DateTime(now.year, 1, 1);
+      return list
+          .where((t) =>
+              t.timestamp.isAfter(yearStart) ||
+              t.timestamp.isAtSameMomentAs(yearStart))
+          .toList();
+    }
+
+    return list;
   }
 }

@@ -7,6 +7,7 @@ import 'package:ezbiz/modules/import_export/views/inventory_history_page.dart';
 import 'package:ezbiz/modules/inventory_warning/views/inventory_warning_page.dart';
 import 'package:ezbiz/modules/news/view/news_page.dart';
 import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
+import 'package:ezbiz/modules/taxcalculator/views/tax_estimation_page.dart';
 import 'package:ezbiz/modules/warehouse/views/all_product.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -106,6 +107,14 @@ class BodyMainPage extends StatelessWidget {
                 Colors.orange,
                 onTap: () {
                   Get.to(() => const NewsPage());
+                },
+              ),
+               _buildMenuItem(
+                Icons.calculate_outlined,
+                "Tính thuế",
+                Colors.green,
+                onTap: () {
+                  Get.to(() => const TaxEstimationPage());
                 },
               ),
             ],

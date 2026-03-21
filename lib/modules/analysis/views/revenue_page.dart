@@ -52,6 +52,7 @@ class _RevenuePageState extends State<RevenuePage> {
       // Xác định loại biểu đồ dựa trên bộ lọc
       String filterValue = controller.selectedFilter.value;
       bool is30Days = filterValue == 'Tháng này';
+      bool isThisYear = filterValue == 'Năm nay'; // Thêm cờ nhận diện năm nay
 
       return ListView(
         padding: const EdgeInsets.all(16),
@@ -78,9 +79,11 @@ class _RevenuePageState extends State<RevenuePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  is30Days
-                      ? "Doanh thu 30 ngày qua"
-                      : "Doanh thu theo ${controller.selectedFilter.value}",
+                  isThisYear
+                      ? "Doanh thu năm nay"
+                      : (is30Days
+                          ? "Doanh thu 30 ngày qua"
+                          : "Doanh thu theo ${controller.selectedFilter.value}"),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
@@ -88,9 +91,12 @@ class _RevenuePageState extends State<RevenuePage> {
                   ),
                 ),
                 const SizedBox(height: 30),
-                is30Days
-                    ? _build30DaysChart(completedOrders)
-                    : _buildWeeklyChart(completedOrders),
+                // Lựa chọn biểu đồ hiển thị
+                isThisYear
+                    ? _buildYearlyChart(completedOrders)
+                    : (is30Days
+                        ? _build30DaysChart(completedOrders)
+                        : _buildWeeklyChart(completedOrders)),
                 const SizedBox(height: 12),
                 _buildLegend(),
               ],
@@ -403,6 +409,126 @@ class _RevenuePageState extends State<RevenuePage> {
                   toY: y,
                   color: i == touchedIndex ? touchedBarColor : barColor,
                   width: 18,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(4)),
+                  backDrawRodData: BackgroundBarChartRodData(
+                    show: true,
+                    toY: maxVal * 1.3,
+                    color: const Color(0xFF2211C2).withOpacity(0.05),
+                  ),
+                ),
+              ],
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  // Biểu đồ năm 
+  Widget _buildYearlyChart(List<OrderModel> orders) {
+    DateTime now = DateTime.now();
+    int currentYear = now.year;
+
+    // Khởi tạo map cho 12 tháng (từ 0 đến 11)
+    Map<int, double> monthlyData = {
+      0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0,
+      6: 0, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0
+    };
+
+    // Gộp doanh thu theo tháng trong năm hiện tại
+    for (var order in orders) {
+      if (order.createdAt.year == currentYear) {
+        int monthIndex = order.createdAt.month - 1;
+        monthlyData[monthIndex] = (monthlyData[monthIndex] ?? 0) + order.totalAmount;
+      }
+    }
+
+    double maxVal =
+        monthlyData.values.isEmpty ? 1000000 : monthlyData.values.reduce(max);
+    if (maxVal == 0) maxVal = 1000000;
+
+    return AspectRatio(
+      aspectRatio: 1.4,
+      child: BarChart(
+        BarChartData(
+          maxY: maxVal * 1.3,
+          barTouchData: BarTouchData(
+            touchTooltipData: BarTouchTooltipData(
+              getTooltipColor: (_) => const Color(0xFF2211C2),
+              fitInsideVertically: true,
+              fitInsideHorizontally: true,
+              getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                return BarTooltipItem(
+                  NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(rod.toY),
+                  const TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.bold),
+                );
+              },
+            ),
+            touchCallback: (event, response) {
+              setState(() {
+                if (response != null && response.spot != null) {
+                  touchedIndex = response.spot!.touchedBarGroupIndex;
+                } else {
+                  touchedIndex = -1;
+                }
+              });
+            },
+          ),
+          titlesData: FlTitlesData(
+            show: true,
+            rightTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            topTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 40,
+                getTitlesWidget: (val, meta) => SideTitleWidget(
+                  meta: meta,
+                  child: Text(
+                    NumberFormat.compact(locale: 'vi_VN').format(val),
+                    style: const TextStyle(fontSize: 10, color: Colors.grey),
+                  ),
+                ),
+              ),
+            ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                getTitlesWidget: (val, meta) {
+                  const titles = [
+                    'T1', 'T2', 'T3', 'T4', 'T5', 'T6',
+                    'T7', 'T8', 'T9', 'T10', 'T11', 'T12'
+                  ];
+                  return SideTitleWidget(
+                    meta: meta,
+                    space: 10,
+                    child: Text(
+                      titles[val.toInt()],
+                      style: const TextStyle(
+                          color: Colors.grey,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10), // Font size nhỏ hơn một chút cho vừa
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          borderData: FlBorderData(show: false),
+          gridData: const FlGridData(show: true, drawVerticalLine: false),
+          barGroups: List.generate(12, (i) {
+            double y = monthlyData[i] ?? 0;
+            return BarChartGroupData(
+              x: i,
+              barRods: [
+                BarChartRodData(
+                  toY: y,
+                  color: i == touchedIndex ? touchedBarColor : barColor,
+                  width: 12, 
                   borderRadius:
                       const BorderRadius.vertical(top: Radius.circular(4)),
                   backDrawRodData: BackgroundBarChartRodData(
