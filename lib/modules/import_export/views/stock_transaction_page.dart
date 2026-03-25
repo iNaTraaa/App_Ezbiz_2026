@@ -192,7 +192,6 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
 
   Future<void> _handleOCRImport(ImageSource source) async {
     try {
-      // Đã cập nhật: Thêm context: context để hỗ trợ thư viện Croppy
       List<OcrProductResult> scannedItems = await _ocrService
           .scanStructuredInvoice(context: context, source: source);
       if (scannedItems.isEmpty) return;
@@ -200,7 +199,9 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
       setState(() => _isLoading = true);
       List<Product> currentProducts = await _productController.products.first;
       final SupplierController _supplierController = SupplierController();
+
       List<Map<String, dynamic>> newProductsPending = [];
+      List<String> missingExportItems = [];
 
       for (var item in scannedItems) {
         var matched = currentProducts.firstWhereOrNull((p) =>
@@ -215,8 +216,10 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
               'sku': item.sku,
               'price': item.price,
               'qty': item.quantity,
-              'supplier': 'NCC AI Scan'
+              'supplier': 'NCC Vãng Lai'
             });
+          } else {
+            missingExportItems.add(item.name);
           }
         } else {
           _addItemToCartFromExcel(matched, item.quantity);
@@ -224,6 +227,11 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
       }
 
       setState(() => _isLoading = false);
+
+      if (missingExportItems.isNotEmpty) {
+        _showMissingExportDialog(missingExportItems);
+      }
+
       if (newProductsPending.isNotEmpty) {
         _confirmCreateNewProducts(newProductsPending, _supplierController);
       }
@@ -231,6 +239,72 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
       setState(() => _isLoading = false);
       Get.snackbar("Lỗi", "Không thể xử lý ảnh: $e");
     }
+  }
+
+  void _showMissingExportDialog(List<String> items) {
+    Get.dialog(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: const [
+            Icon(Icons.error_outline, color: Colors.red, size: 28),
+            SizedBox(width: 10),
+            Text("Lỗi: Không tìm thấy hàng",
+                style: TextStyle(
+                    color: Colors.red,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18)),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                  "Các sản phẩm sau không có trong hệ thống nên không thể thực hiện Xuất kho:"),
+              const SizedBox(height: 15),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: Get.height * 0.3),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red[50],
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    itemBuilder: (context, index) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text("• ${items[index]}",
+                          style: const TextStyle(
+                              color: Colors.red, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                  "Vui lòng tạo sản phẩm trước khi xuất hoặc kiểm tra lại hóa đơn.",
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                      color: Colors.grey)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(),
+            child: const Text("Đã hiểu",
+                style: TextStyle(
+                    fontWeight: FontWeight.bold, color: Colors.black)),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _importFromExcel() async {
@@ -292,8 +366,8 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
                   "0") ??
               0;
           String supplier = colSupplier != -1
-              ? (row[colSupplier]?.value?.toString().trim() ?? "NCC Lẻ")
-              : "NCC Lẻ";
+              ? (row[colSupplier]?.value?.toString().trim() ?? "NCC Vãng Lai")
+              : "NCC Vãng Lai";
           String sku =
               colSku != -1 ? (row[colSku]?.value?.toString().trim() ?? "") : "";
           double price = colPrice != -1
@@ -333,15 +407,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
       }
       setState(() => _isLoading = false);
       if (failedExports.isNotEmpty) {
-        Get.dialog(AlertDialog(
-          title:
-              const Text("Lỗi xuất kho", style: TextStyle(color: Colors.red)),
-          content: Text("Không tìm thấy: ${failedExports.join(', ')}"),
-          actions: [
-            TextButton(
-                onPressed: () => Get.back(), child: const Text("Đã hiểu"))
-          ],
-        ));
+        _showMissingExportDialog(failedExports);
       }
       if (newProductsPending.isNotEmpty)
         _confirmCreateNewProducts(newProductsPending, _supplierController);
@@ -353,56 +419,161 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
 
   void _confirmCreateNewProducts(List<Map<String, dynamic>> pendingList,
       SupplierController supplierController) {
+    List<int> selectedIndices = List.generate(pendingList.length, (i) => i);
+
     Get.dialog(
-      AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text("Phát hiện ${pendingList.length} sản phẩm mới"),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+      StatefulBuilder(builder: (context, setDialogState) {
+        return AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+          titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          title: Row(
             children: [
-              const Text(
-                  "Những sản phẩm này chưa có trong kho. Bạn có muốn tự động tạo không?"),
-              const SizedBox(height: 10),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: pendingList.length > 5 ? 5 : pendingList.length,
-                  itemBuilder: (context, index) => Text(
-                      "• ${pendingList[index]['name']}",
-                      style: const TextStyle(
-                          fontSize: 13, color: Colors.blueGrey)),
-                ),
+              Expanded(
+                child: Text("Phát hiện ${pendingList.length} hàng mới",
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Get.back(), child: const Text("Bỏ qua")),
-          ElevatedButton(
-            onPressed: () async {
-              Get.back();
-              setState(() => _isLoading = true);
-              for (var item in pendingList) {
-                await supplierController.findOrCreateSupplier(item['supplier']);
-                Product newP = await _productController.createQuickProduct(
-                    name: item['name'],
-                    supplierName: item['supplier'],
-                    sku: item['sku'],
-                    price: item['price']);
-                _addItemToCartFromExcel(newP, item['qty']);
-              }
-              setState(() => _isLoading = false);
-            },
-            style: ElevatedButton.styleFrom(
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text("Chọn các sản phẩm muốn tạo nhanh vào kho hàng:"),
+                const SizedBox(height: 15),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: Get.height * 0.4),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: pendingList.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = pendingList[index];
+                      final isSelected = selectedIndices.contains(index);
+
+                      return InkWell(
+                        onTap: () {
+                          setDialogState(() {
+                            if (isSelected) {
+                              selectedIndices.remove(index);
+                            } else {
+                              selectedIndices.add(index);
+                            }
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? const Color(0xFFF0EFFF)
+                                : Colors.grey[50],
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: isSelected
+                                  ? const Color(0xFF2211C2)
+                                  : Colors.grey.shade200,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: isSelected
+                                      ? const Color(0xFF2211C2)
+                                      : Colors.white,
+                                  border: Border.all(
+                                      color: const Color(0xFF2211C2)),
+                                ),
+                                child: isSelected
+                                    ? const Icon(Icons.check,
+                                        color: Colors.white, size: 14)
+                                    : null,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(item['name'],
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14)),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      "Mã: ${item['sku'].isEmpty ? 'Tự tạo' : item['sku']}",
+                                      style: TextStyle(
+                                          color: Colors.grey[600],
+                                          fontSize: 12),
+                                    ),
+                                    Text(
+                                      "Giá: ${CurrencyFormat.format(item['price'])} | NCC: ${item['supplier']}",
+                                      style: TextStyle(
+                                          color: Colors.grey[600],
+                                          fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(10, 0, 10, 15),
+          actions: [
+            TextButton(
+                onPressed: () => Get.back(),
+                child:
+                    const Text("Bỏ qua", style: TextStyle(color: Colors.grey))),
+            ElevatedButton(
+              onPressed: selectedIndices.isEmpty
+                  ? null
+                  : () async {
+                      Get.back();
+                      setState(() => _isLoading = true);
+                      for (int idx in selectedIndices) {
+                        var item = pendingList[idx];
+                        await supplierController
+                            .findOrCreateSupplier(item['supplier']);
+                        Product newP =
+                            await _productController.createQuickProduct(
+                                name: item['name'],
+                                supplierName: item['supplier'],
+                                sku: item['sku'],
+                                price: item['price']);
+                        _addItemToCartFromExcel(newP, item['qty']);
+                      }
+                      setState(() => _isLoading = false);
+                      Get.snackbar("Thành công",
+                          "Đã tạo mới ${selectedIndices.length} sản phẩm.",
+                          backgroundColor: Colors.green,
+                          colorText: Colors.white);
+                    },
+              style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2211C2),
-                foregroundColor: Colors.white),
-            child: const Text("Tạo ngay"),
-          )
-        ],
-      ),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 25, vertical: 12),
+              ),
+              child: const Text("Tạo ngay"),
+            )
+          ],
+        );
+      }),
       barrierDismissible: false,
     );
   }
@@ -613,37 +784,85 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
             );
           },
         ),
-        const SizedBox(height: 15),
-        Row(
-          children: [
-            Expanded(
-                flex: 2,
-                child: OutlinedButton.icon(
-                    onPressed: _showProductSelectionSheet,
-                    icon: const Icon(Icons.add_circle_outline),
-                    label: const Text("Chọn thêm"),
-                    style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        foregroundColor: const Color(0xFF2211C2),
-                        side: const BorderSide(color: Color(0xFF2211C2)),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15))))),
-            const SizedBox(width: 10),
-            Expanded(
-                flex: 1,
-                child: OutlinedButton.icon(
-                    onPressed: _importFromExcel,
-                    icon: const Icon(Icons.table_view_rounded),
-                    label: const Text("Excel"),
-                    style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        foregroundColor: Colors.green,
-                        side: const BorderSide(color: Colors.green),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15))))),
-          ],
-        ),
+        const SizedBox(height: 20),
+        // --- UI MỚI ĐÃ ĐƯỢC TÍCH HỢP TẠI ĐÂY ---
+        _buildActionGrid(),
       ],
+    );
+  }
+
+  // Hàm vẽ thanh công cụ 4 tính năng
+  Widget _buildActionGrid() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.grey.shade100),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          _quickActionItem(
+              Icons.list_alt_rounded,
+              "Danh sách",
+              const Color(0xFFF0EFFF),
+              const Color(0xFF2211C2),
+              _showProductSelectionSheet),
+          _quickActionItem(Icons.table_view_rounded, "Excel",
+              const Color(0xFFE8F5E9), Colors.green, _importFromExcel),
+          _quickActionItem(
+              Icons.camera_alt_rounded,
+              "Máy ảnh",
+              const Color(0xFFFFECB3),
+              Colors.orange,
+              () => _handleOCRImport(ImageSource.camera)),
+          _quickActionItem(
+              Icons.photo_library_rounded,
+              "Thư viện",
+              const Color(0xFFE3F2FD),
+              Colors.blue,
+              () => _handleOCRImport(ImageSource.gallery)),
+        ],
+      ),
+    );
+  }
+
+  // Widget con cho từng nút Icon + Nhãn
+  Widget _quickActionItem(IconData icon, String label, Color bgColor,
+      Color iconColor, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(15),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: iconColor.withOpacity(0.1),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                )
+              ],
+            ),
+            child: Icon(icon, color: iconColor, size: 28),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey[800],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
