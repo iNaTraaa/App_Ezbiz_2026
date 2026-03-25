@@ -15,13 +15,13 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
   final OrderHistoryController orderController =
       Get.find<OrderHistoryController>();
 
-  // Bỏ số 0 thập phân ở cuối cho gọn gàng
   final _currencyFormat =
       NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
 
-  // Cố định thuế suất cho mô hình Tiệm Tạp Hóa (Phân phối hàng hóa)
+  // Cố định thuế suất theo quy định mới của bạn
   final double vatRate = 0.01; // Thuế GTGT: 1%
   final double pitRate = 0.005; // Thuế TNCN: 0.5%
+  final double taxThreshold = 500000000; // Ngưỡng 500 triệu
 
   // --- LOGIC TÍNH TOÁN DOANH THU NĂM ---
   double get _yearlyRevenue {
@@ -55,8 +55,8 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
         // Lấy doanh thu cả năm nay
         double yearlyRev = _yearlyRevenue;
 
-        // Theo luật: Doanh thu năm <= 100 triệu thì miễn thuế
-        bool isTaxExempt = yearlyRev <= 100000000;
+        // Cập nhật: Doanh thu dưới 500 triệu được miễn thuế
+        bool isTaxExempt = yearlyRev < taxThreshold;
 
         return SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -67,7 +67,7 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
               _buildBusinessModelInfo(),
               const SizedBox(height: 20),
 
-              // thanh tiến trình doanh thu
+              // thanh tiến trình doanh thu (Cập nhật mốc 500tr)
               _buildYearlyProgressCard(yearlyRev, isTaxExempt),
               const SizedBox(height: 20),
 
@@ -79,9 +79,10 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
 
               const SizedBox(height: 20),
 
-              // // LỆ PHÍ MÔN BÀI
-              // _buildLicenseFeeCard(yearlyRev),
-              // const SizedBox(height: 40),
+              // Dòng lưu ý mới thêm vào
+              _buildImportantNote(),
+
+              const SizedBox(height: 40),
             ],
           ),
         );
@@ -89,7 +90,7 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
     );
   }
 
-  // Thẻ thông tin Mô hình Tạp hóa
+  // Thẻ thông tin Mô hình Tạp hóa (Cập nhật text thuế suất)
   Widget _buildBusinessModelInfo() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -106,14 +107,14 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: const [
-                Text("Mô hình: Tiệm Tạp Hóa",
+                Text("Mô hình: Hộ Kinh Doanh",
                     style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                         color: Color(0xFF3F51B5))),
                 SizedBox(height: 4),
                 Text(
-                    "Thuế suất áp dụng: 1.5% trên doanh thu\n(Bao gồm 1% GTGT & 0.5% TNCN)",
+                    "Thuế suất: 1% GTGT toàn bộ doanh thu\n& 0.5% TNCN trên phần vượt 500tr",
                     style: TextStyle(fontSize: 12, color: Colors.black87)),
               ],
             ),
@@ -123,9 +124,9 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
     );
   }
 
-  // Card hiển thị mốc 100 triệu
+  // Card hiển thị mốc 500 triệu
   Widget _buildYearlyProgressCard(double yearlyRev, bool isTaxExempt) {
-    double progress = (yearlyRev / 100000000).clamp(0.0, 1.0);
+    double progress = (yearlyRev / taxThreshold).clamp(0.0, 1.0);
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -153,7 +154,7 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
                       fontWeight: FontWeight.bold,
                       fontSize: 18,
                       color: isTaxExempt ? Colors.green : Colors.red)),
-              const Text("100.000.000 ₫",
+              const Text("500.000.000 ₫",
                   style: TextStyle(
                       fontWeight: FontWeight.bold, color: Colors.grey)),
             ],
@@ -173,7 +174,7 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
           Text(
             isTaxExempt
                 ? " Chúc mừng! Bạn đang trong mốc được Miễn Thuế GTGT và TNCN."
-                : "Doanh thu đã vượt 100 triệu/năm. Bạn bắt đầu phải nộp thuế.",
+                : "Doanh thu đã vượt 500 triệu/năm. Bạn bắt đầu phải nộp thuế.",
             style: TextStyle(
                 fontSize: 13,
                 fontStyle: FontStyle.italic,
@@ -184,10 +185,12 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
     );
   }
 
-  // Card tính tổng thuế theo năm
+  // Card tính tổng thuế theo công thức mới
   Widget _buildYearlyTaxCard(double yearlyRev) {
+    // Thuế GTGT: Doanh thu * 1%
     double vatAmount = yearlyRev * vatRate;
-    double pitAmount = yearlyRev * pitRate;
+    // Thuế TNCN: (Doanh thu - 500tr) * 0.5%
+    double pitAmount = (yearlyRev - taxThreshold) * pitRate;
     double totalTax = vatAmount + pitAmount;
 
     return Container(
@@ -215,7 +218,6 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
                   fontSize: 13,
                   fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          // Dùng FittedBox để số tiền thuế lớn không bị tràn dòng
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -228,11 +230,11 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
           const SizedBox(height: 15),
           const Divider(color: Colors.white30),
           const SizedBox(height: 10),
-          _taxRowItem("Doanh thu tính thuế năm:", yearlyRev, Colors.white),
+          _taxRowItem("Doanh thu năm:", yearlyRev, Colors.white),
           const SizedBox(height: 8),
           _taxRowItem("Thuế GTGT (1%):", vatAmount, Colors.white70),
           const SizedBox(height: 8),
-          _taxRowItem("Thuế TNCN (0.5%):", pitAmount, Colors.white70),
+          _taxRowItem("Thuế TNCN (0.5% phần vượt):", pitAmount, Colors.white70),
         ],
       ),
     );
@@ -250,7 +252,7 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
     );
   }
 
-  // Card thông báo miễn thuế (Hiện khi chưa vượt 100tr)
+  // Card thông báo miễn thuế (Cập nhật mốc 500tr)
   Widget _buildExemptMessageCard() {
     return Container(
       padding: const EdgeInsets.all(20),
@@ -265,7 +267,7 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
           SizedBox(width: 15),
           Expanded(
             child: Text(
-              "Năm nay bạn không cần nộp thuế do tổng doanh thu chưa vượt mức 100 triệu VNĐ.",
+              "Năm nay bạn không cần nộp thuế do tổng doanh thu chưa vượt mức 500 triệu VNĐ.",
               style: TextStyle(
                   color: Colors.green,
                   fontSize: 13,
@@ -277,61 +279,17 @@ class _TaxEstimationPageState extends State<TaxEstimationPage> {
     );
   }
 
-  // Card Lệ phí môn bài
-  Widget _buildLicenseFeeCard(double yearlyRev) {
-    String feeText = "Miễn phí";
-    Color feeColor = Colors.green;
-
-    if (yearlyRev > 500000000) {
-      feeText = "1.000.000 ₫ / năm";
-      feeColor = Colors.red;
-    } else if (yearlyRev > 300000000) {
-      feeText = "500.000 ₫ / năm";
-      feeColor = Colors.orange;
-    } else if (yearlyRev > 100000000) {
-      feeText = "300.000 ₫ / năm";
-      feeColor = const Color(0xFF2211C2);
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4))
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-                color: Colors.amber.shade100, shape: BoxShape.circle),
-            child: Icon(Icons.account_balance_wallet,
-                color: Colors.amber.shade800),
-          ),
-          const SizedBox(width: 15),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text("Dự kiến Lệ phí Môn bài",
-                    style:
-                        TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(height: 4),
-                Text(feeText,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                        color: feeColor)),
-              ],
-            ),
-          )
-        ],
+  // Widget hiển thị dòng lưu ý cuối trang
+  Widget _buildImportantNote() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 4.0),
+      child: Text(
+        "Lưu ý: Kết quả trên áp dụng cho nghĩa vụ thuế kinh doanh cốt lõi. Số tiền chưa bao gồm nghĩa vụ bảo hiểm/thuế của người lao động và các loại thuế hàng hóa đặc thù nếu nhập khẩu trực tiếp",
+        style: TextStyle(
+          fontSize: 12,
+          color: Colors.grey,
+          fontStyle: FontStyle.italic,
+        ),
       ),
     );
   }

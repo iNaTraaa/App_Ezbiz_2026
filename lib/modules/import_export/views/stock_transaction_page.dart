@@ -1,5 +1,8 @@
 import 'dart:io';
 import 'package:ezbiz/core/utils/currency_format.dart';
+import 'package:ezbiz/core/utils/ocr_service.dart';
+import 'package:ezbiz/core/utils/ocr_result_model.dart';
+import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:ezbiz/modules/import_export/controllers/transaction_controller.dart';
@@ -11,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:excel/excel.dart' as ex;
+import 'package:image_picker/image_picker.dart';
 
 class StockItem {
   final Product product;
@@ -30,6 +34,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
   final ProductController _productController = ProductController();
   final TransactionController _transactionController = TransactionController();
   final TextEditingController _noteController = TextEditingController();
+  final OcrService _ocrService = OcrService();
 
   final List<StockItem> _selectedItems = [];
 
@@ -42,7 +47,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
     super.initState();
     final args = Get.arguments;
     if (args is Product) {
-      _addItemToCart(args);
+      _addItemToCartFromExcel(args, 1);
     }
   }
 
@@ -52,19 +57,23 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
       item.qtyController.dispose();
     }
     _noteController.dispose();
+    _ocrService.dispose();
     super.dispose();
   }
 
-  void _addItemToCart(Product p) {
-    bool exists = _selectedItems.any((item) => item.product.id == p.id);
-    if (exists) return;
-
-    var controller = TextEditingController(text: "1");
-    controller.addListener(_calculateTotal);
-
-    setState(() {
-      _selectedItems.add(StockItem(product: p, qtyController: controller));
-    });
+  void _addItemToCartFromExcel(Product p, int qty) {
+    int index = _selectedItems.indexWhere((item) => item.product.id == p.id);
+    if (index != -1) {
+      int currentQty =
+          int.tryParse(_selectedItems[index].qtyController.text) ?? 0;
+      _selectedItems[index].qtyController.text = (currentQty + qty).toString();
+    } else {
+      var controller = TextEditingController(text: qty.toString());
+      controller.addListener(_calculateTotal);
+      setState(() {
+        _selectedItems.add(StockItem(product: p, qtyController: controller));
+      });
+    }
     _calculateTotal();
   }
 
@@ -89,128 +98,343 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
     });
   }
 
+  void _showAddOptionsSheet() {
+    Get.bottomSheet(
+      isScrollControlled: true,
+      Container(
+        constraints: BoxConstraints(
+          maxHeight: Get.height * 0.8,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 12),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text("Thêm sản phẩm vào phiếu",
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 15),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFF0EFFF),
+                  child: Icon(Icons.list_alt_rounded, color: Color(0xFF2211C2)),
+                ),
+                title: const Text("Chọn từ danh sách hàng hóa",
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text("Chọn thủ công các món có sẵn trong kho"),
+                onTap: () {
+                  Get.back();
+                  _showProductSelectionSheet();
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFE8F5E9),
+                  child: Icon(Icons.table_view_rounded, color: Colors.green),
+                ),
+                title: const Text("Nhập hàng từ file Excel",
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text("Tải lên danh sách hàng loạt nhanh chóng"),
+                onTap: () {
+                  Get.back();
+                  _importFromExcel();
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFFFECB3),
+                  child: Icon(Icons.camera_alt_rounded, color: Colors.orange),
+                ),
+                title: const Text("Quét hóa đơn (Máy ảnh)",
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text("Chụp hóa đơn mới để nhập dữ liệu"),
+                onTap: () {
+                  Get.back();
+                  _handleOCRImport(ImageSource.camera);
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFE3F2FD),
+                  child: Icon(Icons.photo_library_rounded, color: Colors.blue),
+                ),
+                title: const Text("Quét hóa đơn (Thư viện)",
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text("Chọn ảnh hóa đơn từ bộ sưu tập"),
+                onTap: () {
+                  Get.back();
+                  _handleOCRImport(ImageSource.gallery);
+                },
+              ),
+              const SizedBox(height: 30),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleOCRImport(ImageSource source) async {
+    try {
+      // Đã cập nhật: Thêm context: context để hỗ trợ thư viện Croppy
+      List<OcrProductResult> scannedItems = await _ocrService
+          .scanStructuredInvoice(context: context, source: source);
+      if (scannedItems.isEmpty) return;
+
+      setState(() => _isLoading = true);
+      List<Product> currentProducts = await _productController.products.first;
+      final SupplierController _supplierController = SupplierController();
+      List<Map<String, dynamic>> newProductsPending = [];
+
+      for (var item in scannedItems) {
+        var matched = currentProducts.firstWhereOrNull((p) =>
+            p.name.toLowerCase() == item.name.toLowerCase() ||
+            (item.sku.isNotEmpty &&
+                p.sku.toLowerCase() == item.sku.toLowerCase()));
+
+        if (matched == null) {
+          if (_transactionType == 'import') {
+            newProductsPending.add({
+              'name': item.name,
+              'sku': item.sku,
+              'price': item.price,
+              'qty': item.quantity,
+              'supplier': 'NCC AI Scan'
+            });
+          }
+        } else {
+          _addItemToCartFromExcel(matched, item.quantity);
+        }
+      }
+
+      setState(() => _isLoading = false);
+      if (newProductsPending.isNotEmpty) {
+        _confirmCreateNewProducts(newProductsPending, _supplierController);
+      }
+    } catch (e) {
+      setState(() => _isLoading = false);
+      Get.snackbar("Lỗi", "Không thể xử lý ảnh: $e");
+    }
+  }
+
   Future<void> _importFromExcel() async {
     try {
       FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['xlsx', 'xls'],
       );
+      if (result == null) return;
 
-      if (result != null) {
-        setState(() => _isLoading = true);
+      setState(() => _isLoading = true);
+      var bytes = File(result.files.single.path!).readAsBytesSync();
+      var excel = ex.Excel.decodeBytes(bytes);
+      List<Product> currentProducts = await _productController.products.first;
+      final SupplierController _supplierController = SupplierController();
+      List<Map<String, dynamic>> newProductsPending = [];
+      List<String> failedExports = [];
 
-        var bytes = File(result.files.single.path!).readAsBytesSync();
-        var excel = ex.Excel.decodeBytes(bytes);
-        final allProducts = await _productController.products.first;
+      for (var table in excel.tables.keys) {
+        var sheet = excel.tables[table]!;
+        if (sheet.maxRows < 1) continue;
+        int colName = -1,
+            colQty = -1,
+            colSupplier = -1,
+            colSku = -1,
+            colPrice = -1;
+        var headerRow = sheet.rows[0];
+        for (int i = 0; i < headerRow.length; i++) {
+          String cellVal =
+              headerRow[i]?.value?.toString().toLowerCase().trim() ?? "";
+          if (cellVal.contains("tên") || cellVal.contains("product"))
+            colName = i;
+          if (cellVal.contains("lượng") ||
+              cellVal.contains("qty") ||
+              cellVal.contains("sl")) colQty = i;
+          if (cellVal.contains("cung cấp") ||
+              cellVal.contains("ncc") ||
+              cellVal.contains("supplier")) colSupplier = i;
+          if (cellVal.contains("sku") || cellVal.contains("mã")) colSku = i;
+          if (cellVal.contains("giá") || cellVal.contains("price"))
+            colPrice = i;
+        }
 
-        int successCount = 0;
-        int failCount = 0;
+        if (colName == -1 || colQty == -1) {
+          Get.snackbar(
+              "Lỗi file", "Không tìm thấy cột 'Tên sản phẩm' hoặc 'Số lượng'");
+          setState(() => _isLoading = false);
+          return;
+        }
 
-        for (var table in excel.tables.keys) {
-          var sheet = excel.tables[table]!;
-          for (int i = 1; i < sheet.maxRows; i++) {
-            var row = sheet.rows[i];
-            if (row.isEmpty) continue;
+        for (int i = 1; i < sheet.maxRows; i++) {
+          var row = sheet.rows[i];
+          if (row.isEmpty || row[colName] == null) continue;
+          String name = row[colName]?.value?.toString().trim() ?? "";
+          int qty = int.tryParse(row[colQty]
+                      ?.value
+                      ?.toString()
+                      .replaceAll(RegExp(r'\.0$'), '') ??
+                  "0") ??
+              0;
+          String supplier = colSupplier != -1
+              ? (row[colSupplier]?.value?.toString().trim() ?? "NCC Lẻ")
+              : "NCC Lẻ";
+          String sku =
+              colSku != -1 ? (row[colSku]?.value?.toString().trim() ?? "") : "";
+          double price = colPrice != -1
+              ? (double.tryParse(row[colPrice]?.value?.toString() ?? "0") ??
+                  0.0)
+              : 0.0;
 
-            String identify = row[0]?.value?.toString().trim() ?? "";
-            String qtyString =
-                row[1]?.value?.toString().replaceAll(RegExp(r'\.0$'), '') ??
-                    "0";
-            int qty = int.tryParse(qtyString) ?? 0;
+          if (name.isNotEmpty && qty > 0) {
+            var matchedProduct = currentProducts.firstWhereOrNull((p) =>
+                (p.sku.toLowerCase() == name.toLowerCase()) ||
+                (p.name.toLowerCase() == name.toLowerCase()) ||
+                (sku.isNotEmpty && p.sku.toLowerCase() == sku.toLowerCase()));
 
-            if (identify.isNotEmpty && qty > 0) {
-              var matchedProduct = allProducts.firstWhereOrNull((p) =>
-                  (p.sku?.toLowerCase() == identify.toLowerCase()) ||
-                  (p.name.toLowerCase() == identify.toLowerCase()));
-
-              if (matchedProduct != null) {
-                bool exists = _selectedItems
-                    .any((item) => item.product.id == matchedProduct.id);
-                if (!exists) {
-                  var controller = TextEditingController(text: qty.toString());
-                  controller.addListener(_calculateTotal);
-                  _selectedItems.add(StockItem(
-                      product: matchedProduct, qtyController: controller));
-                  successCount++;
-                } else {
-                  // Cập nhật số lượng nếu đã tồn tại trong danh sách
-                  var existingItem = _selectedItems.firstWhere(
-                      (item) => item.product.id == matchedProduct.id);
-                  int currentQty =
-                      int.tryParse(existingItem.qtyController.text) ?? 0;
-                  existingItem.qtyController.text =
-                      (currentQty + qty).toString();
-                  successCount++;
-                }
-              } else {
-                failCount++;
+            if (matchedProduct == null) {
+              if (_transactionType == 'export')
+                failedExports.add(name);
+              else
+                newProductsPending.add({
+                  'name': name,
+                  'supplier': supplier,
+                  'sku': sku,
+                  'price': price,
+                  'qty': qty
+                });
+            } else {
+              await _supplierController.findOrCreateSupplier(supplier);
+              if (price > 0 &&
+                  matchedProduct.price != price &&
+                  _transactionType == 'import') {
+                matchedProduct.price = price;
+                await _productController.updateProduct(matchedProduct);
               }
+              _addItemToCartFromExcel(matchedProduct, qty);
             }
           }
         }
-        _calculateTotal();
-        setState(() => _isLoading = false);
-
-        Get.snackbar(
-          "Hoàn tất",
-          "Đã thêm $successCount món từ Excel.${failCount > 0 ? '\nBỏ qua $failCount món không có trong kho.' : ''}",
-          backgroundColor: successCount > 0 ? Colors.green : Colors.orange,
-          colorText: Colors.white,
-          duration: const Duration(seconds: 4),
-        );
       }
+      setState(() => _isLoading = false);
+      if (failedExports.isNotEmpty) {
+        Get.dialog(AlertDialog(
+          title:
+              const Text("Lỗi xuất kho", style: TextStyle(color: Colors.red)),
+          content: Text("Không tìm thấy: ${failedExports.join(', ')}"),
+          actions: [
+            TextButton(
+                onPressed: () => Get.back(), child: const Text("Đã hiểu"))
+          ],
+        ));
+      }
+      if (newProductsPending.isNotEmpty)
+        _confirmCreateNewProducts(newProductsPending, _supplierController);
     } catch (e) {
       setState(() => _isLoading = false);
-      Get.snackbar("Lỗi", "Không thể đọc file: $e",
-          backgroundColor: Colors.red, colorText: Colors.white);
+      Get.snackbar("Lỗi", "Lỗi xử lý: $e");
     }
   }
 
-  void _handleConfirm() async {
-    if (_selectedItems.isEmpty) {
-      Get.snackbar("Lỗi", "Phiếu đang trống",
-          backgroundColor: Colors.orange, colorText: Colors.white);
-      return;
-    }
+  void _confirmCreateNewProducts(List<Map<String, dynamic>> pendingList,
+      SupplierController supplierController) {
+    Get.dialog(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text("Phát hiện ${pendingList.length} sản phẩm mới"),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                  "Những sản phẩm này chưa có trong kho. Bạn có muốn tự động tạo không?"),
+              const SizedBox(height: 10),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: pendingList.length > 5 ? 5 : pendingList.length,
+                  itemBuilder: (context, index) => Text(
+                      "• ${pendingList[index]['name']}",
+                      style: const TextStyle(
+                          fontSize: 13, color: Colors.blueGrey)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Get.back(), child: const Text("Bỏ qua")),
+          ElevatedButton(
+            onPressed: () async {
+              Get.back();
+              setState(() => _isLoading = true);
+              for (var item in pendingList) {
+                await supplierController.findOrCreateSupplier(item['supplier']);
+                Product newP = await _productController.createQuickProduct(
+                    name: item['name'],
+                    supplierName: item['supplier'],
+                    sku: item['sku'],
+                    price: item['price']);
+                _addItemToCartFromExcel(newP, item['qty']);
+              }
+              setState(() => _isLoading = false);
+            },
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2211C2),
+                foregroundColor: Colors.white),
+            child: const Text("Tạo ngay"),
+          )
+        ],
+      ),
+      barrierDismissible: false,
+    );
+  }
 
+  void _handleConfirm() async {
+    if (_selectedItems.isEmpty) return;
     for (var item in _selectedItems) {
       int qty = int.tryParse(item.qtyController.text) ?? 0;
-      if (qty <= 0) {
-        Get.snackbar("Lỗi", "Số lượng ${item.product.name} không hợp lệ",
-            backgroundColor: Colors.orange, colorText: Colors.white);
-        return;
-      }
+      if (qty <= 0) return;
       if (_transactionType == 'export' && qty > item.product.stock) {
         Get.snackbar("Lỗi", "Kho không đủ ${item.product.name}",
             backgroundColor: Colors.redAccent, colorText: Colors.white);
         return;
       }
     }
-
     setState(() => _isLoading = true);
-
     try {
       String timeStr = DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now());
       String finalNote = _noteController.text.isEmpty
           ? "${_transactionType == 'import' ? 'Nhập hàng' : 'Xuất hàng'} - $timeStr"
           : _noteController.text;
-
       for (var item in _selectedItems) {
         int qty = int.tryParse(item.qtyController.text) ?? 0;
         await _transactionController.processStockChange(
-          product: item.product,
-          quantity: qty,
-          type: _transactionType,
-          note: finalNote,
-        );
+            product: item.product,
+            quantity: qty,
+            type: _transactionType,
+            note: finalNote);
       }
-
       Get.back();
-      Get.snackbar("Thành công", "Đã lưu phiếu giao dịch",
-          backgroundColor: Colors.green, colorText: Colors.white);
     } catch (e) {
-      Get.snackbar("Lỗi", "Giao dịch thất bại: $e",
-          backgroundColor: Colors.red, colorText: Colors.white);
+      Get.snackbar("Lỗi", "Giao dịch thất bại: $e");
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -247,20 +471,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
                       children: [
                         _buildTypeSelector(),
                         const SizedBox(height: 30),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _buildSectionTitle("Danh sách sản phẩm"),
-                            // Nút Excel thu nhỏ cạnh tiêu đề
-                            // if (_selectedItems.isNotEmpty)
-                            //   IconButton(
-                            //     onPressed: _importFromExcel,
-                            //     icon: const Icon(Icons.table_view_rounded,
-                            //         color: Colors.green),
-                            //     tooltip: "Thêm từ Excel",
-                            //   ),
-                          ],
-                        ),
+                        _buildSectionTitle("Danh sách sản phẩm"),
                         _buildSelectedItemsList(),
                         const SizedBox(height: 25),
                         _buildSectionTitle("Thông tin chung"),
@@ -282,48 +493,33 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
     if (_selectedItems.isEmpty) {
       return Material(
         color: Colors.transparent,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 20),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF4F4F6),
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: Colors.grey.shade300, width: 1),
-          ),
-          child: Column(
-            children: [
-              const Icon(Icons.inventory_2_outlined,
-                  color: Colors.grey, size: 50),
-              const SizedBox(height: 12),
-              const Text("Phiếu đang trống",
-                  style: TextStyle(
-                      color: Colors.grey,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w500)),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ElevatedButton.icon(
-                    onPressed: _showProductSelectionSheet,
-                    icon: const Icon(Icons.search, size: 18),
-                    label: const Text("Chọn sản phẩm"),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2211C2),
-                        foregroundColor: Colors.white),
-                  ),
-                  const SizedBox(width: 5),
-                  OutlinedButton.icon(
-                    onPressed: _importFromExcel,
-                    icon: const Icon(Icons.file_upload_outlined, size: 18),
-                    label: const Text("Từ Excel"),
-                    style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.green,
-                        side: const BorderSide(color: Colors.green)),
-                  ),
-                ],
-              )
-            ],
+        child: InkWell(
+          onTap: _showAddOptionsSheet,
+          borderRadius: BorderRadius.circular(15),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF4F4F6),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: Colors.grey.shade300, width: 1),
+            ),
+            child: Column(
+              children: const [
+                Icon(Icons.add_circle_outline_rounded,
+                    color: Color(0xFF2211C2), size: 50),
+                SizedBox(height: 12),
+                Text("Phiếu đang trống",
+                    style: TextStyle(
+                        color: Colors.black87,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold)),
+                SizedBox(height: 8),
+                Text("Chạm để chọn sản phẩm hoặc nhập từ Excel/AI",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.grey, fontSize: 13)),
+              ],
+            ),
           ),
         ),
       );
@@ -418,41 +614,33 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
           },
         ),
         const SizedBox(height: 15),
-
-        // Hàng chứa 2 nút bấm: Thủ công & Excel
         Row(
           children: [
             Expanded(
-              flex: 2,
-              child: OutlinedButton.icon(
-                onPressed: _showProductSelectionSheet,
-                icon: const Icon(Icons.add_circle_outline),
-                label: const Text("Chọn thêm"),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  foregroundColor: const Color(0xFF2211C2),
-                  side: const BorderSide(color: Color(0xFF2211C2)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15)),
-                ),
-              ),
-            ),
+                flex: 2,
+                child: OutlinedButton.icon(
+                    onPressed: _showProductSelectionSheet,
+                    icon: const Icon(Icons.add_circle_outline),
+                    label: const Text("Chọn thêm"),
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        foregroundColor: const Color(0xFF2211C2),
+                        side: const BorderSide(color: Color(0xFF2211C2)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15))))),
             const SizedBox(width: 10),
             Expanded(
-              flex: 1,
-              child: OutlinedButton.icon(
-                onPressed: _importFromExcel,
-                icon: const Icon(Icons.table_view_rounded),
-                label: const Text("Excel"),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  foregroundColor: Colors.green,
-                  side: const BorderSide(color: Colors.green),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15)),
-                ),
-              ),
-            ),
+                flex: 1,
+                child: OutlinedButton.icon(
+                    onPressed: _importFromExcel,
+                    icon: const Icon(Icons.table_view_rounded),
+                    label: const Text("Excel"),
+                    style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        foregroundColor: Colors.green,
+                        side: const BorderSide(color: Colors.green),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15))))),
           ],
         ),
       ],
@@ -463,60 +651,52 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -5))
-        ],
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-      ),
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 10,
+                offset: const Offset(0, -5))
+          ],
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(30))),
       child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text("Tổng (${_selectedItems.length} món):",
-                    style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey)),
-                Text(CurrencyFormat.format(_totalValue),
-                    style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: _transactionType == 'import'
-                            ? Colors.green
-                            : Colors.orange)),
-              ],
-            ),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text("Tổng (${_selectedItems.length} món):",
+                  style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey)),
+              Text(CurrencyFormat.format(_totalValue),
+                  style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: _transactionType == 'import'
+                          ? Colors.green
+                          : Colors.orange))
+            ]),
             const SizedBox(height: 15),
             SizedBox(
-              width: double.infinity,
-              height: 55,
-              child: ElevatedButton(
-                onPressed: _handleConfirm,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _transactionType == 'import'
-                      ? Colors.green
-                      : Colors.orange,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15)),
-                ),
-                child: Text(
-                  _transactionType == 'import'
-                      ? "Xác nhận nhập kho"
-                      : "Xác nhận xuất kho",
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
+                width: double.infinity,
+                height: 55,
+                child: ElevatedButton(
+                    onPressed: _handleConfirm,
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: _transactionType == 'import'
+                            ? Colors.green
+                            : Colors.orange,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15))),
+                    child: Text(
+                        _transactionType == 'import'
+                            ? "Xác nhận nhập kho"
+                            : "Xác nhận xuất kho",
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold)))),
           ],
         ),
       ),
@@ -529,7 +709,6 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
     final TextEditingController searchController = TextEditingController();
     Set<String> tempSelectedIds =
         _selectedItems.map((item) => item.product.id).toSet();
-
     Get.bottomSheet(
       isScrollControlled: true,
       StatefulBuilder(
@@ -553,15 +732,14 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
                       TextField(
                         controller: searchController,
                         decoration: InputDecoration(
-                          hintText: "Tìm tên hoặc SKU...",
-                          prefixIcon: const Icon(Icons.search,
-                              color: Color(0xFF2211C2)),
-                          filled: true,
-                          fillColor: Colors.grey[100],
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(15),
-                              borderSide: BorderSide.none),
-                        ),
+                            hintText: "Tìm tên hoặc SKU...",
+                            prefixIcon: const Icon(Icons.search,
+                                color: Color(0xFF2211C2)),
+                            filled: true,
+                            fillColor: Colors.grey[100],
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(15),
+                                borderSide: BorderSide.none)),
                         onChanged: (value) {
                           setSheetState(() {
                             filteredProducts = allProducts
@@ -580,65 +758,63 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
                   ),
                 ),
                 Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    children: filteredProducts.map((p) {
-                      bool isChecked = tempSelectedIds.contains(p.id);
-                      return CheckboxListTile(
-                        value: isChecked,
-                        activeColor: const Color(0xFF2211C2),
-                        onChanged: (val) => setSheetState(() => val == true
-                            ? tempSelectedIds.add(p.id)
-                            : tempSelectedIds.remove(p.id)),
-                        secondary: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: DisplayImage(
-                                imageUrl: p.imageUrl, width: 45, height: 45)),
-                        title: Text(p.name,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(
-                            "Tồn: ${p.stock} | ${CurrencyFormat.format(p.price)}"),
-                      );
-                    }).toList(),
-                  ),
-                ),
+                    child: ListView(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        children: filteredProducts.map((p) {
+                          bool isChecked = tempSelectedIds.contains(p.id);
+                          return CheckboxListTile(
+                              value: isChecked,
+                              activeColor: const Color(0xFF2211C2),
+                              onChanged: (val) => setSheetState(() =>
+                                  val == true
+                                      ? tempSelectedIds.add(p.id)
+                                      : tempSelectedIds.remove(p.id)),
+                              secondary: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: DisplayImage(
+                                      imageUrl: p.imageUrl,
+                                      width: 45,
+                                      height: 45)),
+                              title: Text(p.name,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600)),
+                              subtitle: Text(
+                                  "Tồn: ${p.stock} | ${CurrencyFormat.format(p.price)}"));
+                        }).toList())),
                 Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          _selectedItems.removeWhere((item) =>
-                              !tempSelectedIds.contains(item.product.id));
-                          for (var id in tempSelectedIds) {
-                            if (!_selectedItems
-                                .any((item) => item.product.id == id)) {
-                              Product p =
-                                  allProducts.firstWhere((p) => p.id == id);
-                              var ctrl = TextEditingController(text: "1");
-                              ctrl.addListener(_calculateTotal);
-                              _selectedItems.add(
-                                  StockItem(product: p, qtyController: ctrl));
-                            }
-                          }
-                        });
-                        _calculateTotal();
-                        Get.back();
-                      },
-                      style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2211C2),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12))),
-                      child: Text("Xác nhận (${tempSelectedIds.length} món)",
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                )
+                    padding: const EdgeInsets.all(20),
+                    child: SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton(
+                            onPressed: () {
+                              setState(() {
+                                _selectedItems.removeWhere((item) =>
+                                    !tempSelectedIds.contains(item.product.id));
+                                for (var id in tempSelectedIds) {
+                                  if (!_selectedItems
+                                      .any((item) => item.product.id == id)) {
+                                    Product p = allProducts
+                                        .firstWhere((p) => p.id == id);
+                                    var ctrl = TextEditingController(text: "1");
+                                    ctrl.addListener(_calculateTotal);
+                                    _selectedItems.add(StockItem(
+                                        product: p, qtyController: ctrl));
+                                  }
+                                }
+                              });
+                              _calculateTotal();
+                              Get.back();
+                            },
+                            style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF2211C2),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12))),
+                            child: Text(
+                                "Xác nhận (${tempSelectedIds.length} món)",
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold))))),
               ],
             ),
           );
@@ -648,33 +824,28 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
   }
 
   Widget _buildTypeSelector() {
-    return Row(
-      children: [
-        _typeButton("Nhập kho", 'import', Colors.green),
-        const SizedBox(width: 15),
-        _typeButton("Xuất kho", 'export', Colors.orange),
-      ],
-    );
+    return Row(children: [
+      _typeButton("Nhập kho", 'import', Colors.green),
+      const SizedBox(width: 15),
+      _typeButton("Xuất kho", 'export', Colors.orange)
+    ]);
   }
 
   Widget _typeButton(String label, String type, Color color) {
     bool isSelected = _transactionType == type;
     return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _transactionType = type),
-        child: Container(
-          height: 50,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-              color: isSelected ? color : const Color(0xFFF2F0F5),
-              borderRadius: BorderRadius.circular(15)),
-          child: Text(label,
-              style: TextStyle(
-                  color: isSelected ? Colors.white : Colors.grey,
-                  fontWeight: FontWeight.bold)),
-        ),
-      ),
-    );
+        child: GestureDetector(
+            onTap: () => setState(() => _transactionType = type),
+            child: Container(
+                height: 50,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: isSelected ? color : const Color(0xFFF2F0F5),
+                    borderRadius: BorderRadius.circular(15)),
+                child: Text(label,
+                    style: TextStyle(
+                        color: isSelected ? Colors.white : Colors.grey,
+                        fontWeight: FontWeight.bold)))));
   }
 
   Widget _buildSectionTitle(String title) => Padding(
