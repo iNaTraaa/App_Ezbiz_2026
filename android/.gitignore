@@ -6,6 +6,14 @@ gradle-wrapper.jar
 /local.properties
 GeneratedPluginRegistrant.java
 .cxx/
+build/
+android/app/build/
+android/.gradle/
+.dart_tool/
+
+# Các file sinh ra trong quá trình build
+*.apk
+*.aab
 
 # Remember to never publicly share your keystore.
 # See https://flutter.dev/to/reference-keystore

@@ -14,7 +14,6 @@ import 'package:get/get.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:image_picker/image_picker.dart';
 
-
 // Trang thêm sản phẩm mới vào kho - hỗ trợ quét mã vạch và chọn ảnh
 class AddProductPage extends StatefulWidget {
   const AddProductPage({super.key});
@@ -37,7 +36,7 @@ class _AddProductPageState extends State<AddProductPage> {
   final CategoryController _categoryController = CategoryController();
   // Controller cho máy quét mã vạch
   final MobileScannerController scannerController = MobileScannerController();
-  // Picker chọn ảnh từ thư viện
+  // Picker chọn ảnh
   final ImagePicker _picker = ImagePicker();
 
   // File ảnh sản phẩm đã chọn
@@ -62,10 +61,10 @@ class _AddProductPageState extends State<AddProductPage> {
     super.dispose();
   }
 
-  // Hàm chọn ảnh sản phẩm từ thư viện (giới hạn kích thước để tiết kiệm dung lượng)
-  Future<void> _pickImage() async {
+  // Hàm thực hiện lấy ảnh từ nguồn được chọn
+  Future<void> _getImage(ImageSource source) async {
     final XFile? pickedFile = await _picker.pickImage(
-      source: ImageSource.gallery,
+      source: source,
       maxWidth: 800,
       imageQuality: 50,
     );
@@ -82,7 +81,46 @@ class _AddProductPageState extends State<AddProductPage> {
     }
   }
 
-  // Hàm hiển thị bottom sheet chọn nhà cung cấp
+  // Hàm hiển thị lựa chọn: Camera hoặc Thư viện
+  void _showImageSourceSheet() {
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(10))),
+            const SizedBox(height: 15),
+            const Text("Chọn ảnh sản phẩm",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Divider(),
+            _buildPickerItem(
+                "Chụp ảnh mới", Icons.camera_alt_outlined, primaryColor, () {
+              Get.back();
+              _getImage(ImageSource.camera);
+            }),
+            _buildPickerItem(
+                "Chọn từ thư viện", Icons.photo_library_outlined, primaryColor,
+                () {
+              Get.back();
+              _getImage(ImageSource.gallery);
+            }),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // --- PICKERS (NHÀ CUNG CẤP & DANH MỤC) ---
   void _showSupplierPicker() async {
     final supplierList = await _supplierController.suppliers.first;
     _showSupplierSelectionSheet(supplierList);
@@ -138,7 +176,6 @@ class _AddProductPageState extends State<AddProductPage> {
     );
   }
 
-  // --- PICKER DANH MỤC ---
   void _showCategoryPicker() async {
     final categoryList = await _categoryController.categories.first;
     _showCategorySelectionSheet(categoryList);
@@ -295,7 +332,6 @@ class _AddProductPageState extends State<AddProductPage> {
       return;
     }
 
-    // Kiểm tra SKU duy nhất
     final sku = _skuController.text.trim();
     if (sku.isNotEmpty) {
       final isUnique = await _productController.isSkuUnique(sku);
@@ -310,19 +346,16 @@ class _AddProductPageState extends State<AddProductPage> {
     String? base64String =
         _imageFile != null ? base64Encode(_imageFile!.readAsBytesSync()) : null;
 
-    // --- XỬ LÝ FORMAT TIỀN TỆ TRƯỚC KHI LƯU ---
-    // Loại bỏ dấu chấm để lấy giá trị số thực (VD: 1.000.000 -> 1000000)
     double price =
         double.tryParse(_priceController.text.replaceAll('.', '')) ?? 0;
     int stock = int.tryParse(_stockController.text.replaceAll('.', '')) ?? 0;
-    // -------------------------------------------
 
     Product newProduct = Product(
       id: '',
       name: _nameController.text.trim(),
       sku: sku,
-      price: price, // Sử dụng biến đã xử lý
-      stock: stock, // Sử dụng biến đã xử lý
+      price: price,
+      stock: stock,
       provider: _selectedSupplierName ?? "Chưa có nhà cung cấp",
       category: _selectedCategoryName ?? "Chưa phân loại",
       description: _descController.text.trim(),
@@ -376,7 +409,8 @@ class _AddProductPageState extends State<AddProductPage> {
                       // Avatar Picker cho Sản phẩm
                       Center(
                         child: GestureDetector(
-                          onTap: _pickImage,
+                          onTap:
+                              _showImageSourceSheet, // CẬP NHẬT: Gọi menu chọn nguồn ảnh
                           child: Stack(
                             children: [
                               Container(
@@ -427,7 +461,6 @@ class _AddProductPageState extends State<AddProductPage> {
                           Icons.inventory_2_outlined,
                           isNumber: true),
 
-                      // Chọn Danh mục
                       _buildDropdownSelector(
                         label: "Danh mục sản phẩm",
                         value: _selectedCategoryName ?? "Chọn danh mục",
@@ -435,7 +468,6 @@ class _AddProductPageState extends State<AddProductPage> {
                         onTap: _showCategoryPicker,
                       ),
 
-                      // Chọn Nhà cung cấp
                       _buildDropdownSelector(
                         label: "Nhà cung cấp",
                         value: _selectedSupplierName ?? "Chọn nhà cung cấp",
@@ -449,8 +481,6 @@ class _AddProductPageState extends State<AddProductPage> {
                     ],
                   ),
                 ),
-
-          // Nút xác nhận cố định ở dưới
           if (!_isLoading)
             Positioned(
               bottom: 20,
@@ -492,14 +522,12 @@ class _AddProductPageState extends State<AddProductPage> {
         keyboardType:
             isNumber || isPhone ? TextInputType.number : TextInputType.text,
         maxLines: maxLines,
-        // Formatter
         inputFormatters: isNumber
             ? [
-                FilteringTextInputFormatter.digitsOnly, // Chỉ cho nhập số
-                Formatter(), // Tự động thêm dấu chấm
+                FilteringTextInputFormatter.digitsOnly,
+                Formatter(),
               ]
             : [],
-        // ------------------------------
         style: const TextStyle(fontWeight: FontWeight.w500),
         decoration: InputDecoration(
           labelText: label,
@@ -571,18 +599,12 @@ class Formatter extends TextInputFormatter {
     if (newValue.text.isEmpty) {
       return newValue.copyWith(text: '');
     }
-
-    // Xóa tất cả ký tự không phải số
     String valueToFormat = newValue.text.replaceAll(RegExp(r'\D'), '');
-
     if (valueToFormat.isEmpty) {
       return newValue.copyWith(text: '');
     }
-
-    // Dùng Regex để thêm dấu chấm phân cách hàng nghìn
     String newString = valueToFormat.replaceAllMapped(
         RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.');
-
     return TextEditingValue(
       text: newString,
       selection: TextSelection.collapsed(offset: newString.length),

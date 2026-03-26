@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:ezbiz/core/utils/currency_format.dart';
 import 'package:ezbiz/core/utils/ocr_service.dart';
 import 'package:ezbiz/core/utils/ocr_result_model.dart';
+import 'package:ezbiz/core/widgets/ocr/GeminiOcrService.dart';
 import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
@@ -10,11 +11,12 @@ import 'package:ezbiz/modules/warehouse/views/add_product.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart'; 
 import 'package:intl/intl.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:excel/excel.dart' as ex;
 import 'package:image_picker/image_picker.dart';
+import 'package:ezbiz/core/widgets/ocr/GeminiOcrService.dart';
 
 class StockItem {
   final Product product;
@@ -34,7 +36,7 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
   final ProductController _productController = ProductController();
   final TransactionController _transactionController = TransactionController();
   final TextEditingController _noteController = TextEditingController();
-  final OcrService _ocrService = OcrService();
+  final GeminiOcrService _ocrService = GeminiOcrService();
 
   final List<StockItem> _selectedItems = [];
 
@@ -191,12 +193,23 @@ class _StockTransactionPageState extends State<StockTransactionPage> {
   }
 
   Future<void> _handleOCRImport(ImageSource source) async {
-    try {
-      List<OcrProductResult> scannedItems = await _ocrService
-          .scanStructuredInvoice(context: context, source: source);
-      if (scannedItems.isEmpty) return;
+    final ImagePicker picker = ImagePicker();
+    final XFile? image = await picker.pickImage(source: source);
 
+    if (image == null) return;
+
+    try {
       setState(() => _isLoading = true);
+
+      // GỌI GEMINI THAY VÌ ML KIT
+      List<OcrProductResult> scannedItems =
+          await _ocrService.scanInvoiceWithGemini(File(image.path));
+
+      if (scannedItems.isEmpty) {
+        setState(() => _isLoading = false);
+        Get.snackbar("Thông báo", "Không tìm thấy dữ liệu trên hóa đơn.");
+        return;
+      }
       List<Product> currentProducts = await _productController.products.first;
       final SupplierController _supplierController = SupplierController();
 
