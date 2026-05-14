@@ -8,6 +8,7 @@ from app.auth.verify_bank import router as verify_bank_router
 from app.auth.verify_bank import router as get_bank_list_router
 from fastapi.middleware.cors import CORSMiddleware
 from app.long_term_ai.ai_profile import router as ai_profile_router
+from app.payment.generator import router as generator_router
 
 load_dotenv() 
 BANK_API_KEY = os.getenv("BANK_API_KEY")
@@ -28,6 +29,7 @@ app.include_router(transaction_router, tags=["Dịch vụ thông báo"])
 app.include_router(verify_bank_router, tags=["Dịch vụ Ngân hàng"])
 app.include_router(get_bank_list_router, tags=["Dịch vụ Ngân hàng"])
 app.include_router(ai_profile_router, tags=["Lấy AI Profile Người Dùng"])
+app.include_router(generator_router, tags=["Công cụ sinh dữ liệu mẫu"])
 #Kiểm tra credit
 @app.on_event("startup")
 async def check_credit_on_startup():
