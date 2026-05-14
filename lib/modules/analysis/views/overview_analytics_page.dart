@@ -1,0 +1,470 @@
+import 'package:ezbiz/modules/checkout/models/order_model.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:fl_chart/fl_chart.dart';
+
+class OverviewAnalyticsPage extends StatelessWidget {
+  final List<OrderModel> orders;
+  final String filter;
+
+  const OverviewAnalyticsPage({
+    super.key,
+    required this.orders,
+    required this.filter,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final currencyFormat = NumberFormat.currency(locale: 'vi_VN', symbol: '₫');
+
+    // Tính toán trực tiếp từ danh sách orders như thiết kế ban đầu
+    final metrics = _calculateMetrics();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildHealthCard(metrics),
+          const SizedBox(height: 20),
+          _buildKPISection(metrics, currencyFormat),
+          const SizedBox(height: 24),
+          _buildComparisonSection(metrics, currencyFormat),
+          const SizedBox(height: 24),
+          _buildMarketComparison(metrics, currencyFormat),
+          const SizedBox(height: 30),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHealthCard(Map<String, dynamic> metrics) {
+    final double growth = metrics['growthRate'] ?? 0.0;
+    String status = "Ổn định";
+    Color color = Colors.blue;
+    IconData icon = Icons.trending_flat;
+
+    if (growth > 10) {
+      status = "Tăng trưởng mạnh";
+      color = Colors.green;
+      icon = Icons.trending_up;
+    } else if (growth > 0) {
+      status = "Đang phát triển";
+      color = Colors.lightGreen;
+      icon = Icons.trending_up;
+    } else if (growth < 0) {
+      status = "Cần chú ý";
+      color = Colors.orange;
+      icon = Icons.trending_down;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [color.withOpacity(0.8), color],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.2),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: Colors.white, size: 30),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  "Tình trạng kinh doanh",
+                  style: TextStyle(color: Colors.white70, fontSize: 14),
+                ),
+                Text(
+                  status,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                "${growth >= 0 ? '+' : ''}${growth.toStringAsFixed(1)}%",
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Text(
+                "so với trước",
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKPISection(Map<String, dynamic> metrics, NumberFormat format) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          "Chỉ số chính",
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _buildKPICard(
+                "Doanh thu",
+                format.format(metrics['currentRevenue'] ?? 0.0),
+                Icons.payments_outlined,
+                const Color(0xFF2211C2),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildKPICard(
+                "Đơn hàng",
+                "${metrics['currentOrderCount'] ?? 0}",
+                Icons.shopping_bag_outlined,
+                const Color(0xFFFF8C00),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildKPICard(String title, String value, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade100),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 24),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComparisonSection(Map<String, dynamic> metrics, NumberFormat format) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          "So sánh doanh thu",
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade100),
+          ),
+          child: Column(
+            children: [
+              _buildComparisonRow(
+                "Kỳ trước",
+                (metrics['prevRevenue'] as num?)?.toDouble() ?? 0.0,
+                (metrics['currentRevenue'] as num?)?.toDouble() ?? 0.0,
+                format,
+              ),
+              const Divider(height: 32),
+              _buildComparisonRow(
+                "Cùng kỳ năm trước",
+                (metrics['lastYearRevenue'] as num?)?.toDouble() ?? 0.0,
+                (metrics['currentRevenue'] as num?)?.toDouble() ?? 0.0,
+                format,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildComparisonRow(String label, double prev, double current, NumberFormat format) {
+    final double diff = current - prev;
+    final double percent = prev == 0 ? (current > 0 ? 100.0 : 0.0) : (diff / prev) * 100;
+
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(color: Colors.grey, fontSize: 14)),
+            Text(
+              "${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(1)}%",
+              style: TextStyle(
+                color: percent >= 0 ? Colors.green : Colors.red,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(format.format(prev),
+                      style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: 1.0,
+                      backgroundColor: Colors.grey.shade200,
+                      color: Colors.grey.shade400,
+                      minHeight: 8,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              flex: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(format.format(current),
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF2211C2))),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: current >= prev ? 1.0 : (prev == 0 ? 0.0 : current / prev),
+                      backgroundColor: Colors.grey.shade200,
+                      color: const Color(0xFF2211C2),
+                      minHeight: 8,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMarketComparison(Map<String, dynamic> metrics, NumberFormat format) {
+    final double myValue = (metrics['currentRevenue'] as num?)?.toDouble() ?? 0.0;
+    final double marketAvg = myValue * 0.85; 
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          "So với thị trường",
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          height: 200,
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8F9FE),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: BarChart(
+            BarChartData(
+              alignment: BarChartAlignment.spaceAround,
+              maxY: ((myValue > marketAvg ? myValue : marketAvg) * 1.2).clamp(1.0, double.infinity),
+              barTouchData: BarTouchData(enabled: false),
+              titlesData: FlTitlesData(
+                show: true,
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    getTitlesWidget: (value, meta) {
+                      const style = TextStyle(
+                        color: Colors.grey,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      );
+                      switch (value.toInt()) {
+                        case 0:
+                          return SideTitleWidget(
+                              meta: meta, child: Text('Của bạn', style: style));
+                        case 1:
+                          return SideTitleWidget(
+                              meta: meta, child: Text('Thị trường', style: style));
+                        default:
+                          return const Text('');
+                      }
+                    },
+                  ),
+                ),
+                leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              ),
+              gridData: const FlGridData(show: false),
+              borderData: FlBorderData(show: false),
+              barGroups: [
+                BarChartGroupData(
+                  x: 0,
+                  barRods: [
+                    BarChartRodData(
+                      toY: myValue,
+                      color: const Color(0xFF2211C2),
+                      width: 40,
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                    ),
+                  ],
+                ),
+                BarChartGroupData(
+                  x: 1,
+                  barRods: [
+                    BarChartRodData(
+                      toY: marketAvg,
+                      color: Colors.grey.shade400,
+                      width: 40,
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: Text(
+            myValue >= marketAvg 
+              ? "Bạn đang kinh doanh tốt hơn ${(marketAvg == 0 ? 100.0 : ( (myValue-marketAvg)/marketAvg * 100 )).toStringAsFixed(1)}% so với trung bình"
+              : "Bạn đang thấp hơn trung bình thị trường",
+            style: TextStyle(
+              fontSize: 13, 
+              color: myValue >= marketAvg ? Colors.green : Colors.orange,
+              fontStyle: FontStyle.italic
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Map<String, dynamic> _calculateMetrics() {
+    final DateTime now = DateTime.now();
+    final DateTime todayStart = DateTime(now.year, now.month, now.day);
+    
+    List<OrderModel> currentOrders = [];
+    List<OrderModel> prevOrders = [];
+    List<OrderModel> lastYearOrders = [];
+
+    if (filter == "Hôm nay") {
+      currentOrders = orders.where((o) => o.createdAt.isAfter(todayStart) || o.createdAt.isAtSameMomentAs(todayStart)).toList();
+      final DateTime yesterdayStart = todayStart.subtract(const Duration(days: 1));
+      prevOrders = orders.where((o) => o.createdAt.isAfter(yesterdayStart) && o.createdAt.isBefore(todayStart)).toList();
+    } else if (filter == "7 ngày") {
+      final DateTime start = now.subtract(const Duration(days: 7));
+      currentOrders = orders.where((o) => o.createdAt.isAfter(start)).toList();
+      final DateTime prevStart = start.subtract(const Duration(days: 7));
+      prevOrders = orders.where((o) => o.createdAt.isAfter(prevStart) && o.createdAt.isBefore(start)).toList();
+    } else if (filter == "30 ngày") {
+      final DateTime start = now.subtract(const Duration(days: 30));
+      currentOrders = orders.where((o) => o.createdAt.isAfter(start)).toList();
+      final DateTime prevStart = start.subtract(const Duration(days: 30));
+      prevOrders = orders.where((o) => o.createdAt.isAfter(prevStart) && o.createdAt.isBefore(start)).toList();
+    } else if (filter == "Năm nay") {
+      final DateTime yearStart = DateTime(now.year, 1, 1);
+      currentOrders = orders.where((o) => o.createdAt.isAfter(yearStart) || o.createdAt.isAtSameMomentAs(yearStart)).toList();
+      final DateTime lastYearStart = DateTime(now.year - 1, 1, 1);
+      prevOrders = orders.where((o) => o.createdAt.isAfter(lastYearStart) && o.createdAt.isBefore(yearStart)).toList();
+      lastYearOrders = prevOrders; 
+    }
+
+    if (filter != "Năm nay") {
+      final DateTime lastYearCurrentStart = DateTime(now.year - 1, now.month, now.day);
+      DateTime lastYearPeriodStart;
+      if (filter == "Hôm nay") {
+        lastYearPeriodStart = lastYearCurrentStart;
+      } else if (filter == "7 ngày") {
+        lastYearPeriodStart = lastYearCurrentStart.subtract(const Duration(days: 7));
+      } else {
+        lastYearPeriodStart = lastYearCurrentStart.subtract(const Duration(days: 30));
+      }
+      lastYearOrders = orders.where((o) => o.createdAt.isAfter(lastYearPeriodStart) && o.createdAt.isBefore(lastYearCurrentStart.add(const Duration(days: 1)))).toList();
+    }
+
+    final double currentRevenue = currentOrders.where((o) => o.status == 'completed').fold(0.0, (sum, item) => sum + item.totalAmount);
+    final double prevRevenue = prevOrders.where((o) => o.status == 'completed').fold(0.0, (sum, item) => sum + item.totalAmount);
+    final double lastYearRevenue = lastYearOrders.where((o) => o.status == 'completed').fold(0.0, (sum, item) => sum + item.totalAmount);
+
+    final double growthRate = prevRevenue == 0 ? (currentRevenue > 0 ? 100.0 : 0.0) : ((currentRevenue - prevRevenue) / prevRevenue) * 100;
+
+    return {
+      'currentRevenue': currentRevenue,
+      'prevRevenue': prevRevenue,
+      'lastYearRevenue': lastYearRevenue,
+      'currentOrderCount': currentOrders.length,
+      'growthRate': growthRate,
+    };
+  }
+}

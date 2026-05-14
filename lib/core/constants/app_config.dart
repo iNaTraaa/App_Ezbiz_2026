@@ -1,6 +1,6 @@
 class AppConfig {
   static const String baseUrl =
-      "https://adversely-unadmonitory-diego.ngrok-free.dev";
+      "https://exemplary-unexaggerating-arron.ngrok-free.dev";
 
   static const Map<String, String> headers = {
     "Content-Type": "application/json",
