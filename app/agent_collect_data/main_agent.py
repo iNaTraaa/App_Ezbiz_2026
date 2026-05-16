@@ -1,5 +1,8 @@
-from bigquery_service import BigQueryService
-from agentBHX import get_market_prices_batch
+from .bigquery_service import BigQueryService
+from .agentBHX import get_market_prices_batch
+from fastapi import APIRouter, BackgroundTasks
+
+router = APIRouter()
 
 def run_workflow():
     bq = BigQueryService()
@@ -17,11 +20,16 @@ def run_workflow():
     print("Agent bắt đầu đi dò BachHoaXanh...")
     market_data = get_market_prices_batch(products)
 
-    # 3. Lưu kết quả về BigQuery
+    # Lưu kết quả về BigQuery
     print("Đang lưu dữ liệu thị trường về BigQuery...")
     bq.save_market_prices(market_data)
 
     print("HOÀN TẤT!")
+
+@router.post("/run-market-agent")
+async def trigger_workflow(background_tasks: BackgroundTasks):
+    background_tasks.add_task(run_workflow)
+    return {"message": "Agent đã bắt đầu chạy ngầm."}
 
 if __name__ == "__main__":
     run_workflow()

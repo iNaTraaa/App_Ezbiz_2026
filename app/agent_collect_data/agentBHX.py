@@ -42,7 +42,8 @@ def get_market_prices_batch(product_list):    #Hàm nhận vào một danh sách
             pass
 
         # Lặp qua từng sản phẩm trong danh sách
-        for product_name in product_list:
+        i = 1
+        for  product_name in product_list:
             print(f"\n--- Đang xử lý: {product_name} ---")
             search_url = f"https://www.bachhoaxanh.com/tim-kiem?key={product_name.replace(' ', '+')}"
             
@@ -83,14 +84,14 @@ def get_market_prices_batch(product_list):    #Hàm nhận vào một danh sách
                 results.append(ai_data)
                 
                 if ai_data.get("found"):
-                    print(f"Tìm thấy: {ai_data['product_matched']} - Giá: {ai_data['price']}đ")
+                    print(f"{i}.Tìm thấy: {ai_data['product_matched']} - Giá: {ai_data['price']}đ")
                 else:
                     print(f"Không tìm thấy giá cho: {product_name}")
-
+                i += 1 
             except Exception as e:
                 print(f"Lỗi khi xử lý {product_name}: {e}")
                 results.append({"original_query": product_name, "found": False, "error": str(e)})
-
+                i += 1
         return results
 
     finally:
