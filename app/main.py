@@ -9,10 +9,17 @@ from app.auth.verify_bank import router as get_bank_list_router
 from fastapi.middleware.cors import CORSMiddleware
 from app.long_term_ai.ai_profile import router as ai_profile_router
 from app.payment.generator import router as generator_router
+from agent_collect_data import run_workflow
 
 load_dotenv() 
 BANK_API_KEY = os.getenv("BANK_API_KEY")
 BANK_API_SECRET = os.getenv("BANK_API_SECRET")
+CHAT_GPT_KEY = os.getenv("CHATGPT_KEY")
+if BANK_API_KEY or BANK_API_SECRET or CHAT_GPT_KEY:
+    print("Đã load thành công biến môi trường.")
+else:
+    print("Lỗi: Không tìm thấy biến môi trường. Vui lòng kiểm tra file .env và tên biến.")
+    
 app = FastAPI(title="EzBiz Backend")
 
 
@@ -30,6 +37,7 @@ app.include_router(verify_bank_router, tags=["Dịch vụ Ngân hàng"])
 app.include_router(get_bank_list_router, tags=["Dịch vụ Ngân hàng"])
 app.include_router(ai_profile_router, tags=["Lấy AI Profile Người Dùng"])
 app.include_router(generator_router, tags=["Công cụ sinh dữ liệu mẫu"])
+app.include_router(run_workflow, tags=["Agent thu thập dữ liệu thị trường"])
 #Kiểm tra credit
 @app.on_event("startup")
 async def check_credit_on_startup():
