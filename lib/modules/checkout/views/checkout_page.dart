@@ -23,6 +23,7 @@ class _CheckoutPageState extends State<CheckoutPage>
   bool _isScanning = true;
   final AudioPlayer _audioPlayer = AudioPlayer();
   late AnimationController _animationController;
+  Product? _suggestedProduct;
 
   double get _totalAmount =>
       _cartItems.fold(0, (sum, item) => sum + item.total);
@@ -30,7 +31,7 @@ class _CheckoutPageState extends State<CheckoutPage>
   @override
   void initState() {
     super.initState();
-    // Cấu hình âm thanh 
+    // Cấu hình âm thanh
     AudioCache.instance.prefix = '';
 
     _animationController = AnimationController(
@@ -165,6 +166,7 @@ class _CheckoutPageState extends State<CheckoutPage>
       if (product != null) {
         if (_addToCart(product)) {
           _playBeep();
+          _checkRecommendation(product); // Kiểm tra gợi ý
           await Future.delayed(const Duration(milliseconds: 1500));
           if (mounted) setState(() => _isScanning = true);
         }
@@ -197,6 +199,36 @@ class _CheckoutPageState extends State<CheckoutPage>
     }
   }
 
+  // --- LOGIC GỢI Ý MUA KÈM (LẤY DỮ LIỆU THẬT TỪ KHO) ---
+  Future<void> _checkRecommendation(Product pickedProduct) async {
+    String name = pickedProduct.name.toLowerCase();
+    String? suggestedSku;
+
+    // Rule Mock: Định nghĩa cặp sản phẩm dựa trên SKU thực tế trong kho của bạn
+    if (name.contains("hảo hảo")) {
+      suggestedSku = "100006"; // Thay bằng mã SKU thực tế của Xúc xích trong kho bạn
+    } else if (name.contains("bia")) {
+      suggestedSku = "100038"; // Thay bằng mã SKU thực tế của Hạt hướng dương
+    }
+
+    if (suggestedSku != null) {
+      // Truy vấn sản phẩm thật từ Database
+      Product? realProduct = await ProductController().getProductBySKU(suggestedSku);
+
+      if (realProduct != null) {
+        // Kiểm tra nếu sản phẩm này chưa có trong giỏ hàng
+        bool isAlreadyInCart = _cartItems.any((item) => item.product.id == realProduct.id);
+        if (!isAlreadyInCart) {
+          setState(() => _suggestedProduct = realProduct);
+          return;
+        }
+      }
+    }
+    
+    // Nếu không tìm thấy hoặc đã có trong giỏ thì ẩn gợi ý
+    if (mounted) setState(() => _suggestedProduct = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -219,36 +251,102 @@ class _CheckoutPageState extends State<CheckoutPage>
           // SCANNER AREA
           Padding(
             padding: const EdgeInsets.all(16.0),
-            child: Container(
-              height: 180,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4))
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Stack(
-                  children: [
-                    MobileScanner(onDetect: _onDetect),
-                    _buildScannerOverlay(),
-                    if (!_isScanning)
-                      Center(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: const BoxDecoration(
-                              color: Colors.green, shape: BoxShape.circle),
-                          child: const Icon(Icons.check,
-                              color: Colors.white, size: 35),
-                        ),
-                      ),
-                  ],
+            child: Column(
+              children: [
+                Container(
+                  height: 180,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                          color: Colors.black.withOpacity(0.1),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4))
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Stack(
+                      children: [
+                        MobileScanner(onDetect: _onDetect),
+                        _buildScannerOverlay(),
+                        if (!_isScanning)
+                          Center(
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: const BoxDecoration(
+                                  color: Colors.green, shape: BoxShape.circle),
+                              child: const Icon(Icons.check,
+                                  color: Colors.white, size: 35),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+
+                // Wiget gợi ý 
+                if (_suggestedProduct != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12.0),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: Colors.orange.shade200),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.auto_awesome,
+                              color: Colors.orange, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text("Khách thường mua cùng:",
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.orange,
+                                        fontWeight: FontWeight.bold)),
+                                Text(_suggestedProduct!.name,
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        overflow: TextOverflow.ellipsis)),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              _addToCart(_suggestedProduct!);
+                              setState(() => _suggestedProduct = null);
+                            },
+                            style: TextButton.styleFrom(
+                                backgroundColor: Colors.orange,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10))),
+                            child: const Text("THÊM",
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold)),
+                          ),
+                          IconButton(
+                            onPressed: () =>
+                                setState(() => _suggestedProduct = null),
+                            icon: const Icon(Icons.close,
+                                size: 18, color: Colors.grey),
+                          )
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
 
