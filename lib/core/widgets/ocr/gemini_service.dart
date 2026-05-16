@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:google_generative_ai/google_generative_ai.dart';
-import 'package:ezbiz/core/utils/ocr_result_model.dart'; // Đảm bảo đúng path model của bạn
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:ezbiz/core/utils/ocr_result_model.dart'; 
 
 class GeminiOcrService {
-  // 1. Lấy API Key tại: https://aistudio.google.com/
-  static const String _apiKey = "AIzaSyAEP71iVru9K2G5UfnsvK3x7c_KbU62uTc";
+
+  static final String _apiKey = dotenv.get('API_GEMINI');
 
   Future<List<OcrProductResult>> scanInvoiceWithGemini(File imageFile) async {
     try {
@@ -51,11 +52,10 @@ class GeminiOcrService {
               ))
           .toList();
     } catch (e) {
-      print("Gemini Error: $e");
+      print("Lỗi: $e");
       return [];
     }
   }
 
-  // Giữ lại hàm này để file StockTransactionPage không bị báo lỗi undefined
   void dispose() {}
 }

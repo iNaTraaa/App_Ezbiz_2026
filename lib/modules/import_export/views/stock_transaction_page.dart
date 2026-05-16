@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:ezbiz/core/utils/currency_format.dart';
 import 'package:ezbiz/core/utils/ocr_service.dart';
 import 'package:ezbiz/core/utils/ocr_result_model.dart';
-import 'package:ezbiz/core/widgets/ocr/GeminiOcrService.dart';
+import 'package:ezbiz/core/widgets/ocr/gemini_service.dart';
 import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
@@ -16,7 +16,7 @@ import 'package:intl/intl.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:excel/excel.dart' as ex;
 import 'package:image_picker/image_picker.dart';
-import 'package:ezbiz/core/widgets/ocr/GeminiOcrService.dart';
+
 
 class StockItem {
   final Product product;
