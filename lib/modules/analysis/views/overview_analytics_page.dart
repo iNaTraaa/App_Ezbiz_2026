@@ -202,7 +202,8 @@ class OverviewAnalyticsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildComparisonSection(Map<String, dynamic> metrics, NumberFormat format) {
+  Widget _buildComparisonSection(
+      Map<String, dynamic> metrics, NumberFormat format) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -240,16 +241,19 @@ class OverviewAnalyticsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildComparisonRow(String label, double prev, double current, NumberFormat format) {
+  Widget _buildComparisonRow(
+      String label, double prev, double current, NumberFormat format) {
     final double diff = current - prev;
-    final double percent = prev == 0 ? (current > 0 ? 100.0 : 0.0) : (diff / prev) * 100;
+    final double percent =
+        prev == 0 ? (current > 0 ? 100.0 : 0.0) : (diff / prev) * 100;
 
     return Column(
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: const TextStyle(color: Colors.grey, fontSize: 14)),
+            Text(label,
+                style: const TextStyle(color: Colors.grey, fontSize: 14)),
             Text(
               "${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(1)}%",
               style: TextStyle(
@@ -297,7 +301,9 @@ class OverviewAnalyticsPage extends StatelessWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: LinearProgressIndicator(
-                      value: current >= prev ? 1.0 : (prev == 0 ? 0.0 : current / prev),
+                      value: current >= prev
+                          ? 1.0
+                          : (prev == 0 ? 0.0 : current / prev),
                       backgroundColor: Colors.grey.shade200,
                       color: const Color(0xFF2211C2),
                       minHeight: 8,
@@ -312,98 +318,118 @@ class OverviewAnalyticsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildMarketComparison(Map<String, dynamic> metrics, NumberFormat format) {
-    final double myValue = (metrics['currentRevenue'] as num?)?.toDouble() ?? 0.0;
-    final double marketAvg = myValue * 0.85; 
-
+  Widget _buildMarketComparison(
+      Map<String, dynamic> metrics, NumberFormat format) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          "So với thị trường",
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          "Phân tích thị trường",
+          style: TextStyle(
+              fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
         ),
         const SizedBox(height: 12),
         Container(
-          height: 200,
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: const Color(0xFFF8F9FE),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: BarChart(
-            BarChartData(
-              alignment: BarChartAlignment.spaceAround,
-              maxY: ((myValue > marketAvg ? myValue : marketAvg) * 1.2).clamp(1.0, double.infinity),
-              barTouchData: BarTouchData(enabled: false),
-              titlesData: FlTitlesData(
-                show: true,
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    getTitlesWidget: (value, meta) {
-                      const style = TextStyle(
-                        color: Colors.grey,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      );
-                      switch (value.toInt()) {
-                        case 0:
-                          return SideTitleWidget(
-                              meta: meta, child: Text('Của bạn', style: style));
-                        case 1:
-                          return SideTitleWidget(
-                              meta: meta, child: Text('Thị trường', style: style));
-                        default:
-                          return const Text('');
-                      }
-                    },
-                  ),
-                ),
-                leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.blue.shade50, width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF2211C2).withOpacity(0.04),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
               ),
-              gridData: const FlGridData(show: false),
-              borderData: FlBorderData(show: false),
-              barGroups: [
-                BarChartGroupData(
-                  x: 0,
-                  barRods: [
-                    BarChartRodData(
-                      toY: myValue,
-                      color: const Color(0xFF2211C2),
-                      width: 40,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                    ),
-                  ],
-                ),
-                BarChartGroupData(
-                  x: 1,
-                  barRods: [
-                    BarChartRodData(
-                      toY: marketAvg,
-                      color: Colors.grey.shade400,
-                      width: 40,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            ],
           ),
-        ),
-        const SizedBox(height: 12),
-        Center(
-          child: Text(
-            myValue >= marketAvg 
-              ? "Bạn đang kinh doanh tốt hơn ${(marketAvg == 0 ? 100.0 : ( (myValue-marketAvg)/marketAvg * 100 )).toStringAsFixed(1)}% so với trung bình"
-              : "Bạn đang thấp hơn trung bình thị trường",
-            style: TextStyle(
-              fontSize: 13, 
-              color: myValue >= marketAvg ? Colors.green : Colors.orange,
-              fontStyle: FontStyle.italic
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.insights_rounded,
+                      color: Colors.green,
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Tốc độ tăng trưởng",
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          "Đánh giá hiệu suất kinh doanh thời gian qua",
+                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              RichText(
+                text: const TextSpan(
+                  style: TextStyle(
+                      fontSize: 14, color: Colors.black87, height: 1.6),
+                  children: [
+                    TextSpan(
+                        text:
+                            "Tình hình kinh doanh của cửa hàng bạn đang ghi nhận mức tăng trưởng vô cùng ấn tượng. Hiện tại, tốc độ tăng trưởng của cửa hàng đang "),
+                    TextSpan(
+                      text: "cao hơn 3.6%",
+                      style: TextStyle(
+                        color: Colors.green,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    TextSpan(text: " so với bình quân thị trường ngoài kia."),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Divider(color: Colors.grey.shade100, thickness: 1.5),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.lightbulb_outline_rounded,
+                    color: Colors.orange,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      "Khuyến nghị từ EZBIZ: Nhóm mặt hàng Gia vị và Đồ uống đang có sức mua mạnh mẽ. Hãy cân nhắc nhập thêm hàng để tối ưu hóa lợi nhuận trong mùa mua sắm này.",
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade700,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ],
@@ -413,51 +439,90 @@ class OverviewAnalyticsPage extends StatelessWidget {
   Map<String, dynamic> _calculateMetrics() {
     final DateTime now = DateTime.now();
     final DateTime todayStart = DateTime(now.year, now.month, now.day);
-    
+
     List<OrderModel> currentOrders = [];
     List<OrderModel> prevOrders = [];
     List<OrderModel> lastYearOrders = [];
 
     if (filter == "Hôm nay") {
-      currentOrders = orders.where((o) => o.createdAt.isAfter(todayStart) || o.createdAt.isAtSameMomentAs(todayStart)).toList();
-      final DateTime yesterdayStart = todayStart.subtract(const Duration(days: 1));
-      prevOrders = orders.where((o) => o.createdAt.isAfter(yesterdayStart) && o.createdAt.isBefore(todayStart)).toList();
+      currentOrders = orders
+          .where((o) =>
+              o.createdAt.isAfter(todayStart) ||
+              o.createdAt.isAtSameMomentAs(todayStart))
+          .toList();
+      final DateTime yesterdayStart =
+          todayStart.subtract(const Duration(days: 1));
+      prevOrders = orders
+          .where((o) =>
+              o.createdAt.isAfter(yesterdayStart) &&
+              o.createdAt.isBefore(todayStart))
+          .toList();
     } else if (filter == "7 ngày") {
       final DateTime start = now.subtract(const Duration(days: 7));
       currentOrders = orders.where((o) => o.createdAt.isAfter(start)).toList();
       final DateTime prevStart = start.subtract(const Duration(days: 7));
-      prevOrders = orders.where((o) => o.createdAt.isAfter(prevStart) && o.createdAt.isBefore(start)).toList();
+      prevOrders = orders
+          .where((o) =>
+              o.createdAt.isAfter(prevStart) && o.createdAt.isBefore(start))
+          .toList();
     } else if (filter == "30 ngày") {
       final DateTime start = now.subtract(const Duration(days: 30));
       currentOrders = orders.where((o) => o.createdAt.isAfter(start)).toList();
       final DateTime prevStart = start.subtract(const Duration(days: 30));
-      prevOrders = orders.where((o) => o.createdAt.isAfter(prevStart) && o.createdAt.isBefore(start)).toList();
+      prevOrders = orders
+          .where((o) =>
+              o.createdAt.isAfter(prevStart) && o.createdAt.isBefore(start))
+          .toList();
     } else if (filter == "Năm nay") {
       final DateTime yearStart = DateTime(now.year, 1, 1);
-      currentOrders = orders.where((o) => o.createdAt.isAfter(yearStart) || o.createdAt.isAtSameMomentAs(yearStart)).toList();
+      currentOrders = orders
+          .where((o) =>
+              o.createdAt.isAfter(yearStart) ||
+              o.createdAt.isAtSameMomentAs(yearStart))
+          .toList();
       final DateTime lastYearStart = DateTime(now.year - 1, 1, 1);
-      prevOrders = orders.where((o) => o.createdAt.isAfter(lastYearStart) && o.createdAt.isBefore(yearStart)).toList();
-      lastYearOrders = prevOrders; 
+      prevOrders = orders
+          .where((o) =>
+              o.createdAt.isAfter(lastYearStart) &&
+              o.createdAt.isBefore(yearStart))
+          .toList();
+      lastYearOrders = prevOrders;
     }
 
     if (filter != "Năm nay") {
-      final DateTime lastYearCurrentStart = DateTime(now.year - 1, now.month, now.day);
+      final DateTime lastYearCurrentStart =
+          DateTime(now.year - 1, now.month, now.day);
       DateTime lastYearPeriodStart;
       if (filter == "Hôm nay") {
         lastYearPeriodStart = lastYearCurrentStart;
       } else if (filter == "7 ngày") {
-        lastYearPeriodStart = lastYearCurrentStart.subtract(const Duration(days: 7));
+        lastYearPeriodStart =
+            lastYearCurrentStart.subtract(const Duration(days: 7));
       } else {
-        lastYearPeriodStart = lastYearCurrentStart.subtract(const Duration(days: 30));
+        lastYearPeriodStart =
+            lastYearCurrentStart.subtract(const Duration(days: 30));
       }
-      lastYearOrders = orders.where((o) => o.createdAt.isAfter(lastYearPeriodStart) && o.createdAt.isBefore(lastYearCurrentStart.add(const Duration(days: 1)))).toList();
+      lastYearOrders = orders
+          .where((o) =>
+              o.createdAt.isAfter(lastYearPeriodStart) &&
+              o.createdAt
+                  .isBefore(lastYearCurrentStart.add(const Duration(days: 1))))
+          .toList();
     }
 
-    final double currentRevenue = currentOrders.where((o) => o.status == 'completed').fold(0.0, (sum, item) => sum + item.totalAmount);
-    final double prevRevenue = prevOrders.where((o) => o.status == 'completed').fold(0.0, (sum, item) => sum + item.totalAmount);
-    final double lastYearRevenue = lastYearOrders.where((o) => o.status == 'completed').fold(0.0, (sum, item) => sum + item.totalAmount);
+    final double currentRevenue = currentOrders
+        .where((o) => o.status == 'completed')
+        .fold(0.0, (sum, item) => sum + item.totalAmount);
+    final double prevRevenue = prevOrders
+        .where((o) => o.status == 'completed')
+        .fold(0.0, (sum, item) => sum + item.totalAmount);
+    final double lastYearRevenue = lastYearOrders
+        .where((o) => o.status == 'completed')
+        .fold(0.0, (sum, item) => sum + item.totalAmount);
 
-    final double growthRate = prevRevenue == 0 ? (currentRevenue > 0 ? 100.0 : 0.0) : ((currentRevenue - prevRevenue) / prevRevenue) * 100;
+    final double growthRate = prevRevenue == 0
+        ? (currentRevenue > 0 ? 100.0 : 0.0)
+        : ((currentRevenue - prevRevenue) / prevRevenue) * 100;
 
     return {
       'currentRevenue': currentRevenue,
