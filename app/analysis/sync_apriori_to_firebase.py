@@ -20,8 +20,8 @@ def sync_apriori():
     recommendation_map = {}
     
     for row in query_job:
-        item_a = row.item_a
-        item_b = row.item_b
+        item_a = row.item_a.replace("/", "-").strip() if row.item_a else ""
+        item_b = row.item_b.replace("/", "-").strip() if row.item_b else ""
         conf = row.confidence_a_to_b
         
         if item_a not in recommendation_map:
