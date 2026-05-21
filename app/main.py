@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.long_term_ai.ai_profile import router as ai_profile_router
 from app.payment.generator import router as generator_router
 from app.agent_collect_data.main_agent import router as agent_router
+from app.analysis.sync_apriori_to_firebase import router as sync_apriori
 
 load_dotenv() 
 BANK_API_KEY = os.getenv("BANK_API_KEY")
@@ -38,6 +39,7 @@ app.include_router(get_bank_list_router, tags=["Dịch vụ Ngân hàng"])
 app.include_router(ai_profile_router, tags=["Lấy AI Profile Người Dùng"])
 app.include_router(generator_router, tags=["Công cụ sinh dữ liệu mẫu"])
 app.include_router(agent_router, tags=["Agent thu thập dữ liệu thị trường"])
+app.include_router(sync_apriori, tags=["Chạy thuật toán Apriori và Đồng bộ dữ liệu "])
 #Kiểm tra credit
 @app.on_event("startup")
 async def check_credit_on_startup():
