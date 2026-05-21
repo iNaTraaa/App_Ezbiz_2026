@@ -25,7 +25,7 @@ def get_market_prices_batch(product_list):    #Hàm nhận vào một danh sách
     options.add_argument('--start-maximized')
     options.add_argument('--disable-popup-blocking')
     
-    driver = uc.Chrome(options=options, version_main=None) 
+    driver = uc.Chrome(options=options, version_main=148) 
     results = []
     
     try:
@@ -86,7 +86,7 @@ def get_market_prices_batch(product_list):    #Hàm nhận vào một danh sách
                 if ai_data.get("found"):
                     print(f"{i}.Tìm thấy: {ai_data['product_matched']} - Giá: {ai_data['price']}đ")
                 else:
-                    print(f"Không tìm thấy giá cho: {product_name}")
+                    print(f"{i}.Không tìm thấy giá cho: {product_name}")
                 i += 1 
             except Exception as e:
                 print(f"Lỗi khi xử lý {product_name}: {e}")
