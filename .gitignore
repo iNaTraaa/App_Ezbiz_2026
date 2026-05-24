@@ -2,3 +2,9 @@
 serviceAccountKey.json
 enable_api.bat
 venv/*
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.cache/
