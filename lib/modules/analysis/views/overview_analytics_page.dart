@@ -1,7 +1,12 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:ezbiz/modules/analysis/models/product_compare_price_model.dart';
+import 'package:ezbiz/modules/analysis/views/all_price_recommendations_page.dart';
+import 'package:ezbiz/modules/analysis/widgets/product_compare_card.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:get/get.dart';
 
 class OverviewAnalyticsPage extends StatelessWidget {
   final List<OrderModel> orders;
@@ -32,6 +37,8 @@ class OverviewAnalyticsPage extends StatelessWidget {
           _buildComparisonSection(metrics, currencyFormat),
           const SizedBox(height: 24),
           _buildMarketComparison(metrics, currencyFormat),
+          const SizedBox(height: 24),
+          _buildProductPriceComparisonSection(currencyFormat),
           const SizedBox(height: 30),
         ],
       ),
@@ -531,5 +538,129 @@ class OverviewAnalyticsPage extends StatelessWidget {
       'currentOrderCount': currentOrders.length,
       'growthRate': growthRate,
     };
+  }
+
+  Widget _buildProductPriceComparisonSection(NumberFormat format) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              "Khuyến nghị tối ưu giá bán",
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+            TextButton(
+              onPressed: () => Get.to(() => const AllPriceRecommendationsPage()),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF2211C2),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: const Row(
+                children: [
+                  Text(
+                    "Xem tất cả",
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  SizedBox(width: 4),
+                  Icon(Icons.arrow_forward_ios_rounded, size: 12),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('product_compare_prices')
+              .snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.grey.shade100),
+                ),
+                child: Center(
+                  child: Text(
+                    "Không thể tải dữ liệu so sánh giá",
+                    style: TextStyle(color: Colors.grey.shade600),
+                  ),
+                ),
+              );
+            }
+
+            final docs = snapshot.data?.docs ?? [];
+            final List<ProductComparePriceModel> validProducts = docs
+                .map((doc) => ProductComparePriceModel.fromMap(
+                      doc.data() as Map<String, dynamic>,
+                      doc.id,
+                    ))
+                .where((p) => p.action.toUpperCase() != 'SET_NEW')
+                .toList();
+
+            if (validProducts.isEmpty) {
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.grey.shade100),
+                ),
+                child: Center(
+                  child: Column(
+                    children: [
+                      Icon(Icons.check_circle_outline_rounded,
+                          size: 40, color: Colors.green.shade400),
+                      const SizedBox(height: 8),
+                      Text(
+                        "Tất cả giá bán hiện tại đều đang tối ưu!",
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        "Không có đề xuất thay đổi giá.",
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            // Shuffle and show exactly 5 products
+            final List<ProductComparePriceModel> shuffledList = List.from(validProducts)..shuffle();
+            final displayedProducts = shuffledList.take(5).toList();
+
+            return Column(
+              children: displayedProducts.map((product) {
+                return ProductCompareCard(product: product, format: format);
+              }).toList(),
+            );
+          },
+        ),
+      ],
+    );
   }
 }
