@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import tensorflow as tf
 import joblib
@@ -26,8 +27,12 @@ def predict_next_month_cpi(cpi_history: List[float], target_month: int):
         raise ValueError("Bạn phải cung cấp chính xác chỉ số CPI của 3 tháng gần nhất!")
 
     # Tải mô hình GRU tối ưu và bộ Scaler đã lưu lên memory 
-    model = tf.keras.models.load_model('../../model/models_best/best_gru_retail_model.keras')
-    scaler = joblib.load('../../model/scaler_return.pkl')
+    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    model_path = os.path.join(base_dir, 'model', 'models_best', 'best_gru_retail_model.keras')
+    scaler_path = os.path.join(base_dir, 'data', 'scaler_return.pkl')
+
+    model = tf.keras.models.load_model(model_path)
+    scaler = joblib.load(scaler_path)
 
     # Tính Tốc độ tăng trưởng liên hoàn (Monthly Return)
     returns = []

@@ -12,7 +12,8 @@ PRODUCT_BUNDLES = {
     "bia_snack": ["bia", "hướng dương", "snack", "oishi", "bánh", "oreo", "cosy", "chocopie"],
     "sua": ["sữa", "milo", "fami", "ông thọ", "chua"],
     "ve_sinh": ["dầu gội", "clear", "lifebuoy", "xà bông", "kem đánh răng", "bàn chải"],
-    "gia_dung": ["omo", "giặt", "comfort", "xả", "sunlight", "rửa chén", "giấy vệ sinh", "khăn ướt", "kotex", "bật lửa", "pin"]
+    "gia_dung": ["omo", "giặt", "comfort", "xả", "sunlight", "rửa chén", "giấy vệ sinh", "khăn ướt", "kotex", "bật lửa", "pin"],
+    "mock": ["mì", "trứng", "xúc xích",]
 }
 
 def get_product_category(product_name):
@@ -79,6 +80,22 @@ async def generate_fake_data(user_id: str, num_orders: int = 10, days_back: int 
                     break
 
             # --- KẾT THÚC LOGIC CHỌN THEO NHÓM ---
+
+            # Hỗ trợ vừa random vừa gán cứng nhóm "mock": ["mì", "trứng", "xúc xích"]
+            # Khi quét ra mì thì 70% đi chung với trứng và xúc xích, 30% còn lại giữ nguyên bốc random khác
+            has_mi = any("mì" in p.get('name', '').lower() for p in selected_items)
+            if has_mi:
+                if random.random() < 0.7:
+                    trung_candidates = [p for p in products if "trứng" in p.get('name', '').lower()]
+                    xuc_xich_candidates = [p for p in products if "xúc xích" in p.get('name', '').lower()]
+                    
+                    trung_product = random.choice(trung_candidates) if trung_candidates else None
+                    xuc_xich_product = random.choice(xuc_xich_candidates) if xuc_xich_candidates else None
+                    
+                    if trung_product and trung_product not in selected_items:
+                        selected_items.append(trung_product)
+                    if xuc_xich_product and xuc_xich_product not in selected_items:
+                        selected_items.append(xuc_xich_product)
 
             order_items = []
             total_amount = 0
