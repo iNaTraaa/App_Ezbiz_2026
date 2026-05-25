@@ -17,10 +17,22 @@ def sync_shop_overall_performance():
         query = """
             SELECT
                 shop_id,
+                doanh_thu_hom_nay,
                 doanh_thu_tuan_nay,
+                doanh_thu_thang_nay,
+                doanh_thu_nam_nay,
+                san_luong_hom_nay,
                 san_luong_tuan_nay,
-                store_revenue_growth_percent,
-                store_volume_growth_percent,
+                san_luong_thang_nay,
+                san_luong_nam_nay,
+                growth_revenue_1d_percent,
+                growth_revenue_7d_percent,
+                growth_revenue_30d_percent,
+                growth_revenue_365d_percent,
+                growth_volume_1d_percent,
+                growth_volume_7d_percent,
+                growth_volume_30d_percent,
+                growth_volume_365d_percent,
                 store_price_vs_market_percent
             FROM `ezbiz_data.view_shop_overall_performance`
             WHERE shop_id IS NOT NULL
@@ -39,27 +51,36 @@ def sync_shop_overall_performance():
             shop_id = row.shop_id
             
             doc_data = {
-                "shop_id": row.shop_id,
+                "shop_id": shop_id,
+                
+                # Doanh thu thực tế
                 "doanh_thu_hom_nay": int(row.doanh_thu_hom_nay) if row.doanh_thu_hom_nay is not None else 0,
                 "doanh_thu_tuan_nay": int(row.doanh_thu_tuan_nay) if row.doanh_thu_tuan_nay is not None else 0,
                 "doanh_thu_thang_nay": int(row.doanh_thu_thang_nay) if row.doanh_thu_thang_nay is not None else 0,
                 "doanh_thu_nam_nay": int(row.doanh_thu_nam_nay) if row.doanh_thu_nam_nay is not None else 0,
                 
-                # % Tăng trưởng doanh thu
+                # Sản lượng thực tế
+                "san_luong_hom_nay": int(row.san_luong_hom_nay) if row.san_luong_hom_nay is not None else 0,
+                "san_luong_tuan_nay": int(row.san_luong_tuan_nay) if row.san_luong_tuan_nay is not None else 0,
+                "san_luong_thang_nay": int(row.san_luong_thang_nay) if row.san_luong_thang_nay is not None else 0,
+                "san_luong_nam_nay": int(row.san_luong_nam_nay) if row.san_luong_nam_nay is not None else 0,
+                
+                # Tỷ lệ % tăng trưởng doanh thu
                 "growth_revenue_1d_percent": float(row.growth_revenue_1d_percent) if row.growth_revenue_1d_percent is not None else 0.0,
                 "growth_revenue_7d_percent": float(row.growth_revenue_7d_percent) if row.growth_revenue_7d_percent is not None else 0.0,
                 "growth_revenue_30d_percent": float(row.growth_revenue_30d_percent) if row.growth_revenue_30d_percent is not None else 0.0,
                 "growth_revenue_365d_percent": float(row.growth_revenue_365d_percent) if row.growth_revenue_365d_percent is not None else 0.0,
 
-                # % Tăng trưởng sản lượng
+                # Tỷ lệ % tăng trưởng sản lượng
                 "growth_volume_1d_percent": float(row.growth_volume_1d_percent) if row.growth_volume_1d_percent is not None else 0.0,
                 "growth_volume_7d_percent": float(row.growth_volume_7d_percent) if row.growth_volume_7d_percent is not None else 0.0,
                 "growth_volume_30d_percent": float(row.growth_volume_30d_percent) if row.growth_volume_30d_percent is not None else 0.0,
                 "growth_volume_365d_percent": float(row.growth_volume_365d_percent) if row.growth_volume_365d_percent is not None else 0.0,
                 
+                # Chỉ số giá so với thị trường
                 "store_price_vs_market_percent": float(row.store_price_vs_market_percent) if row.store_price_vs_market_percent is not None else 0.0,
                 "updated_at": firestore.SERVER_TIMESTAMP 
-        }
+            }
 
             # Tạo reference trỏ thẳng vào doc: shop_dashboards/{shop_id}
             doc_ref = db.collection("shop_dashboards").document(shop_id)
