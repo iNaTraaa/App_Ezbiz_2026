@@ -14,6 +14,7 @@ from app.analysis.sync_apriori_to_firebase import router as sync_apriori
 from app.analysis.sync_compare_prices import router as sync_compare_prices
 from app.predict.predict_cpi import router as predict_cpi_router
 from app.analysis.sync_shop_performance import router as sync_shop_performance
+from app.retriever.orders_to_seller_id import router as orders_to_seller_id_router
 
 load_dotenv() 
 BANK_API_KEY = os.getenv("BANK_API_KEY")
@@ -46,6 +47,7 @@ app.include_router(sync_apriori, tags=["Chạy thuật toán Apriori và Đồng
 app.include_router(sync_compare_prices, tags=["So sánh giá"])
 app.include_router(predict_cpi_router, tags=["Dự đoán chỉ số thị trường CPI"])
 app.include_router(sync_shop_performance, tags=["Đo hiệu suất cửa hàng"])
+app.include_router(orders_to_seller_id_router, tags=["Lấy đơn hàng theo ID người bán"])
 
 #Kiểm tra credit
 @app.on_event("startup")
