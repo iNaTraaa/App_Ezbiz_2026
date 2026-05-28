@@ -9,11 +9,11 @@ router = APIRouter()
 
 # Định nghĩa cấu trúc dữ liệu của từng đơn hàng trả về
 class OrderItem(BaseModel):
-    order_id: str = Field(..., description="Mã định danh đơn hàng")
+    order_code: str = Field(..., description="Mã định danh đơn hàng")
     created_at: str = Field(..., description="Thời gian tạo đơn hàng")
     product_name: str = Field(..., description="Tên sản phẩm")
     item_price: int = Field(..., description="Giá của một sản phẩm")
-    quantity: int = Field(..., description="Số lượng mua")
+    item_quantity: int = Field(..., description="Số lượng mua")
     total_price: int = Field(..., description="Tổng tiền đơn hàng")
 
 # Định nghĩa cấu trúc dữ liệu đầu ra tổng thể của API
@@ -64,7 +64,7 @@ def fetch_seller_orders_from_bq(seller_id: str):
                 
             # Ép kiểu số nguyên cho tiền nong và số lượng
             order_data["item_price"] = int(order_data["item_price"]) if order_data.get("item_price") else 0
-            order_data["quantity"] = int(order_data["quantity"]) if order_data.get("quantity") else 0
+            order_data["item_quantity"] = int(order_data["item_quantity"]) if order_data.get("item_quantity") else 0
             order_data["total_price"] = int(order_data["total_price"]) if order_data.get("total_price") else 0
             
             orders_list.append(order_data)
