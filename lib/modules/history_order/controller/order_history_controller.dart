@@ -142,12 +142,16 @@ class OrderHistoryController extends GetxController {
           o.createdAt.isAfter(todayStart) ||
           o.createdAt.isAtSameMomentAs(todayStart));
     } else if (currentFilter.contains('7')) {
-      DateTime weekAgo = now.subtract(const Duration(days: 7));
-      tempOrders = orders.where((o) => o.createdAt.isAfter(weekAgo));
+      DateTime limitDate = todayStart.subtract(const Duration(days: 6));
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(limitDate) ||
+          o.createdAt.isAtSameMomentAs(limitDate));
     } else if (currentFilter.contains('30') ||
         currentFilter.contains('tháng')) {
-      DateTime monthAgo = now.subtract(const Duration(days: 30));
-      tempOrders = orders.where((o) => o.createdAt.isAfter(monthAgo));
+      DateTime limitDate = todayStart.subtract(const Duration(days: 29));
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(limitDate) ||
+          o.createdAt.isAtSameMomentAs(limitDate));
     } else if (currentFilter.contains('năm')) {
       DateTime yearStart = DateTime(now.year, 1, 1); 
       tempOrders = orders.where((o) =>
