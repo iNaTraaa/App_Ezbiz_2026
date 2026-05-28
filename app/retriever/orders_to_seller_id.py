@@ -33,11 +33,11 @@ def fetch_seller_orders_from_bq(seller_id: str):
         # Câu lệnh SQL gọi Table Function đã tạo trước đó
         query = """
             SELECT 
-                order_id, 
+                order_code, 
                 created_at, 
                 product_name, 
                 item_price, 
-                quantity, 
+                item_quantity, 
                 total_price
             FROM `ezbiz_data.gf_get_seller_orders_by_date`(@seller_id)
         """
