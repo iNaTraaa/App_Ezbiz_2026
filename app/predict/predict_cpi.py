@@ -10,8 +10,8 @@ router = APIRouter()
 
 # Định nghĩa cấu trúc dữ liệu đầu vào 
 class CPIRequest(BaseModel):
-    cpi_history: List[float] = Field(..., example=[102.1, 102.4, 102.9], description="Danh sách chỉ số CPI của 3 tháng gần nhất")
-    target_month: int = Field(..., ge=1, le=12, example=4, description="Tháng cần dự đoán (1-12)")
+    cpi_history: List[float] = Field(..., example=[108.56, 109.51, 110.43], description="Danh sách chỉ số CPI của 3 tháng gần nhất")
+    target_month: int = Field(..., ge=1, le=12, example=5, description="Tháng cần dự đoán (1-12)")
 
 # Định nghĩa cấu trúc dữ liệu đầu ra 
 class CPIResponse(BaseModel):
@@ -66,8 +66,8 @@ def predict_next_month_cpi(cpi_history: List[float], target_month: int):
     # Giải mã kết quả
     class_mapping = {
         0: (-1, "XUỐNG (-1)", "Giá cả thị trường có xu hướng giảm, nên cân nhắc nhập hàng vừa phải."),
-        1: (0, "ĐI NGANG (0)", "Thị trường ổn định, giữ nguyên chiến lược bán hàng hiện tại."),
-        2: (1, "LÊN (1)", "CPI tăng cao! Sức mua có thể biến động hoặc giá vốn tăng, hãy chuẩn bị vốn.")
+        1: (0, "ĐI NGANG (0)", "Thị trường ổn định, nếu tình hình kinh doanh của bạn cũng đang ổn định thì nên giữ nguyên chiến lược bán hàng hiện tại."),
+        2: (1, "LÊN (1)", "CPI có xu hướng tăng cao! Sức mua có thể biến động hoặc giá vốn tăng, hãy chuẩn bị vốn.")
     }
     
     raw_label, label_text, advice = class_mapping[predicted_class]
@@ -97,7 +97,7 @@ async def trigger_workflow(payload: CPIRequest):
         raise HTTPException(status_code=500, detail=f"Lỗi hệ thống AI: {str(e)}")
 
 if __name__ == "__main__":
-    cpi_data_test = [102.1, 102.4, 102.9]
-    target_month_test = 4
+    cpi_data_test = [108.56, 109.51, 110.43]
+    target_month_test = 5
     res = predict_next_month_cpi(cpi_data_test, target_month=target_month_test)
     print("Test kết quả:", res)
