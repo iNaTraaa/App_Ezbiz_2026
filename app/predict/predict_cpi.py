@@ -65,8 +65,8 @@ def predict_next_month_cpi(cpi_history: List[float], target_month: int):
 
     # Giải mã kết quả
     class_mapping = {
-        0: (-1, "XUỐNG (-1)", "Giá cả thị trường có xu hướng giảm, nên cân nhắc nhập hàng vừa phải."),
-        1: (0, "ĐI NGANG (0)", "Thị trường ổn định, nếu tình hình kinh doanh của bạn cũng đang ổn định thì nên giữ nguyên chiến lược bán hàng hiện tại."),
+        0: (-1, "XUỐNG (-1)", "giá cả thị trường có xu hướng giảm, nên cân nhắc nhập hàng vừa phải."),
+        1: (0, "ĐI NGANG (0)", "thị trường ổn định, nếu tình hình kinh doanh của bạn cũng đang ổn định thì nên giữ nguyên chiến lược bán hàng hiện tại."),
         2: (1, "LÊN (1)", "CPI có xu hướng tăng cao! Sức mua có thể biến động hoặc giá vốn tăng, hãy chuẩn bị vốn.")
     }
     
