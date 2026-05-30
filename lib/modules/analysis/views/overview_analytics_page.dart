@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:ezbiz/core/constants/app_config.dart';
 import 'package:ezbiz/modules/analysis/views/revenue_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/analysis/models/product_compare_price_model.dart';
@@ -6,6 +8,7 @@ import 'package:ezbiz/modules/analysis/views/all_price_recommendations_page.dart
 import 'package:ezbiz/modules/analysis/widgets/product_compare_card.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:get/get.dart';
@@ -27,6 +30,97 @@ class OverviewAnalyticsPage extends StatefulWidget {
 class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
   bool _isMarketComparisonExpanded = false;
   bool _isPriceComparisonExpanded = false;
+  String? _ezbizAdvice;
+  bool _isLoadingAdvice = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchEzbizAdvice();
+  }
+
+  Future<void> _fetchEzbizAdvice() async {
+    setState(() {
+      _isLoadingAdvice = true;
+    });
+    try {
+      final int targetMonth = DateTime.now().month;
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/predict-cpi"),
+        headers: AppConfig.headers,
+        body: jsonEncode({
+          "cpi_history": [108.56, 109.51, 110.43],
+          "target_month": targetMonth,
+        }),
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['status'] == 'success' && data['advice'] != null) {
+          setState(() {
+            _ezbizAdvice = data['advice'] as String;
+          });
+        }
+      } else {
+        debugPrint("Failed to fetch EZBIZ advice: ${response.statusCode} - ${response.body}");
+      }
+    } catch (e) {
+      debugPrint("Error fetching EZBIZ advice: $e");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingAdvice = false;
+        });
+      }
+    }
+  }
+
+  List<TextSpan> _buildColoredAdviceSpans(String text) {
+    final List<TextSpan> spans = [];
+    final RegExp regExp = RegExp(r'(ổn định|giảm|tăng cao|tăng)', caseSensitive: false);
+    int lastMatchEnd = 0;
+    bool hasMatchedAlready = false;
+    
+    final matches = regExp.allMatches(text);
+    for (final match in matches) {
+      if (hasMatchedAlready) {
+        break;
+      }
+      if (match.start > lastMatchEnd) {
+        spans.add(TextSpan(
+          text: text.substring(lastMatchEnd, match.start),
+        ));
+      }
+      
+      final matchedText = match.group(0)!;
+      Color keywordColor;
+      if (matchedText.toLowerCase().contains('giảm')) {
+        keywordColor = Colors.orange.shade800;
+      } else if (matchedText.toLowerCase().contains('ổn định')) {
+        keywordColor = Colors.blue.shade700;
+      } else {
+        keywordColor = Colors.green.shade700;
+      }
+      
+      spans.add(TextSpan(
+        text: matchedText,
+        style: TextStyle(
+          color: keywordColor,
+          fontWeight: FontWeight.bold,
+        ),
+      ));
+      
+      lastMatchEnd = match.end;
+      hasMatchedAlready = true;
+    }
+    
+    if (lastMatchEnd < text.length) {
+      spans.add(TextSpan(
+        text: text.substring(lastMatchEnd),
+      ));
+    }
+    
+    return spans;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -573,29 +667,52 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      // Divider(color: Colors.grey.shade100, thickness: 1.5),
+                      const Divider(color: Color(0xFFF1F4F8), thickness: 1.5),
                       const SizedBox(height: 12),
-                      // Row(
-                      //   crossAxisAlignment: CrossAxisAlignment.start,
-                      //   children: [
-                      //     const Icon(
-                      //       Icons.lightbulb_outline_rounded,
-                      //       color: Colors.orange,
-                      //       size: 20,
-                      //     ),
-                      //     const SizedBox(width: 8),
-                      //     Expanded(
-                      //       child: Text(
-                      //         "Khuyến nghị từ EZBIZ: Nhóm mặt hàng Gia vị và Đồ uống đang có sức mua mạnh mẽ. Hãy cân nhắc nhập thêm hàng để tối ưu hóa lợi nhuận trong mùa mua sắm này.",
-                      //         style: TextStyle(
-                      //           fontSize: 12,
-                      //           color: Colors.grey.shade700,
-                      //           height: 1.4,
-                      //         ),
-                      //       ),
-                      //     ),
-                      //   ],
-                      // ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.lightbulb_outline_rounded,
+                            color: Colors.orange,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: RichText(
+                              text: TextSpan(
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.grey.shade700,
+                                  height: 1.5,
+                                  fontFamily: 'Roboto',
+                                ),
+                                children: [
+                                  const TextSpan(
+                                    text: "Lời khuyên từ EZBIZ: ",
+                                    style: TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                  const TextSpan(
+                                    text: "Chúng tôi dự đoán rằng tháng sau ",
+                                  ),
+                                  if (_isLoadingAdvice)
+                                    const TextSpan(
+                                      text: "đang tải phân tích...",
+                                      style: TextStyle(fontStyle: FontStyle.italic),
+                                    )
+                                  else if (_ezbizAdvice == null)
+                                    const TextSpan(
+                                      text: "chưa có dữ liệu dự báo thị trường lúc này.",
+                                      style: TextStyle(fontStyle: FontStyle.italic),
+                                    )
+                                  else
+                                    ..._buildColoredAdviceSpans(_ezbizAdvice!),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 )
