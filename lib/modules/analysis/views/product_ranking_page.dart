@@ -1,5 +1,4 @@
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
-import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +19,7 @@ class ProductRankingPage extends StatelessWidget {
           productStats[pid] = (productStats[pid] ?? 0) + item.quantity;
           // Lưu lại tên cũ để fallback nếu không tìm thấy tên mới
           if (!productIdToName.containsKey(pid)) {
-            productIdToName[pid] = item.productName ?? "Sản phẩm ẩn";
+            productIdToName[pid] = item.productName;
           }
         }
       }
@@ -30,12 +29,6 @@ class ProductRankingPage extends StatelessWidget {
     var sortedEntries = productStats.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     var topProducts = sortedEntries.take(5).toList();
-    double maxQty = topProducts.isEmpty
-        ? 10
-        : topProducts
-            .map((e) => e.value)
-            .reduce((a, b) => a > b ? a : b)
-            .toDouble();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF1F4F8),
@@ -52,10 +45,10 @@ class ProductRankingPage extends StatelessWidget {
                       color: Color(0xFF2211C2)),
                 ),
                 const SizedBox(height: 20),
-                // Biểu đồ
+                // Biểu đồ tròn dạng Donut
                 Container(
-                  height: 300,
-                  padding: const EdgeInsets.only(top: 20, right: 10, left: 10),
+                  height: 350,
+                  padding: const EdgeInsets.only(top: 20, right: 10, left: 10, bottom: 10),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
@@ -66,13 +59,11 @@ class ProductRankingPage extends StatelessWidget {
                         productIdToName),
                     builder: (context, snapshot) {
                       final nameMap = snapshot.data ?? productIdToName;
-                      // Truyền tên mới nhất vào BarChart
                       final chartData = topProducts
                           .map(
                               (e) => MapEntry(nameMap[e.key] ?? e.key, e.value))
                           .toList();
-                      return _BarChart(
-                          topProducts: chartData, maxY: maxQty + 2);
+                      return _ProductPieChart(topProducts: chartData);
                     },
                   ),
                 ),
@@ -135,108 +126,196 @@ class ProductRankingPage extends StatelessWidget {
   }
 }
 
-// code fl_chart
-class _BarChart extends StatelessWidget {
+// code fl_chart cho biểu đồ bánh (Pie/Donut Chart) sản phẩm
+class _ProductPieChart extends StatefulWidget {
   final List<MapEntry<String, int>> topProducts;
-  final double maxY;
 
-  const _BarChart({required this.topProducts, required this.maxY});
+  const _ProductPieChart({required this.topProducts});
+
+  @override
+  State<_ProductPieChart> createState() => _ProductPieChartState();
+}
+
+class _ProductPieChartState extends State<_ProductPieChart> {
+  int touchedIndex = -1;
+
+  // Bảng màu sang trọng cho 5 sản phẩm
+  final List<Color> sectionColors = const [
+    Color(0xFF2211C2), // Indigo chính
+    Color(0xFF4A3AFF), // Royal Blue
+    Color(0xFF10B981), // Emerald Teal
+    Color(0xFFFF8C00), // Dark Orange
+    Color(0xFF8B5CF6), // Purple Accent
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return BarChart(
-      BarChartData(
-        barTouchData: barTouchData,
-        titlesData: titlesData,
-        borderData: borderData,
-        barGroups: barGroups,
-        gridData: const FlGridData(show: false),
-        alignment: BarChartAlignment.spaceAround,
-        maxY: maxY,
-      ),
-    );
-  }
+    final totalQty = widget.topProducts.fold<int>(0, (sum, item) => sum + item.value);
 
-  BarTouchData get barTouchData => BarTouchData(
-        enabled: false,
-        touchTooltipData: BarTouchTooltipData(
-          getTooltipColor: (group) => Colors.transparent,
-          tooltipPadding: EdgeInsets.zero,
-          tooltipMargin: 8,
-          getTooltipItem: (group, groupIndex, rod, rodIndex) {
-            return BarTooltipItem(
-              rod.toY.round().toString(),
-              const TextStyle(
-                color: Color(0xFF2211C2),
-                fontWeight: FontWeight.bold,
+    return Column(
+      children: [
+        Expanded(
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              PieChart(
+                PieChartData(
+                  pieTouchData: PieTouchData(
+                    touchCallback: (FlTouchEvent event, pieTouchResponse) {
+                      setState(() {
+                        if (!event.isInterestedForInteractions ||
+                            pieTouchResponse == null ||
+                            pieTouchResponse.touchedSection == null) {
+                          touchedIndex = -1;
+                          return;
+                        }
+                        touchedIndex = pieTouchResponse
+                            .touchedSection!.touchedSectionIndex;
+                      });
+                    },
+                  ),
+                  borderData: FlBorderData(show: false),
+                  sectionsSpace: 3,
+                  centerSpaceRadius: 50,
+                  sections: _showingSections(totalQty),
+                ),
               ),
-            );
-          },
-        ),
-      );
-
-  Widget getTitles(double value, TitleMeta meta) {
-    const style = TextStyle(
-      color: Colors.grey,
-      fontWeight: FontWeight.bold,
-      fontSize: 11,
-    );
-
-    // Lấy tên sản phẩm rút gọn để hiển thị ở trục dưới
-    String text = "";
-    int index = value.toInt();
-    if (index >= 0 && index < topProducts.length) {
-      String fullName = topProducts[index].key;
-      text = fullName.length > 8 ? "${fullName.substring(0, 6)}.." : fullName;
-    }
-
-    return SideTitleWidget(
-      meta: meta,
-      space: 4,
-      child: Text(text, style: style),
-    );
-  }
-
-  FlTitlesData get titlesData => FlTitlesData(
-        show: true,
-        bottomTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            reservedSize: 30,
-            getTitlesWidget: getTitles,
+              // Văn bản ở trung tâm hình Donut
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    touchedIndex >= 0 && touchedIndex < widget.topProducts.length
+                        ? "${(totalQty == 0 ? 0.0 : (widget.topProducts[touchedIndex].value / totalQty) * 100).toStringAsFixed(1)}%"
+                        : "TOP 5",
+                    style: TextStyle(
+                      fontSize: touchedIndex >= 0 ? 18 : 14,
+                      fontWeight: FontWeight.bold,
+                      color: touchedIndex >= 0
+                          ? sectionColors[touchedIndex % sectionColors.length]
+                          : const Color(0xFF2211C2),
+                    ),
+                  ),
+                  if (touchedIndex >= 0 && touchedIndex < widget.topProducts.length)
+                    Text(
+                      "${widget.topProducts[touchedIndex].value} SP",
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey,
+                      ),
+                    )
+                  else
+                    const Text(
+                      "Sản phẩm",
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.grey,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ),
         ),
-        leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-        rightTitles:
-            const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-      );
+        const SizedBox(height: 16),
+        // Chú thích các phần biểu đồ
+        Wrap(
+          spacing: 24,
+          runSpacing: 12,
+          alignment: WrapAlignment.center,
+          children: List.generate(widget.topProducts.length, (index) {
+            final entry = widget.topProducts[index];
+            final color = sectionColors[index % sectionColors.length];
+            final percent = totalQty == 0 ? 0.0 : (entry.value / totalQty) * 100;
+            final isTouched = index == touchedIndex;
+            
+            return MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: () {
+                  setState(() {
+                    if (touchedIndex == index) {
+                      touchedIndex = -1;
+                    } else {
+                      touchedIndex = index;
+                    }
+                  });
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isTouched ? color.withOpacity(0.08) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isTouched ? color.withOpacity(0.3) : Colors.transparent,
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        entry.key.length > 12 ? "${entry.key.substring(0, 10)}.." : entry.key,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: isTouched ? FontWeight.bold : FontWeight.w600,
+                          color: isTouched ? color : Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        "(${percent.toStringAsFixed(0)}%)",
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: isTouched ? color : Colors.grey,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+      ],
+    );
+  }
 
-  FlBorderData get borderData => FlBorderData(show: false);
+  List<PieChartSectionData> _showingSections(int totalQty) {
+    return List.generate(widget.topProducts.length, (i) {
+      final isTouched = i == touchedIndex;
+      final fontSize = isTouched ? 14.0 : 11.0;
+      final radius = isTouched ? 45.0 : 38.0;
+      final value = widget.topProducts[i].value.toDouble();
+      final color = sectionColors[i % sectionColors.length];
+      final double percent = totalQty == 0 ? 0 : (value / totalQty) * 100;
 
-  LinearGradient get _barsGradient => const LinearGradient(
-        colors: [
-          Color(0xFF2211C2),
-          Color(0xFF00BCD4),
-        ],
-        begin: Alignment.bottomCenter,
-        end: Alignment.topCenter,
-      );
-
-  List<BarChartGroupData> get barGroups =>
-      List.generate(topProducts.length, (i) {
-        return BarChartGroupData(
-          x: i,
-          barRods: [
-            BarChartRodData(
-              toY: topProducts[i].value.toDouble(),
-              gradient: _barsGradient,
-              width: 16,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(6)),
-            )
+      return PieChartSectionData(
+        color: color,
+        value: value,
+        title: '${percent.toStringAsFixed(0)}%',
+        radius: radius,
+        titleStyle: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+          shadows: const [
+            Shadow(color: Colors.black45, blurRadius: 2),
           ],
-          showingTooltipIndicators: [0],
-        );
-      });
+        ),
+      );
+    });
+  }
 }

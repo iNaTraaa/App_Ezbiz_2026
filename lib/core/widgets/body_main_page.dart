@@ -7,6 +7,7 @@ import 'package:ezbiz/modules/import_export/views/inventory_history_page.dart';
 import 'package:ezbiz/modules/inventory_warning/views/inventory_warning_page.dart';
 import 'package:ezbiz/modules/news/view/news_page.dart';
 import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
+import 'package:ezbiz/modules/taxcalculator/views/tax_estimation_page.dart';
 import 'package:ezbiz/modules/warehouse/views/all_product.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -45,11 +46,11 @@ class BodyMainPage extends StatelessWidget {
             childAspectRatio: 0.85,
             children: [
               _buildMenuItem(
-                Icons.inventory_2_outlined,
-                "Danh mục\nsản phẩm",
-                Colors.blue,
+                Icons.warehouse_outlined,
+                "Kho hàng",
+                Colors.pink,
                 onTap: () {
-                  Get.to(() => const CategoryListPage());
+                  Get.to(() => const AllProductsPage());
                 },
               ),
               _buildMenuItem(
@@ -61,11 +62,11 @@ class BodyMainPage extends StatelessWidget {
                 },
               ),
               _buildMenuItem(
-                Icons.folder_shared_outlined,
-                "Quản lí nhà\ncung cấp",
-                Colors.purple,
+                Icons.calculate_outlined,
+                "Tính thuế",
+                Colors.green,
                 onTap: () {
-                  Get.to(() => const SupplierListPage());
+                  Get.to(() => const TaxEstimationPage());
                 },
               ),
               _buildMenuItem(
@@ -92,12 +93,12 @@ class BodyMainPage extends StatelessWidget {
                   Get.to(() => const InventoryWarningPage());
                 },
               ),
-               _buildMenuItem(
-                Icons.warehouse_outlined,
-                "Kho hàng",
-                Colors.pink,
+              _buildMenuItem(
+                Icons.inventory_2_outlined,
+                "Danh mục\nsản phẩm",
+                Colors.blue,
                 onTap: () {
-                  Get.to(() => const AllProductsPage());
+                  Get.to(() => const CategoryListPage());
                 },
               ),
               _buildMenuItem(
@@ -106,6 +107,14 @@ class BodyMainPage extends StatelessWidget {
                 Colors.orange,
                 onTap: () {
                   Get.to(() => const NewsPage());
+                },
+              ),
+              _buildMenuItem(
+                Icons.folder_shared_outlined,
+                "Quản lí nhà\ncung cấp",
+                Colors.purple,
+                onTap: () {
+                  Get.to(() => const SupplierListPage());
                 },
               ),
             ],
@@ -139,7 +148,8 @@ class BodyMainPage extends StatelessWidget {
               // Đổ bóng màu xanh tạo hiệu ứng "Glow" nhẹ
               boxShadow: [
                 BoxShadow(
-                  color: const Color.fromARGB(255, 255, 255, 255).withOpacity(0.3),
+                  color:
+                      const Color.fromARGB(255, 255, 255, 255).withOpacity(0.3),
                   spreadRadius: 2,
                   blurRadius: 20,
                   offset: const Offset(0, 10),

@@ -4,6 +4,7 @@ import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 
 // Lớp dùng để quản lý sản phẩm trong kho
 // Bao gồm: thêm, sửa, xóa, lọc sản phẩm và xử lý nhập/xuất kho
@@ -322,5 +323,26 @@ class ProductController extends GetxController {
       }
     } catch (_) {}
     return null;
+  }
+
+  // Tạo nhanh sản phẩm nếu không tìm thấy trong kho
+  Future<Product> createQuickProduct(
+      {required String name,
+      required String supplierName,
+      required String sku,
+      required double price}) async {
+    final docRef = _productCollection.doc();
+    Product newProduct = Product(
+      id: docRef.id,
+      name: name,
+      sku: sku.isNotEmpty ? sku : (name.length < 15 ? name.toUpperCase() : ""),
+      category: 'Chưa phân loại',
+      price: price,
+      stock: 0,
+      provider: supplierName,
+      description: 'Tạo tự động từ AI/Excel',
+    );
+    await docRef.set(newProduct.toMap());
+    return newProduct;
   }
 }

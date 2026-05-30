@@ -51,7 +51,8 @@ class _RevenuePageState extends State<RevenuePage> {
 
       // Xác định loại biểu đồ dựa trên bộ lọc
       String filterValue = controller.selectedFilter.value;
-      bool is30Days = filterValue == 'Tháng này';
+      bool is30Days = filterValue == '30 ngày' || filterValue == 'Tháng này';
+      bool isThisYear = filterValue == 'Năm nay';
 
       return ListView(
         padding: const EdgeInsets.all(16),
@@ -78,9 +79,11 @@ class _RevenuePageState extends State<RevenuePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  is30Days
-                      ? "Doanh thu 30 ngày qua"
-                      : "Doanh thu theo ${controller.selectedFilter.value}",
+                  isThisYear
+                      ? "Doanh thu năm nay"
+                      : (is30Days
+                          ? "Doanh thu 30 ngày qua"
+                          : "Doanh thu theo ${controller.selectedFilter.value}"),
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
@@ -88,9 +91,12 @@ class _RevenuePageState extends State<RevenuePage> {
                   ),
                 ),
                 const SizedBox(height: 30),
-                is30Days
-                    ? _build30DaysChart(completedOrders)
-                    : _buildWeeklyChart(completedOrders),
+                // Lựa chọn biểu đồ hiển thị
+                isThisYear
+                    ? _buildYearlyChart(completedOrders)
+                    : (is30Days
+                        ? _build30DaysChart(completedOrders)
+                        : _buildWeeklyChart(completedOrders)),
                 const SizedBox(height: 12),
                 _buildLegend(),
               ],
@@ -163,16 +169,18 @@ class _RevenuePageState extends State<RevenuePage> {
     );
   }
 
-  // Biểu đồ trong 30 ngày
+  // Biểu đồ trong 30 ngày (Biểu đồ miền)
   Widget _build30DaysChart(List<OrderModel> orders) {
     DateTime now = DateTime.now();
+
+    final DateTime todayStart = DateTime(now.year, now.month, now.day);
 
     // Tạo map dữ liệu cho 30 ngày qua
     Map<int, double> dailyData = {};
     Map<int, String> dayLabels = {};
 
     for (int i = 29; i >= 0; i--) {
-      DateTime date = now.subtract(Duration(days: i));
+      DateTime date = todayStart.subtract(Duration(days: i));
       int dayIndex = 29 - i;
       dailyData[dayIndex] = 0;
       dayLabels[dayIndex] = DateFormat('dd/MM').format(date);
@@ -180,7 +188,7 @@ class _RevenuePageState extends State<RevenuePage> {
 
     // Gộp doanh thu theo ngày
     for (var order in orders) {
-      int daysAgo = now
+      int daysAgo = todayStart
           .difference(DateTime(
             order.createdAt.year,
             order.createdAt.month,
@@ -204,37 +212,29 @@ class _RevenuePageState extends State<RevenuePage> {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SizedBox(
-          width: 30 * 28.0, // Mỗi cột 28px
-          child: BarChart(
-            BarChartData(
-              maxY: maxVal * 1.3,
-              barTouchData: BarTouchData(
+          width: 30 * 40.0, // Tăng chiều rộng để biểu đồ miền giãn cách đẹp hơn
+          child: LineChart(
+            LineChartData(
+              maxY: maxVal * 1.2,
+              minY: 0,
+              lineTouchData: LineTouchData(
                 enabled: true,
-                touchTooltipData: BarTouchTooltipData(
+                touchTooltipData: LineTouchTooltipData(
                   getTooltipColor: (_) => const Color(0xFF2211C2),
-                  tooltipPadding: const EdgeInsets.all(8),
-                  fitInsideVertically: true,
-                  fitInsideHorizontally: true,
-                  getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                    String label = dayLabels[group.x] ?? '';
-                    return BarTooltipItem(
-                      '$label\n${NumberFormat.compact(locale: 'vi_VN').format(rod.toY)}đ',
-                      const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 11),
-                    );
+                  getTooltipItems: (touchedSpots) {
+                    return touchedSpots.map((spot) {
+                      int index = spot.x.toInt();
+                      String label = dayLabels[index] ?? '';
+                      return LineTooltipItem(
+                        '$label\n${NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(spot.y)}',
+                        const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11),
+                      );
+                    }).toList();
                   },
                 ),
-                touchCallback: (event, response) {
-                  setState(() {
-                    if (response != null && response.spot != null) {
-                      touchedIndex = response.spot!.touchedBarGroupIndex;
-                    } else {
-                      touchedIndex = -1;
-                    }
-                  });
-                },
               ),
               titlesData: FlTitlesData(
                 show: true,
@@ -261,20 +261,20 @@ class _RevenuePageState extends State<RevenuePage> {
                     reservedSize: 35,
                     getTitlesWidget: (val, meta) {
                       int index = val.toInt();
+                      if (index < 0 || index >= 30) {
+                        return const SizedBox.shrink();
+                      }
                       // Hiện label mỗi 5 ngày
                       if (index % 5 == 0 || index == 29) {
                         return SideTitleWidget(
                           meta: meta,
                           space: 6,
-                          child: Transform.rotate(
-                            angle: -0.5,
-                            child: Text(
-                              dayLabels[index] ?? '',
-                              style: const TextStyle(
-                                color: Colors.grey,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 8,
-                              ),
+                          child: Text(
+                            dayLabels[index] ?? '',
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 9,
                             ),
                           ),
                         );
@@ -285,27 +285,38 @@ class _RevenuePageState extends State<RevenuePage> {
                 ),
               ),
               borderData: FlBorderData(show: false),
-              gridData: const FlGridData(show: true, drawVerticalLine: false),
-              barGroups: List.generate(30, (i) {
-                double y = dailyData[i] ?? 0;
-                return BarChartGroupData(
-                  x: i,
-                  barRods: [
-                    BarChartRodData(
-                      toY: y,
-                      color: i == touchedIndex ? touchedBarColor : barColor,
-                      width: 14,
-                      borderRadius:
-                          const BorderRadius.vertical(top: Radius.circular(3)),
-                      backDrawRodData: BackgroundBarChartRodData(
-                        show: true,
-                        toY: maxVal * 1.3,
-                        color: const Color(0xFF2211C2).withOpacity(0.03),
-                      ),
+              gridData: FlGridData(
+                show: true,
+                drawVerticalLine: false,
+                getDrawingHorizontalLine: (value) => FlLine(
+                  color: Colors.grey.withOpacity(0.1),
+                  strokeWidth: 1,
+                ),
+              ),
+              lineBarsData: [
+                LineChartBarData(
+                  spots: List.generate(30, (i) {
+                    return FlSpot(i.toDouble(), dailyData[i] ?? 0);
+                  }),
+                  isCurved: true,
+                  preventCurveOverShooting: true,
+                  color: barColor,
+                  barWidth: 3,
+                  isStrokeCapRound: true,
+                  dotData: const FlDotData(show: false),
+                  belowBarData: BarAreaData(
+                    show: true,
+                    gradient: LinearGradient(
+                      colors: [
+                        barColor.withOpacity(0.35),
+                        barColor.withOpacity(0.01),
+                      ],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
                     ),
-                  ],
-                );
-              }),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -313,7 +324,7 @@ class _RevenuePageState extends State<RevenuePage> {
     );
   }
 
-  // Biểu đồ tuần
+  // Biểu đồ tuần (Biểu đồ miền)
   Widget _buildWeeklyChart(List<OrderModel> orders) {
     Map<int, double> weeklyData = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0};
     for (var order in orders) {
@@ -327,31 +338,29 @@ class _RevenuePageState extends State<RevenuePage> {
 
     return AspectRatio(
       aspectRatio: 1.4,
-      child: BarChart(
-        BarChartData(
-          maxY: maxVal * 1.3,
-          barTouchData: BarTouchData(
-            touchTooltipData: BarTouchTooltipData(
+      child: LineChart(
+        LineChartData(
+          maxY: maxVal * 1.2,
+          minY: 0,
+          lineTouchData: LineTouchData(
+            enabled: true,
+            touchTooltipData: LineTouchTooltipData(
               getTooltipColor: (_) => const Color(0xFF2211C2),
-              fitInsideVertically: true,
-              fitInsideHorizontally: true,
-              getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                return BarTooltipItem(
-                  NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(rod.toY),
-                  const TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold),
-                );
+              getTooltipItems: (touchedSpots) {
+                return touchedSpots.map((spot) {
+                  const titles = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
+                  int index = spot.x.toInt();
+                  String day = (index >= 0 && index < titles.length) ? titles[index] : '';
+                  return LineTooltipItem(
+                    '$day\n${NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(spot.y)}',
+                    const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11),
+                  );
+                }).toList();
               },
             ),
-            touchCallback: (event, response) {
-              setState(() {
-                if (response != null && response.spot != null) {
-                  touchedIndex = response.spot!.touchedBarGroupIndex;
-                } else {
-                  touchedIndex = -1;
-                }
-              });
-            },
           ),
           titlesData: FlTitlesData(
             show: true,
@@ -377,11 +386,15 @@ class _RevenuePageState extends State<RevenuePage> {
                 showTitles: true,
                 getTitlesWidget: (val, meta) {
                   const titles = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+                  int index = val.toInt();
+                  if (index < 0 || index >= titles.length) {
+                    return const SizedBox.shrink();
+                  }
                   return SideTitleWidget(
                     meta: meta,
                     space: 10,
                     child: Text(
-                      titles[val.toInt()],
+                      titles[index],
                       style: const TextStyle(
                           color: Colors.grey,
                           fontWeight: FontWeight.bold,
@@ -393,27 +406,205 @@ class _RevenuePageState extends State<RevenuePage> {
             ),
           ),
           borderData: FlBorderData(show: false),
-          gridData: const FlGridData(show: true, drawVerticalLine: false),
-          barGroups: List.generate(7, (i) {
-            double y = weeklyData[i] ?? 0;
-            return BarChartGroupData(
-              x: i,
-              barRods: [
-                BarChartRodData(
-                  toY: y,
-                  color: i == touchedIndex ? touchedBarColor : barColor,
-                  width: 18,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(4)),
-                  backDrawRodData: BackgroundBarChartRodData(
-                    show: true,
-                    toY: maxVal * 1.3,
-                    color: const Color(0xFF2211C2).withOpacity(0.05),
+          gridData: FlGridData(
+            show: true,
+            drawVerticalLine: false,
+            getDrawingHorizontalLine: (value) => FlLine(
+              color: Colors.grey.withOpacity(0.1),
+              strokeWidth: 1,
+            ),
+          ),
+          lineBarsData: [
+            LineChartBarData(
+              spots: List.generate(7, (i) {
+                return FlSpot(i.toDouble(), weeklyData[i] ?? 0);
+              }),
+              isCurved: true,
+              preventCurveOverShooting: true,
+              color: barColor,
+              barWidth: 3.5,
+              isStrokeCapRound: true,
+              dotData: const FlDotData(show: true),
+              belowBarData: BarAreaData(
+                show: true,
+                gradient: LinearGradient(
+                  colors: [
+                    barColor.withOpacity(0.35),
+                    barColor.withOpacity(0.01),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Biểu đồ năm (Biểu đồ miền)
+  Widget _buildYearlyChart(List<OrderModel> orders) {
+    DateTime now = DateTime.now();
+    int currentYear = now.year;
+
+    // Khởi tạo map cho 12 tháng (từ 0 đến 11)
+    Map<int, double> monthlyData = {
+      0: 0,
+      1: 0,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+      6: 0,
+      7: 0,
+      8: 0,
+      9: 0,
+      10: 0,
+      11: 0
+    };
+
+    // Gộp doanh thu theo tháng trong năm hiện tại
+    for (var order in orders) {
+      if (order.createdAt.year == currentYear) {
+        int monthIndex = order.createdAt.month - 1;
+        monthlyData[monthIndex] =
+            (monthlyData[monthIndex] ?? 0) + order.totalAmount;
+      }
+    }
+
+    double maxVal =
+        monthlyData.values.isEmpty ? 1000000 : monthlyData.values.reduce(max);
+    if (maxVal == 0) maxVal = 1000000;
+
+    return AspectRatio(
+      aspectRatio: 1.4,
+      child: LineChart(
+        LineChartData(
+          maxY: maxVal * 1.2,
+          minY: 0,
+          lineTouchData: LineTouchData(
+            enabled: true,
+            touchTooltipData: LineTouchTooltipData(
+              getTooltipColor: (_) => const Color(0xFF2211C2),
+              getTooltipItems: (touchedSpots) {
+                return touchedSpots.map((spot) {
+                  const titles = [
+                    'Tháng 1',
+                    'Tháng 2',
+                    'Tháng 3',
+                    'Tháng 4',
+                    'Tháng 5',
+                    'Tháng 6',
+                    'Tháng 7',
+                    'Tháng 8',
+                    'Tháng 9',
+                    'Tháng 10',
+                    'Tháng 11',
+                    'Tháng 12'
+                  ];
+                  int index = spot.x.toInt();
+                  String month = (index >= 0 && index < titles.length) ? titles[index] : '';
+                  return LineTooltipItem(
+                    '$month\n${NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(spot.y)}',
+                    const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11),
+                  );
+                }).toList();
+              },
+            ),
+          ),
+          titlesData: FlTitlesData(
+            show: true,
+            rightTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            topTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 40,
+                getTitlesWidget: (val, meta) => SideTitleWidget(
+                  meta: meta,
+                  child: Text(
+                    NumberFormat.compact(locale: 'vi_VN').format(val),
+                    style: const TextStyle(fontSize: 10, color: Colors.grey),
                   ),
                 ),
-              ],
-            );
-          }),
+              ),
+            ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                getTitlesWidget: (val, meta) {
+                  const titles = [
+                    'T1',
+                    'T2',
+                    'T3',
+                    'T4',
+                    'T5',
+                    'T6',
+                    'T7',
+                    'T8',
+                    'T9',
+                    'T10',
+                    'T11',
+                    'T12'
+                  ];
+                  int index = val.toInt();
+                  if (index < 0 || index >= titles.length) {
+                    return const SizedBox.shrink();
+                  }
+                  return SideTitleWidget(
+                    meta: meta,
+                    space: 10,
+                    child: Text(
+                      titles[index],
+                      style: const TextStyle(
+                          color: Colors.grey,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          borderData: FlBorderData(show: false),
+          gridData: FlGridData(
+            show: true,
+            drawVerticalLine: false,
+            getDrawingHorizontalLine: (value) => FlLine(
+              color: Colors.grey.withOpacity(0.1),
+              strokeWidth: 1,
+            ),
+          ),
+          lineBarsData: [
+            LineChartBarData(
+              spots: List.generate(12, (i) {
+                return FlSpot(i.toDouble(), monthlyData[i] ?? 0);
+              }),
+              isCurved: true,
+              preventCurveOverShooting: true,
+              color: barColor,
+              barWidth: 3.5,
+              isStrokeCapRound: true,
+              dotData: const FlDotData(show: true),
+              belowBarData: BarAreaData(
+                show: true,
+                gradient: LinearGradient(
+                  colors: [
+                    barColor.withOpacity(0.35),
+                    barColor.withOpacity(0.01),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

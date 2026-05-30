@@ -13,7 +13,8 @@
 .env
 /lib/firebase_options.dart
 /android/app/google-services.json
-
+/android/app/src/google-services.json
+google-services.json
 migrate_working_dir/
 
 # IntelliJ related
@@ -47,3 +48,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+linux/flutter/generated_plugin_registrant.cc
+macos/Flutter/GeneratedPluginRegistrant.swift
+macos/Flutter/GeneratedPluginRegistrant.swift
+macos/Flutter/GeneratedPluginRegistrant.swift

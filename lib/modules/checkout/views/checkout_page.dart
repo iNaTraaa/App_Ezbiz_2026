@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/checkout/views/paymemt_page.dart';
@@ -8,6 +9,64 @@ import 'package:get/get.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:intl/intl.dart';
 import 'package:audioplayers/audioplayers.dart';
+
+
+// Danh sách sản phẩm import từ bên ngoài (KHDL 2026)
+const Map<String, String> _productNameToSku = {
+  "mì hảo hảo tôm chua cay": "100001",
+  "mì kokomi 90g": "100002",
+  "mì omachi xốt bò hầm": "100003",
+  "mì 3 miền tôm chua cay": "100004",
+  "phở đệ nhất vina acecook": "100005",
+  "xúc xích tiệt trùng vissan (cây lẻ)": "100006",
+  "xúc xích tiệt trùng vissan": "100006",
+  "cá nục sốt cà 3 cô gái": "100007",
+  "trứng gà ta": "100008",
+  "gạo st25 túi 5kg": "100009",
+  "nước mắm nam ngư 750ml": "100010",
+  "hạt nêm knorr 400g": "100011",
+  "bột ngọt ajinomoto 454g": "100012",
+  "dầu ăn tường an 1l": "100013",
+  "tương ớt chinsu 250g": "100014",
+  "nước tương tam thái tử 500ml": "100015",
+  "đường cát trắng túi 1kg": "100016",
+  "muối tôm tây ninh loại 1": "100017",
+  "bột canh hải châu 190g": "100018",
+  "nước suối aquafina 500ml": "100019",
+  "nước tăng lực sting dâu": "100020",
+  "bò húc (redbull) lon": "100021",
+  "bò húc redbull lon": "100021",
+  "coca-cola lon 320ml": "100022",
+  "trà xanh không độ": "100023",
+  "bia tiger lon": "100024",
+  "bia saigon special": "100025",
+  "sữa tươi vinamilk có đường 180ml": "100026",
+  "sữa tươi th true milk ít đường 180ml": "100027",
+  "sữa milo lúa mạch 180ml": "100028",
+  "sữa đậu nành fami nguyên chất": "100029",
+  "sữa đặc ông thọ đỏ lon": "100030",
+  "sữa chua vinamilk trắng": "100031",
+  "bánh chocopie hộp 6 cái": "100032",
+  "bánh quy cosy marie 136g": "100033",
+  "snack oishi tôm cay": "100034",
+  "bánh oreo socola": "100035",
+  "kẹo cool air vỉ 10 viên": "100036",
+  "kẹo mút chupa chups": "100037",
+  "hạt hướng dương chacheer": "100038",
+  "dầu gội clear gói lẻ": "100039",
+  "xà bông cục lifebuoy": "100040",
+  "kem đánh răng p/s trà xanh 190g": "100041",
+  "kem đánh răng p-s trà xanh 190g": "100041",
+  "bàn chải colgate": "100042",
+  "băng vệ sinh kotex siêu mỏng": "100043",
+  "bột giặt omo 800g": "100044",
+  "nước xả comfort gói lẻ": "100045",
+  "nước rửa chén sunlight chanh 400g": "100046",
+  "giấy vệ sinh hà nội 10 cuộn": "100047",
+  "khăn ướt bobby 80 tờ": "100048",
+  "bật lửa (quẹt gas)": "100049",
+  "pin con thỏ aa": "100050",
+};
 
 class CheckoutPage extends StatefulWidget {
   const CheckoutPage({super.key});
@@ -23,6 +82,7 @@ class _CheckoutPageState extends State<CheckoutPage>
   bool _isScanning = true;
   final AudioPlayer _audioPlayer = AudioPlayer();
   late AnimationController _animationController;
+  Product? _suggestedProduct;
 
   double get _totalAmount =>
       _cartItems.fold(0, (sum, item) => sum + item.total);
@@ -30,7 +90,7 @@ class _CheckoutPageState extends State<CheckoutPage>
   @override
   void initState() {
     super.initState();
-    // Cấu hình âm thanh 
+    // Cấu hình âm thanh
     AudioCache.instance.prefix = '';
 
     _animationController = AnimationController(
@@ -54,7 +114,7 @@ class _CheckoutPageState extends State<CheckoutPage>
     super.dispose();
   }
 
-  // --- HỘP THOẠI NHẬP SỐ LƯỢNG THỦ CÔNG ---
+  // Diaglog nhập số lượng 
   void _showManualQuantityDialog(CartItem item) {
     final TextEditingController quantityController =
         TextEditingController(text: item.quantity.toString());
@@ -114,7 +174,7 @@ class _CheckoutPageState extends State<CheckoutPage>
     );
   }
 
-  // --- DIALOG BÁO LỖI SKU ---
+  // Dialog báo lỗi mã SKU
   void _showErrorDialog(String sku) {
     Get.dialog(
       AlertDialog(
@@ -153,6 +213,7 @@ class _CheckoutPageState extends State<CheckoutPage>
     );
   }
 
+  // Xử lý quét mã barcode
   void _onDetect(BarcodeCapture capture) async {
     if (!_isScanning) return;
     final List<Barcode> barcodes = capture.barcodes;
@@ -165,6 +226,7 @@ class _CheckoutPageState extends State<CheckoutPage>
       if (product != null) {
         if (_addToCart(product)) {
           _playBeep();
+          _checkRecommendation(product); // Kiểm tra gợi ý
           await Future.delayed(const Duration(milliseconds: 1500));
           if (mounted) setState(() => _isScanning = true);
         }
@@ -174,6 +236,7 @@ class _CheckoutPageState extends State<CheckoutPage>
     }
   }
 
+  // Thêm sản phẩm vào giỏ hàng
   bool _addToCart(Product product) {
     int index = _cartItems.indexWhere((item) => item.product.id == product.id);
     if (index != -1) {
@@ -197,8 +260,100 @@ class _CheckoutPageState extends State<CheckoutPage>
     }
   }
 
+  //Logic gợi ý thêm sản phẩm mua kèm
+  Future<void> _checkRecommendation(Product pickedProduct) async {
+    print("====== DEBUG RECOMMENDATION ======");
+    print("Sản phẩm vừa quét: '${pickedProduct.name}'");
+    try {
+      // Chuẩn hóa tên sản phẩm vừa quét để làm Document ID trên Firestore.
+      String docId = pickedProduct.name.replaceAll("/", "-");
+      print("Document ID truy vấn Firestore: '$docId'");
+
+      // Truy vấn tài liệu gợi ý từ collection 'product_recommendations'
+      final docSnapshot = await FirebaseFirestore.instance
+          .collection('product_recommendations')
+          .doc(docId)
+          .get();
+
+      print("Tài liệu Firestore tồn tại? ${docSnapshot.exists}");
+      if (docSnapshot.exists) {
+        final data = docSnapshot.data();
+        print("Dữ liệu raw từ Firestore: $data");
+        if (data != null && data['items'] != null) {
+          final items = data['items'];
+          print("Trường 'items': $items (Kiểu dữ liệu: ${items.runtimeType})");
+          List<dynamic> recommendations = [];
+          
+          if (items is List) {
+            recommendations = items;
+          } else if (items is Map) {
+            // Sắp xếp các khóa số để lấy danh sách gợi ý theo thứ tự ưu tiên
+            final sortedKeys = items.keys
+                .where((k) => int.tryParse(k.toString()) != null)
+                .toList()
+              ..sort((a, b) => int.parse(a.toString()).compareTo(int.parse(b.toString())));
+            print("Khóa số được sắp xếp trong items Map: $sortedKeys");
+            for (var key in sortedKeys) {
+              recommendations.add(items[key]);
+            }
+          }
+
+          print("Danh sách gợi ý đã phân tích: $recommendations");
+
+          // Duyệt qua danh sách gợi ý để tìm sản phẩm phù hợp đầu tiên
+          for (var item in recommendations) {
+            if (item is Map) {
+              final suggestedName = item['suggested_product'] as String?;
+              print("  -> Kiểm tra sản phẩm gợi ý: '$suggestedName'");
+              if (suggestedName != null) {
+                // Ánh xạ tên sản phẩm sang SKU tương ứng
+                final normalizedKey = suggestedName.toLowerCase().trim();
+                final sku = _productNameToSku[normalizedKey];
+                print("    - Tên chuẩn hóa: '$normalizedKey'");
+                print("    - Mã SKU tương ứng trong _productNameToSku: '$sku'");
+                if (sku != null) {
+                  // Lấy thông tin sản phẩm thật từ kho hàng (inventory)
+                  Product? realProduct = await ProductController().getProductBySKU(sku);
+                  print("    - Sản phẩm trong Database: ${realProduct != null ? realProduct.name : 'KHÔNG TÌM THẤY'}");
+                  if (realProduct != null) {
+                    // Kiểm tra xem sản phẩm gợi ý này đã có trong giỏ hàng chưa
+                    bool isAlreadyInCart = _cartItems.any((item) => item.product.sku == sku);
+                    print("    - Đã có trong giỏ hàng? $isAlreadyInCart");
+                    if (!isAlreadyInCart) {
+                      print("    => CHẤP NHẬN GỢI Ý: ${realProduct.name}");
+                      if (mounted) {
+                        setState(() => _suggestedProduct = realProduct);
+                      }
+                      return; // Hiển thị sản phẩm đầu tiên hợp lệ và kết thúc
+                    }
+                  }
+                } else {
+                  print("    [CẢNH BÁO] Không tìm thấy SKU cho tên gợi ý này trong bảng static!");
+                }
+              }
+            }
+          }
+        } else {
+          print("Trường 'items' bị null hoặc không tồn tại trong tài liệu.");
+        }
+      } else {
+        print("Không tồn tại document ID '$docId' trong collection 'product_recommendations'.");
+      }
+    } catch (e) {
+      print("Lỗi khi tải gợi ý từ Firestore: $e");
+    }
+
+    // Nếu không tìm thấy gợi ý hợp lệ hoặc lỗi, ẩn phần gợi ý
+    print("=> Không tìm thấy gợi ý hợp lệ, ẩn gợi ý.");
+    if (mounted) {
+      setState(() => _suggestedProduct = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    print("====== BUILD CHECKOUT PAGE ======");
+    print("BUILD: _suggestedProduct = ${_suggestedProduct?.name}");
     return Scaffold(
       backgroundColor: const Color(0xFFF3F4F6),
       appBar: AppBar(
@@ -216,39 +371,105 @@ class _CheckoutPageState extends State<CheckoutPage>
       ),
       body: Column(
         children: [
-          // SCANNER AREA
+          // Khu vực quét mã 
           Padding(
             padding: const EdgeInsets.all(16.0),
-            child: Container(
-              height: 180,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4))
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Stack(
-                  children: [
-                    MobileScanner(onDetect: _onDetect),
-                    _buildScannerOverlay(),
-                    if (!_isScanning)
-                      Center(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: const BoxDecoration(
-                              color: Colors.green, shape: BoxShape.circle),
-                          child: const Icon(Icons.check,
-                              color: Colors.white, size: 35),
-                        ),
-                      ),
-                  ],
+            child: Column(
+              children: [
+                Container(
+                  height: 180,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                          color: Colors.black.withOpacity(0.1),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4))
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Stack(
+                      children: [
+                        MobileScanner(onDetect: _onDetect),
+                        _buildScannerOverlay(),
+                        if (!_isScanning)
+                          Center(
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: const BoxDecoration(
+                                  color: Colors.green, shape: BoxShape.circle),
+                              child: const Icon(Icons.check,
+                                  color: Colors.white, size: 35),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+
+                // Wiget gợi ý 
+                if (_suggestedProduct != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12.0),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: Colors.orange.shade200),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.auto_awesome,
+                              color: Colors.orange, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text("Khách thường mua cùng:",
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.orange,
+                                        fontWeight: FontWeight.bold)),
+                                Text(_suggestedProduct!.name,
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        overflow: TextOverflow.ellipsis)),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              _addToCart(_suggestedProduct!);
+                              setState(() => _suggestedProduct = null);
+                            },
+                            style: TextButton.styleFrom(
+                                backgroundColor: Colors.orange,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10))),
+                            child: const Text("THÊM",
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold)),
+                          ),
+                          IconButton(
+                            onPressed: () =>
+                                setState(() => _suggestedProduct = null),
+                            icon: const Icon(Icons.close,
+                                size: 18, color: Colors.grey),
+                          )
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
 

@@ -21,7 +21,6 @@ class Supplier {
     required this.debt,
   });
 
-  // --- PHẦN SỬA LỖI TẠI ĐÂY ---
   // Chuyển sang Map để lưu Firestore
   Map<String, dynamic> toMap() {
     return {

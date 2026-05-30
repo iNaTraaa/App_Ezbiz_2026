@@ -70,12 +70,36 @@ class TransactionController {
         'stock': FieldValue.increment(changeAmount),
         'lastUpdated': FieldValue.serverTimestamp(),
       });
+      
       await batch.commit();
-     
+      
+      // Tích hợp lưu trữ kết quả phân tích kho hàng
+      _updateInventoryAnalysis(uid, type, quantity, product.price);
       
     } catch (e) {
-    
       rethrow; 
+    }
+  }
+
+  /// Tự động cập nhật kết quả phân tích Nhập/Xuất vào Snapshot
+  Future<void> _updateInventoryAnalysis(String uid, String type, int qty, double price) async {
+    try {
+      DateTime now = DateTime.now();
+      String monthKey = "${now.year}_${now.month.toString().padLeft(2, '0')}";
+      double value = qty * price;
+
+      // Cập nhật tăng dần (Increment) trực tiếp trên Firestore
+      String fieldName = (type == 'import') 
+          ? 'monthlyImportValue.$monthKey' 
+          : 'monthlyExportValue.$monthKey';
+
+      await _db.collection('analysis_summaries').doc(uid).set({
+        fieldName: FieldValue.increment(value),
+        'lastInventoryUpdate': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      
+    } catch (e) {
+      print("Lỗi cập nhật snapshot kho: $e");
     }
   }
 }

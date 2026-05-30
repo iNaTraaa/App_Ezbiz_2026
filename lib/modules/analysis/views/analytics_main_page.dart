@@ -1,6 +1,7 @@
 import 'package:ezbiz/modules/analysis/views/product_ranking_page.dart';
 import 'package:ezbiz/modules/analysis/views/import_export_chart_page.dart';
 import 'package:ezbiz/modules/analysis/views/revenue_page.dart';
+import 'package:ezbiz/modules/analysis/views/overview_analytics_page.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/import_export/controllers/transaction_controller.dart';
 import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
@@ -34,19 +35,13 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
 
   // Hàm đồng bộ filter sang OrderHistoryController
   void _syncOrderFilter(String filterName) {
-    if (filterName == "Hôm nay") {
-      orderController.selectedFilter.value = 'Hôm nay';
-    } else if (filterName == "7 ngày") {
-      orderController.selectedFilter.value = '7 ngày qua';
-    } else if (filterName == "30 ngày") {
-      orderController.selectedFilter.value = 'Tháng này';
-    }
+    orderController.selectedFilter.value = filterName;
   }
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Column(
         children: [
           // Thanh Tab điều hướng
@@ -59,6 +54,7 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
               indicatorWeight: 3,
               labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               tabs: [
+                Tab(text: "Tổng quan", icon: Icon(Icons.insights, size: 20)),
                 Tab(
                     text: "Nhập Xuất",
                     icon: Icon(Icons.import_export_rounded, size: 20)),
@@ -75,25 +71,32 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
           Expanded(
             child: TabBarView(
               children: [
-                // Dùng cho InventoryTransaction (Dữ liệu Kho)
+                // 1. Tổng quan
+                Obx(() => OverviewAnalyticsPage(
+                      orders: orderController.orders.toList(),
+                      filter: _filter,
+                    )),
+
+                // 2. Dùng cho InventoryTransaction (Dữ liệu Kho)
                 StreamBuilder<List<InventoryTransaction>>(
                   stream: TransactionController().transactionHistory,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    if (snapshot.hasError)
+                    if (snapshot.hasError) {
                       return const Center(child: Text("Lỗi dữ liệu kho"));
+                    }
 
                     final filteredInventory = _applyFilter(snapshot.data ?? []);
                     return ImportExportChartPage(data: filteredInventory);
                   },
                 ),
 
-                // Doanh thu (Dữ liệu Đơn hàng)
+                // 3. Doanh thu (Dữ liệu Đơn hàng)
                 Obx(() => RevenuePage(data: orderController.filteredOrders)),
 
-                // Sản phẩm (Dữ liệu Đơn hàng )
+                // 4. Sản phẩm (Dữ liệu Đơn hàng )
                 Obx(() =>
                     ProductRankingPage(data: orderController.filteredOrders)),
               ],
@@ -110,7 +113,7 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
       color: Colors.white,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: ["Hôm nay", "7 ngày", "30 ngày"].map((f) {
+        children: ["Hôm nay", "7 ngày", "30 ngày", "Năm nay"].map((f) {
           bool isSelected = _filter == f;
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -142,13 +145,29 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
   List<InventoryTransaction> _applyFilter(List<InventoryTransaction> list) {
     DateTime now = DateTime.now();
     DateTime today = DateTime(now.year, now.month, now.day);
+
     if (_filter == "Hôm nay") {
-      return list.where((t) => t.timestamp.isAfter(today)).toList();
+      return list
+          .where((t) =>
+              t.timestamp.isAfter(today) || t.timestamp.isAtSameMomentAs(today))
+          .toList();
     } else if (_filter == "7 ngày") {
       return list
           .where((t) => now.difference(t.timestamp).inDays <= 7)
           .toList();
+    } else if (_filter == "30 ngày") {
+      return list
+          .where((t) => now.difference(t.timestamp).inDays <= 30)
+          .toList();
+    } else if (_filter == "Năm nay") {
+      DateTime yearStart = DateTime(now.year, 1, 1);
+      return list
+          .where((t) =>
+              t.timestamp.isAfter(yearStart) ||
+              t.timestamp.isAtSameMomentAs(yearStart))
+          .toList();
     }
-    return list.where((t) => now.difference(t.timestamp).inDays <= 30).toList();
+
+    return list;
   }
 }

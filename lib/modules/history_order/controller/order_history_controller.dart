@@ -14,12 +14,13 @@ class OrderHistoryController extends GetxController {
   // Danh sách đơn hàng gốc từ Firebase
   var orders = <OrderModel>[].obs;
 
-  // Trạng thái tải dữ liệu (Sửa lỗi: isLoading undefined)
+  // Trạng thái tải dữ liệu
   var isLoading = true.obs;
 
-  // Bộ lọc hiện tại (Sửa lỗi: selectedFilter undefined)
+  // Bộ lọc hiện tại
   var selectedFilter = 'Tất cả'.obs;
   var searchQuery = ''.obs;
+
   @override
   void onInit() {
     super.onInit();
@@ -43,7 +44,7 @@ class OrderHistoryController extends GetxController {
     listenToOrders();
   }
 
-  // Lắng nghe dữ liệu Realtime từ Firestore
+  // Lắng nghe dữ liệu Realtime từ Firestore (Giữ nguyên tên hàm)
   void listenToOrders() {
     String? currentUid = _auth.currentUser?.uid;
     if (currentUid == null) {
@@ -53,23 +54,77 @@ class OrderHistoryController extends GetxController {
 
     isLoading.value = true;
 
-    // Lưu subscription để hủy sau
+    // Lắng nghe dữ liệu Realtime từ Firestore
     _ordersSubscription = _firestore
         .collection('orders')
         .where('sellerId', isEqualTo: currentUid)
         .orderBy('createdAt', descending: true)
         .snapshots()
         .listen((snapshot) {
+      
+      // 1. Cập nhật danh sách đơn hàng cho UI
       orders.value = snapshot.docs.map((doc) {
         return OrderModel.fromJson(
           doc.data(),
           docId: doc.id,
         );
       }).toList();
+
+      // 2. Tự động lưu "Kết quả phân tích"
+      _autoSaveAnalysis(currentUid);
+      
       isLoading.value = false;
     }, onError: (error) {
       isLoading.value = false;
     });
+  }
+
+  /// Tích hợp lưu trữ kết quả phân tích: CHỈ TÍNH ĐƠN 'completed'
+  Future<void> _autoSaveAnalysis(String uid) async {
+    if (orders.isEmpty) return;
+
+    try {
+      double totalRevenue = 0;
+      Map<String, double> monthlyRevenue = {};
+      Map<String, int> productRanking = {}; 
+      int completedOrdersCount = 0; // Biến đếm đơn thành công
+
+      for (var order in orders) {
+        // RÀNG BUỘC: Chỉ tính các đơn hàng đã hoàn thành
+        if (order.status == 'completed') {
+          completedOrdersCount++;
+          totalRevenue += order.totalAmount;
+          
+          // Doanh thu tháng
+          String monthKey = "${order.createdAt.year}_${order.createdAt.month.toString().padLeft(2, '0')}";
+          monthlyRevenue[monthKey] = (monthlyRevenue[monthKey] ?? 0) + order.totalAmount;
+
+          // Sản phẩm bán chạy
+          for (var item in order.items) {
+            String pid = item.productId;
+            productRanking[pid] = (productRanking[pid] ?? 0) + item.quantity;
+          }
+        }
+      }
+
+      // Sắp xếp Top 10
+      var sortedProducts = productRanking.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      var topProducts = Map.fromEntries(sortedProducts.take(10));
+
+      // LƯU VÀO FIRESTORE
+      await _firestore.collection('analysis_summaries').doc(uid).set({
+        'totalRevenue': totalRevenue,
+        'totalOrders': completedOrdersCount, // Đã sửa: Chỉ tính đơn thành công
+        'monthlyRevenue': monthlyRevenue,
+        'topProducts': topProducts,
+        'lastUpdate': FieldValue.serverTimestamp(),
+        'lastOrderTime': orders.first.createdAt, 
+      }, SetOptions(merge: true));
+      
+    } catch (e) {
+      print("Lỗi lưu kết quả phân tích: $e");
+    }
   }
 
   //  Getter lọc danh sách đơn hàng
@@ -77,21 +132,34 @@ class OrderHistoryController extends GetxController {
     DateTime now = DateTime.now();
     DateTime todayStart = DateTime(now.year, now.month, now.day);
 
-    // Lọc theo thời gian
     Iterable<OrderModel> tempOrders = orders;
 
-    if (selectedFilter.value == 'Hôm nay') {
-      tempOrders = orders.where((o) => o.createdAt.isAfter(todayStart));
-    } else if (selectedFilter.value == '7 ngày qua') {
-      DateTime weekAgo = now.subtract(const Duration(days: 7));
-      tempOrders = orders.where((o) => o.createdAt.isAfter(weekAgo));
-    } else if (selectedFilter.value == 'Tháng này' ||
-        selectedFilter.value == '30 ngày qua') {
-      DateTime monthAgo = now.subtract(const Duration(days: 30));
-      tempOrders = orders.where((o) => o.createdAt.isAfter(monthAgo));
+    // Đưa tất cả về chữ thường và xóa khoảng trắng 2 đầu để dễ kiểm tra
+    String currentFilter = selectedFilter.value.toLowerCase().trim();
+
+    if (currentFilter.contains('hôm nay')) {
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(todayStart) ||
+          o.createdAt.isAtSameMomentAs(todayStart));
+    } else if (currentFilter.contains('7')) {
+      DateTime limitDate = todayStart.subtract(const Duration(days: 6));
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(limitDate) ||
+          o.createdAt.isAtSameMomentAs(limitDate));
+    } else if (currentFilter.contains('30') ||
+        currentFilter.contains('tháng')) {
+      DateTime limitDate = todayStart.subtract(const Duration(days: 29));
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(limitDate) ||
+          o.createdAt.isAtSameMomentAs(limitDate));
+    } else if (currentFilter.contains('năm')) {
+      DateTime yearStart = DateTime(now.year, 1, 1); 
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(yearStart) ||
+          o.createdAt.isAtSameMomentAs(yearStart));
     }
 
-    //  Lọc tiếp theo từ khóa tìm kiếm (Mã đơn hàng hoặc Tên khách hàng)
+    // Lọc theo từ khóa tìm kiếm
     if (searchQuery.value.isNotEmpty) {
       String query = searchQuery.value.toLowerCase();
       tempOrders = tempOrders.where((o) =>

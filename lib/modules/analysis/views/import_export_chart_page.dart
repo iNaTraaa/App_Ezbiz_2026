@@ -1,35 +1,35 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
+import 'package:get/get.dart';
 import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 
 class ImportExportChartPage extends StatefulWidget {
   final List<InventoryTransaction> data;
   const ImportExportChartPage({super.key, required this.data});
 
   @override
-  State<ImportExportChartPage> createState() => _RevenueTabState();
+  State<ImportExportChartPage> createState() => _ImportExportChartPageState();
 }
 
-class _RevenueTabState extends State<ImportExportChartPage> {
+class _ImportExportChartPageState extends State<ImportExportChartPage> {
   final double barWidth = 7;
   final Color importColor = Colors.orangeAccent;
   final Color exportColor = const Color(0xFF2211C2);
 
-  // Bộ định dạng tiền tệ dùng chung
-  final _compactFormat = NumberFormat.compact(locale: 'vi_VN');
-  final _fullCurrencyFormat =
-      NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
+  final OrderHistoryController orderController = Get.find<OrderHistoryController>();
 
-  bool get is30Days {
-    if (widget.data.isEmpty) return false;
-    DateTime now = DateTime.now();
-    return widget.data.any((t) => now.difference(t.timestamp).inDays > 7);
-  }
+  final _compactFormat = NumberFormat.compact(locale: 'vi_VN');
+  final _fullCurrencyFormat = NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
 
   @override
   Widget build(BuildContext context) {
+    // Đọc trạng thái bộ lọc một cách an toàn
+    String filterValue = orderController.selectedFilter.value.toLowerCase().trim();
+    bool isYearly = filterValue.contains('năm');
+    bool is30Days = filterValue.contains('30') || filterValue.contains('tháng');
+
     double totalIn = widget.data
         .where((t) => t.type == 'import')
         .fold(0.0, (s, i) => s + i.totalValue);
@@ -42,9 +42,12 @@ class _RevenueTabState extends State<ImportExportChartPage> {
       children: [
         _buildSummaryRow(totalIn, totalOut),
         const SizedBox(height: 20),
-        is30Days
-            ? _build30DaysChartCard(widget.data)
-            : _buildWeeklyChartCard(widget.data),
+        // Chuyển đổi linh hoạt giữa 3 biểu đồ
+        isYearly 
+            ? _buildYearlyChartCard(widget.data)
+            : (is30Days
+                ? _build30DaysChartCard(widget.data)
+                : _buildWeeklyChartCard(widget.data)),
       ],
     );
   }
@@ -72,15 +75,14 @@ class _RevenueTabState extends State<ImportExportChartPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title,
-                style: const TextStyle(color: Colors.grey, fontSize: 11)),
+            Text(title, style: const TextStyle(color: Colors.grey, fontSize: 11)),
             FittedBox(
-              // Đảm bảo chữ không bị tràn nếu số quá lớn
               fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
               child: Text(
                 _fullCurrencyFormat.format(val),
-                style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.bold, color: color),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color),
+                maxLines: 1,
               ),
             ),
           ],
@@ -89,7 +91,6 @@ class _RevenueTabState extends State<ImportExportChartPage> {
     );
   }
 
-  // Cấu hình Tooltip dùng chung cho cả 2 biểu đồ
   BarTouchData _buildBarTouchData(Map<int, String> labels) {
     return BarTouchData(
       enabled: true,
@@ -103,15 +104,13 @@ class _RevenueTabState extends State<ImportExportChartPage> {
           String type = rodIndex == 0 ? 'Nhập' : 'Xuất';
           return BarTooltipItem(
             '$label\n$type: ${NumberFormat.compact(locale: 'vi_VN').format(rod.toY)}đ',
-            const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+            const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
           );
         },
       ),
     );
   }
 
-  // Biểu đồ 30 ngày
   Widget _build30DaysChartCard(List<InventoryTransaction> data) {
     DateTime now = DateTime.now();
     Map<int, List<double>> dailyData = {};
@@ -125,10 +124,7 @@ class _RevenueTabState extends State<ImportExportChartPage> {
     }
 
     for (var trans in data) {
-      int daysAgo = now
-          .difference(DateTime(
-              trans.timestamp.year, trans.timestamp.month, trans.timestamp.day))
-          .inDays;
+      int daysAgo = now.difference(DateTime(trans.timestamp.year, trans.timestamp.month, trans.timestamp.day)).inDays;
       if (daysAgo >= 0 && daysAgo < 30) {
         int dayIndex = 29 - daysAgo;
         if (trans.type == 'import') {
@@ -143,8 +139,7 @@ class _RevenueTabState extends State<ImportExportChartPage> {
 
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
       child: Column(
         children: [
           _buildChartHeader("Biến động Nhập - Xuất (30 ngày)"),
@@ -161,13 +156,9 @@ class _RevenueTabState extends State<ImportExportChartPage> {
                     barTouchData: _buildBarTouchData(dayLabels),
                     titlesData: _buildTitles(dayLabels, is30: true),
                     borderData: FlBorderData(show: false),
-                    gridData:
-                        const FlGridData(show: true, drawVerticalLine: false),
+                    gridData: const FlGridData(show: true, drawVerticalLine: false),
                     barGroups: List.generate(
-                        30,
-                        (i) => _buildBarGroup(
-                            i, dailyData[i]![0], dailyData[i]![1],
-                            width: 6)),
+                        30, (i) => _buildBarGroup(i, dailyData[i]![0], dailyData[i]![1], width: 6)),
                   ),
                 ),
               ),
@@ -180,24 +171,14 @@ class _RevenueTabState extends State<ImportExportChartPage> {
     );
   }
 
-  // Biểu đồ tuần
   Widget _buildWeeklyChartCard(List<InventoryTransaction> data) {
     final weeklyData = _processWeeklyData(data);
     double maxVal = _calculateMax(weeklyData);
-    final weeklyLabels = {
-      0: 'T2',
-      1: 'T3',
-      2: 'T4',
-      3: 'T5',
-      4: 'T6',
-      5: 'T7',
-      6: 'CN'
-    };
+    final weeklyLabels = {0: 'T2', 1: 'T3', 2: 'T4', 3: 'T5', 4: 'T6', 5: 'T7', 6: 'CN'};
 
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
       child: Column(
         children: [
           _buildChartHeader("Biến động Nhập - Xuất (Tuần)"),
@@ -212,10 +193,7 @@ class _RevenueTabState extends State<ImportExportChartPage> {
                 borderData: FlBorderData(show: false),
                 gridData: const FlGridData(show: true, drawVerticalLine: false),
                 barGroups: List.generate(
-                    7,
-                    (i) => _buildBarGroup(
-                        i, weeklyData[i]![0], weeklyData[i]![1],
-                        width: 10)),
+                    7, (i) => _buildBarGroup(i, weeklyData[i]![0], weeklyData[i]![1], width: 10)),
               ),
             ),
           ),
@@ -226,8 +204,59 @@ class _RevenueTabState extends State<ImportExportChartPage> {
     );
   }
 
-  // Các hàm hỗ trợ
-  FlTitlesData _buildTitles(Map<int, String> labels, {required bool is30}) {
+  Widget _buildYearlyChartCard(List<InventoryTransaction> data) {
+    DateTime now = DateTime.now();
+    int currentYear = now.year;
+    
+    Map<int, List<double>> yearlyData = {};
+    for (int i = 0; i < 12; i++) yearlyData[i] = [0.0, 0.0];
+
+    for (var trans in data) {
+      if (trans.timestamp.year == currentYear) {
+        int monthIndex = trans.timestamp.month - 1;
+        if (trans.type == 'import') {
+          yearlyData[monthIndex]![0] += trans.totalValue;
+        } else {
+          yearlyData[monthIndex]![1] += trans.totalValue;
+        }
+      }
+    }
+
+    double maxVal = _calculateMax(yearlyData);
+    final yearlyLabels = {
+      0: 'T1', 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6',
+      6: 'T7', 7: 'T8', 8: 'T9', 9: 'T10', 10: 'T11', 11: 'T12'
+    };
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        children: [
+          _buildChartHeader("Biến động Nhập - Xuất (Năm nay)"),
+          const SizedBox(height: 35),
+          AspectRatio(
+            aspectRatio: 1.2,
+            child: BarChart(
+              BarChartData(
+                maxY: maxVal,
+                barTouchData: _buildBarTouchData(yearlyLabels),
+                titlesData: _buildTitles(yearlyLabels, is30: false, isYearly: true),
+                borderData: FlBorderData(show: false),
+                gridData: const FlGridData(show: true, drawVerticalLine: false),
+                barGroups: List.generate(
+                    12, (i) => _buildBarGroup(i, yearlyData[i]![0], yearlyData[i]![1], width: 7)), 
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildLegend(),
+        ],
+      ),
+    );
+  }
+
+  FlTitlesData _buildTitles(Map<int, String> labels, {required bool is30, bool isYearly = false}) {
     return FlTitlesData(
       show: true,
       rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -238,15 +267,14 @@ class _RevenueTabState extends State<ImportExportChartPage> {
           reservedSize: 35,
           getTitlesWidget: (val, meta) {
             int index = val.toInt();
-            if (is30 && index % 5 != 0 && index != 29)
-              return const SizedBox.shrink();
+            if (is30 && index % 5 != 0 && index != 29) return const SizedBox.shrink();
             return SideTitleWidget(
               meta: meta,
               space: 8,
               child: Text(labels[index] ?? '',
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: Colors.grey,
-                      fontSize: 10,
+                      fontSize: isYearly ? 9 : 10,
                       fontWeight: FontWeight.bold)),
             );
           },
@@ -258,29 +286,19 @@ class _RevenueTabState extends State<ImportExportChartPage> {
           reservedSize: 45, 
           getTitlesWidget: (val, meta) => SideTitleWidget(
             meta: meta,
-            child: Text(_compactFormat.format(val),
-                style: const TextStyle(fontSize: 9, color: Colors.grey)),
+            child: Text(_compactFormat.format(val), style: const TextStyle(fontSize: 9, color: Colors.grey)),
           ),
         ),
       ),
     );
   }
 
-  BarChartGroupData _buildBarGroup(int x, double y1, double y2,
-      {double width = 7}) {
+  BarChartGroupData _buildBarGroup(int x, double y1, double y2, {double width = 7}) {
     return BarChartGroupData(
       x: x,
       barRods: [
-        BarChartRodData(
-            toY: y1,
-            color: importColor,
-            width: width,
-            borderRadius: BorderRadius.circular(2)),
-        BarChartRodData(
-            toY: y2,
-            color: exportColor,
-            width: width,
-            borderRadius: BorderRadius.circular(2)),
+        BarChartRodData(toY: y1, color: importColor, width: width, borderRadius: BorderRadius.circular(2)),
+        BarChartRodData(toY: y2, color: exportColor, width: width, borderRadius: BorderRadius.circular(2)),
       ],
     );
   }
@@ -290,8 +308,7 @@ class _RevenueTabState extends State<ImportExportChartPage> {
       children: [
         const Icon(Icons.bar_chart, color: Colors.grey, size: 20),
         const SizedBox(width: 10),
-        Text(title,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
       ],
     );
   }
@@ -303,11 +320,8 @@ class _RevenueTabState extends State<ImportExportChartPage> {
       DateTime now = DateTime.now();
       if (now.difference(trans.timestamp).inDays < 7) {
         int index = trans.timestamp.weekday - 1;
-        if (trans.type == 'import') {
-          data[index]![0] += trans.totalValue;
-        } else {
-          data[index]![1] += trans.totalValue;
-        }
+        if (trans.type == 'import') data[index]![0] += trans.totalValue;
+        else data[index]![1] += trans.totalValue;
       }
     }
     return data;
@@ -335,10 +349,7 @@ class _RevenueTabState extends State<ImportExportChartPage> {
 
   Widget _legendItem(String text, Color color) {
     return Row(children: [
-      Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+      Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
       const SizedBox(width: 6),
       Text(text, style: const TextStyle(fontSize: 12, color: Colors.grey)),
     ]);

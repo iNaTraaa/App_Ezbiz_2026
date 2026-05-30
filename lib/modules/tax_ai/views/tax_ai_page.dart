@@ -1164,7 +1164,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     );
   }
 
-  // Giao diện lịch sử đoạn chat (Đã fix logic onTap)
+  // Giao diện lịch sử đoạn chat
   Widget _buildHistoryOverlay() {
     return GestureDetector(
       onTap: () => setState(() => _showHistory = false),
@@ -1185,7 +1185,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(5),
                       child: Row(
                         children: [
                           const Icon(Icons.history,
