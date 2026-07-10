@@ -69,7 +69,7 @@ class Header extends StatelessWidget {
                           Obx(
                             () => Text(
                               authController.currentUser.value?.fullName ??
-                                  "Khách",
+                                  "......",
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.bold,
@@ -88,7 +88,7 @@ class Header extends StatelessWidget {
               ),
             ),
 
-            //  Tiêu đề
+            // Tiêu đề
             Expanded(
               flex: showGreeting ? 1 : 4,
               child: Text(

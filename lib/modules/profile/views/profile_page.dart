@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'payment_settings_page.dart';
 import 'change_password_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:ezbiz/core/widgets/notify_payment_service.dart';
 
 // Trang cá nhân
 class ProfilePage extends StatelessWidget {
@@ -211,6 +212,20 @@ class ProfilePage extends StatelessWidget {
               title: "Thông tin thanh toán",
               subtitle: "Cấu hình thanh toán của bạn",
               onTap: () => Get.to(() => const PaymentSettingsPage()),
+            ),
+            _buildMenuTile(
+              icon: Icons.notifications_active_rounded,
+              title: "Cấp quyền đọc thông báo",
+              subtitle: "Cho phép ứng dụng nhận dạng giao dịch thanh toán",
+              onTap: () async {
+                if (await NotificationService.isPermissionGranted()) {
+                  Get.snackbar("Thông báo", "Quyền đọc thông báo đã được cấp",
+                      backgroundColor: Colors.green, colorText: Colors.white);
+                  return;
+                }
+                NotificationService.checkAndInitNotification(
+                    requestIfNotGranted: true);
+              },
             ),
             Builder(
               builder: (context) {

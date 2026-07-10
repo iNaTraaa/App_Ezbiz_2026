@@ -7,7 +7,10 @@
         {
             "name": "App_EzBiz_HKD_2025_2026",
             "request": "launch",
-            "type": "dart"
+            "type": "dart",
+            "toolArgs": [
+                "--no-enable-impeller"
+            ]
         },
         {
             "name": "App_EzBiz_HKD_2025_2026 (profile mode)",
