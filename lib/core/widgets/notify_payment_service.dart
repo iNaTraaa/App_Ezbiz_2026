@@ -12,13 +12,21 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 class NotificationService {
   static bool _isListening = false;
 
-  // --- CHỐT CHẶN TRÙNG LẶP ---
   // Lưu danh sách mã đã bắt được để không gửi POST trùng lên Backend
   static final Set<String> _processedCodes = {};
   // Biến khóa để chặn việc chuyển trang (offAll) nhiều lần gây chớp màn hình
   static bool _isNavigating = false;
 
-  static Future<void> checkAndInitNotification() async {
+  static Future<bool> isPermissionGranted() async {
+    try {
+      return await NotificationListenerService.isPermissionGranted() ?? false;
+    } catch (e) {
+      print("isPermissionGranted error: $e");
+      return false;
+    }
+  }
+
+  static Future<void> checkAndInitNotification({bool requestIfNotGranted = true}) async {
     try {
       final bool? isGranted =
           await NotificationListenerService.isPermissionGranted();
@@ -29,8 +37,12 @@ class NotificationService {
         return;
       }
 
-      print(" Đang mở trang cài đặt hệ thống");
-      NotificationListenerService.requestPermission();
+      if (requestIfNotGranted) {
+        print(" Đang mở trang cài đặt hệ thống");
+        NotificationListenerService.requestPermission();
+      } else {
+        print("Quyền lắng nghe thông báo chưa được cấp, bỏ qua yêu cầu tự động khi khởi chạy app.");
+      }
     } catch (e) {
       print("checkAndInitNotification: $e");
     }

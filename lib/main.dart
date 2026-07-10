@@ -28,7 +28,7 @@ Future<void> main() async {
   Get.put(OrderHistoryController(),
       permanent: true); // Permanent: true để GetX không tự ý xóa Controller
   Future.delayed(const Duration(milliseconds: 1500), () {
-    NotificationService.checkAndInitNotification();
+    NotificationService.checkAndInitNotification(requestIfNotGranted: false);
   });
 
   runApp(const MyApp());
