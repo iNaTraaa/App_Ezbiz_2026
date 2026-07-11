@@ -1,4 +1,3 @@
-====================.env===================================
 MAIL_USERNAME=2311553553@nttu.edu.vn
 MAIL_PASSWORD=larq ugdx xenk yhow
 MAIL_FROM=2311553553@nttu.edu.vn

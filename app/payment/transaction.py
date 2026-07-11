@@ -1,15 +1,229 @@
-from fastapi import APIRouter, HTTPException, Request, Form
+from fastapi import APIRouter, HTTPException, Request, Form, Header, Depends
+from fastapi.security import APIKeyHeader
 from app.payment.adminservice import db
 from datetime import datetime
-from app.payment.adminservice import db
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import re
+import os
+import secrets
+
 router = APIRouter()
+
+# Khai báo bảo mật APIKeyHeader để Swagger hiển thị
+api_key_header = APIKeyHeader(name="Authorization", auto_error=False)
 
 
 class PaymentRequest(BaseModel):
     order_code: str
     seller_id: str
+
+
+# Model mẫu 
+class SePayWebhookPayload(BaseModel):
+    id: int = Field(92704, description="ID giao dịch của SePay (dùng làm khóa chống trùng)")
+    gateway: str = Field("Vietcombank", description="Tên ngân hàng của giao dịch")
+    transactionDate: str = Field("2024-07-02 11:08:33", description="Định dạng YYYY-MM-DD HH:mm:ss")
+    accountNumber: str = Field("1017588888", description="Số tài khoản ngân hàng nhận tiền")
+    subAccount: str | None = Field("", description="Tài khoản phụ (nếu có)")
+    code: str | None = Field("EZ1234", description="Mã thanh toán trích xuất từ nội dung chuyển khoản")
+    content: str = Field("EZ1234 chuyen tien", description="Nội dung chuyển khoản gốc")
+    transferType: str = Field("in", description="in (tiền vào) hoặc out (tiền ra)")
+    description: str | None = Field("NGUYEN VAN A chuyen tien", description="Mô tả đầy đủ từ ngân hàng")
+    transferAmount: int = Field(5000000, description="Số tiền giao dịch (đơn vị VNĐ)")
+    accumulated: int | None = Field(105000000, description="Số dư sau giao dịch")
+    referenceCode: str | None = Field("FT24012345678", description="Mã tham chiếu từ ngân hàng")
+
+
+# API nhận Webhook từ SePay
+@router.post("/payment/webhook")
+async def sepay_webhook(
+    payload: SePayWebhookPayload, 
+    request: Request,
+    authorization: str = Depends(api_key_header)
+):
+    print(f"Webhook SePay - ID Giao dịch: {payload.id}")
+    
+   
+    
+    # Xác thực bằng Token
+    webhook_token = os.getenv("WEBHOOK_SEPAY")
+    if not webhook_token:
+        print("Chưa cấu hình API key")
+        raise HTTPException(status_code=500, detail="Chưa cấu hình API Key")
+
+    if not authorization:
+        for key, value in request.headers.items():
+            print(f"  {key}: {value}")
+        raise HTTPException(status_code=401, detail="Token không hợp lệ")
+
+    # Trích xuất token  
+    authorization_clean = authorization.strip()
+    if authorization_clean.lower().startswith("apikey "):
+        token = authorization_clean.split(" ", 1)[1].strip()
+    else:
+        token = authorization_clean
+
+    if not secrets.compare_digest(token, webhook_token):
+        print("Token không hợp lệ")
+        raise HTTPException(status_code=401, detail="Token không hợp lệ")
+
+    # Chống trùng lặp 
+    transaction_id = str(payload.id)
+    tx_ref = db.collection("sepay_transactions").document(transaction_id)
+    tx_doc = tx_ref.get()
+    
+    if tx_doc.exists:
+        print(f"Giao dịch ID {transaction_id} đã được xử lý trước đó.")
+        return {"success": True}
+
+    # Chỉ xử lý giao dịch tiền vào (in)
+    if payload.transferType != "in":
+        print(f"Bỏ qua giao dịch tiền ra (out) với ID: {transaction_id}")
+        tx_ref.set({
+            "id": payload.id,
+            "gateway": payload.gateway,
+            "transactionDate": payload.transactionDate,
+            "accountNumber": payload.accountNumber,
+            "subAccount": payload.subAccount,
+            "code": payload.code,
+            "content": payload.content,
+            "transferType": payload.transferType,
+            "description": payload.description,
+            "transferAmount": payload.transferAmount,
+            "accumulated": payload.accumulated,
+            "referenceCode": payload.referenceCode,
+            "processed_at": datetime.now(),
+            "status": "ignored_outflow"
+        })
+        return {"success": True}
+
+    # Tìm mã đơn hàng từ trường code hoặc trích xuất từ nội dung chuyển khoản
+    order_code = payload.code.strip() if payload.code else None
+    
+    if not order_code:
+        # Tìm mã đơn hàng từ nội dung chuyển khoản
+        search_text = f"{payload.content} {payload.description or ''}"
+        match = re.search(r"\b(EZ\d{4,6})\b", search_text, re.IGNORECASE)
+        if match:
+            order_code = match.group(1).upper()
+            print(f"Trích xuất được mã đơn hàng từ nội dung: {order_code}")
+
+    if not order_code:
+        print(f"Không thể tìm thấy mã đơn hàng từ giao dịch ID: {transaction_id}")
+        tx_ref.set({
+            "id": payload.id,
+            "gateway": payload.gateway,
+            "transactionDate": payload.transactionDate,
+            "accountNumber": payload.accountNumber,
+            "subAccount": payload.subAccount,
+            "code": payload.code,
+            "content": payload.content,
+            "transferType": payload.transferType,
+            "description": payload.description,
+            "transferAmount": payload.transferAmount,
+            "accumulated": payload.accumulated,
+            "referenceCode": payload.referenceCode,
+            "processed_at": datetime.now(),
+            "status": "failed_no_order_code"
+        })
+        return {"success": True}
+
+    # Truy vấn và cập nhật đơn hàng trong Firestore
+    orders_ref = db.collection("orders")
+    query = orders_ref.where("orderCode", "==", order_code).limit(1).get()
+
+    if not query or len(query) == 0:
+        print(f"Không tìm thấy đơn hàng tương ứng với mã đơn: {order_code}")
+        tx_ref.set({
+            "id": payload.id,
+            "gateway": payload.gateway,
+            "transactionDate": payload.transactionDate,
+            "accountNumber": payload.accountNumber,
+            "subAccount": payload.subAccount,
+            "code": payload.code,
+            "content": payload.content,
+            "transferType": payload.transferType,
+            "description": payload.description,
+            "transferAmount": payload.transferAmount,
+            "accumulated": payload.accumulated,
+            "referenceCode": payload.referenceCode,
+            "processed_at": datetime.now(),
+            "status": "failed_order_not_found",
+            "order_code": order_code
+        })
+        return {"success": True}
+
+    order_doc = query[0]
+    current_data = order_doc.to_dict()
+    current_status = current_data.get("status")
+
+    if current_status == "completed":
+        print(f"Đơn hàng {order_code} đã hoàn thành trước đó.")
+        tx_ref.set({
+            "id": payload.id,
+            "gateway": payload.gateway,
+            "transactionDate": payload.transactionDate,
+            "accountNumber": payload.accountNumber,
+            "subAccount": payload.subAccount,
+            "code": payload.code,
+            "content": payload.content,
+            "transferType": payload.transferType,
+            "description": payload.description,
+            "transferAmount": payload.transferAmount,
+            "accumulated": payload.accumulated,
+            "referenceCode": payload.referenceCode,
+            "processed_at": datetime.now(),
+            "status": "order_already_completed",
+            "order_id": order_doc.id,
+            "order_code": order_code
+        })
+        return {"success": True}
+
+    # Cập nhật trạng thái đơn hàng sang completed
+    try:
+        order_doc.reference.update({
+            "status": "completed",
+            "confirmed_at": datetime.now(),
+            "payment_method": "SePay Webhook",
+            "payment_details": {
+                "transaction_id": payload.id,
+                "gateway": payload.gateway,
+                "accountNumber": payload.accountNumber,
+                "transferAmount": payload.transferAmount,
+                "referenceCode": payload.referenceCode,
+                "transactionDate": payload.transactionDate
+            }
+        })
+        print(f"Cập nhật trạng thái thành công cho đơn hàng: {order_code}")
+
+        # Lưu lịch sử giao dịch webhook thành công
+        tx_ref.set({
+            "id": payload.id,
+            "gateway": payload.gateway,
+            "transactionDate": payload.transactionDate,
+            "accountNumber": payload.accountNumber,
+            "subAccount": payload.subAccount,
+            "code": payload.code,
+            "content": payload.content,
+            "transferType": payload.transferType,
+            "description": payload.description,
+            "transferAmount": payload.transferAmount,
+            "accumulated": payload.accumulated,
+            "referenceCode": payload.referenceCode,
+            "processed_at": datetime.now(),
+            "status": "success",
+            "order_id": order_doc.id,
+            "order_code": order_code
+        })
+        
+        return {"success": True}
+
+    except Exception as e:
+        print(f"Lỗi khi cập nhật Firestore: {str(e)}")
+        raise HTTPException(status_code=500, detail="Nổ sever, không cập nhật lên Firestone đc ")
+
+
+
 # API sinh mã QR động dựa trên thông tin ngân hàng của người bán
 @router.get("/generate-qr/{order_id}")
 async def generate_qr(order_id: str):
