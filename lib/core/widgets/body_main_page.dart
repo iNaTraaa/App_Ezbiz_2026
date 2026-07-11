@@ -1,3 +1,4 @@
+import 'package:ezbiz/core/widgets/customize_icons_homepage.dart';
 import 'package:ezbiz/modules/analysis/views/analytics_main_page.dart';
 import 'package:ezbiz/modules/category/views/category_list_page.dart';
 import 'package:ezbiz/modules/checkout/views/checkout_page.dart';
@@ -17,7 +18,10 @@ import 'package:intl/intl.dart';
 class BodyMainPage extends StatelessWidget {
   BodyMainPage({super.key});
 
-  // Lấy hoặc tạo mới controller
+  // Khởi tạo hoặc tìm controller quản lý vị trí menu
+  final HomeMenuController menuController = Get.put(HomeMenuController());
+
+  // Lấy hoặc tạo mới controller lịch sử đơn hàng
   OrderHistoryController get orderController {
     if (Get.isRegistered<OrderHistoryController>()) {
       return Get.find<OrderHistoryController>();
@@ -34,91 +38,23 @@ class BodyMainPage extends StatelessWidget {
         children: [
           // Số dư
           _buildBalanceCard(),
-          const SizedBox(height: 1),
+          const SizedBox(height: 5),
 
-          // Menu các chức năng
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 3,
-            crossAxisSpacing: 15,
-            mainAxisSpacing: 15,
-            childAspectRatio: 0.85,
-            children: [
-              _buildMenuItem(
-                Icons.warehouse_outlined,
-                "Kho hàng",
-                Colors.pink,
-                onTap: () {
-                  Get.to(() => const AllProductsPage());
-                },
-              ),
-              _buildMenuItem(
-                Icons.home_work_outlined,
-                "Quản lí nhập/\nxuất kho",
-                Colors.red,
-                onTap: () {
-                  Get.to(() => const InventoryHistoryPage());
-                },
-              ),
-              _buildMenuItem(
-                Icons.calculate_outlined,
-                "Tính thuế",
-                Colors.green,
-                onTap: () {
-                  Get.to(() => const TaxEstimationPage());
-                },
-              ),
-              _buildMenuItem(
-                Icons.assignment_outlined,
-                "Lập phiếu\nbán hàng",
-                Colors.teal,
-                onTap: () {
-                  Get.to(() => const CheckoutPage());
-                },
-              ),
-              _buildMenuItem(
-                Icons.history_outlined,
-                "Lịch sử bán hàng",
-                Colors.blueAccent,
-                onTap: () {
-                  Get.to(() => const OrderHistoryPage());
-                },
-              ),
-              _buildMenuItem(
-                Icons.error_outline,
-                "Cảnh báo\ntồn kho",
-                Colors.pink,
-                onTap: () {
-                  Get.to(() => const InventoryWarningPage());
-                },
-              ),
-              _buildMenuItem(
-                Icons.inventory_2_outlined,
-                "Danh mục\nsản phẩm",
-                Colors.blue,
-                onTap: () {
-                  Get.to(() => const CategoryListPage());
-                },
-              ),
-              _buildMenuItem(
-                Icons.newspaper,
-                "Tin tức",
-                Colors.orange,
-                onTap: () {
-                  Get.to(() => const NewsPage());
-                },
-              ),
-              _buildMenuItem(
-                Icons.folder_shared_outlined,
-                "Quản lí nhà\ncung cấp",
-                Colors.purple,
-                onTap: () {
-                  Get.to(() => const SupplierListPage());
-                },
-              ),
-            ],
-          ),
+          // Lưới menu các chức năng hỗ trợ kéo thả sắp xếp động
+          Obx(() {
+            return GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 3,
+              crossAxisSpacing: 15,
+              mainAxisSpacing: 15,
+              childAspectRatio: 0.85,
+              children: List.generate(menuController.menuItems.length, (index) {
+                final item = menuController.menuItems[index];
+                return _buildDraggableMenuItem(index, item);
+              }),
+            );
+          }),
         ],
       ),
     );
@@ -322,6 +258,65 @@ class BodyMainPage extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  // Widget bọc hỗ trợ kéo thả (drag and drop) trực tiếp trên trang chủ
+  Widget _buildDraggableMenuItem(int index, MenuItemData item) {
+    return DragTarget<int>(
+      onWillAccept: (data) => data != null && data != index,
+      onAccept: (fromIndex) {
+        // Thực hiện cập nhật thứ tự mới khi thả icon vào vị trí mới
+        menuController.updateOrderDirectly(fromIndex, index);
+      },
+      builder: (context, candidateData, rejectedData) {
+        final isHovered = candidateData.isNotEmpty;
+        return LongPressDraggable<int>(
+          data: index,
+          // Giao diện khi đang được nhấc lên kéo đi
+          feedback: Material(
+            color: Colors.transparent,
+            child: Opacity(
+              opacity: 0.8,
+              child: SizedBox(
+                width: 100,
+                height: 110,
+                child: _buildMenuItem(item.icon, item.title, item.color,
+                    onTap: null),
+              ),
+            ),
+          ),
+          // Giao diện để lại ở vị trí cũ (mờ đi để biểu thị đang di chuyển)
+          childWhenDragging: Opacity(
+            opacity: 0.3,
+            child:
+                _buildMenuItem(item.icon, item.title, item.color, onTap: null),
+          ),
+          // Giao diện chính của ô Menu
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              // Tạo hiệu ứng phát sáng với tông màu của icon đó khi rê icon khác qua
+              boxShadow: isHovered
+                  ? [
+                      BoxShadow(
+                        color: item.color.withOpacity(0.35),
+                        blurRadius: 12,
+                        spreadRadius: 2,
+                      )
+                    ]
+                  : [],
+            ),
+            child: _buildMenuItem(
+              item.icon,
+              item.title,
+              item.color,
+              onTap: item.onTap,
+            ),
+          ),
+        );
+      },
     );
   }
 }
