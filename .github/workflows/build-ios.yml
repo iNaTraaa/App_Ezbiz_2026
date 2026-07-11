@@ -85,7 +85,15 @@ jobs:
           echo "Using Development Team ID: $TEAM_ID"
           echo "Using Export Method: $EXPORT_METHOD"
           
-          flutter build ipa --release --export-method=$EXPORT_METHOD -- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=$TEAM_ID PROVISIONING_PROFILE_SPECIFIER=$UUID
+          # Append manual signing config to Flutter's xcconfig files so Xcode reads them dynamically
+          for config in Release.xcconfig Debug.xcconfig; do
+            echo "" >> ios/Flutter/$config
+            echo "CODE_SIGN_STYLE = Manual" >> ios/Flutter/$config
+            echo "DEVELOPMENT_TEAM = $TEAM_ID" >> ios/Flutter/$config
+            echo "PROVISIONING_PROFILE_SPECIFIER = $UUID" >> ios/Flutter/$config
+          done
+          
+          flutter build ipa --release --export-method=$EXPORT_METHOD
 
 
       - name: Upload IPA
