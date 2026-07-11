@@ -51,8 +51,18 @@ workflows:
 
       - name: Build iOS IPA
         script: |
-          # Builds the IPA file. Replace --release with --debug/--profile if desired.
-          flutter build ipa --release --build-number=$BUILD_NUMBER
+          # If code signing is set up, build the signed IPA. Otherwise, build unsigned and package as .ipa
+          if [ -n "$CERTIFICATE_P12" ] || [ -d "~/Library/MobileDevice/Provisioning Profiles" ]; then
+            flutter build ipa --release --build-number=$BUILD_NUMBER
+          else
+            echo "No code signing credentials found. Building unsigned and packaging as IPA..."
+            flutter build ios --release --no-codesign --build-number=$BUILD_NUMBER
+            mkdir -p build/ios/ipa
+            cd build/ios/iphoneos
+            mkdir Payload
+            cp -r Runner.app Payload/
+            zip -r ../ipa/Runner.ipa Payload
+          fi
 
     artifacts:
       - build/ios/ipa/*.ipa
