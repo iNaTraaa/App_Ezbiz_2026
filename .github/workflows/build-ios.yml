@@ -53,6 +53,11 @@ jobs:
           echo "$PROVISION_PROFILE" | base64 --decode \
           > ~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision
 
+          # Extract UUID from provisioning profile and copy it to <UUID>.mobileprovision
+          UUID=$(grep -a -A 1 "UUID" ~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision | grep -oE "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}")
+          echo "Found Provisioning Profile UUID: $UUID"
+          cp ~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.mobileprovision
+
 
       - name: Install pods
         run: |
