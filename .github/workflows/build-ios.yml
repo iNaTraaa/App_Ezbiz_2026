@@ -67,7 +67,25 @@ jobs:
 
       - name: Build IPA
         run: |
-          flutter build ipa --release
+          PROFILE_PATH=~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision
+          UUID=$(grep -a -A 1 "UUID" "$PROFILE_PATH" | grep -oE "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}")
+          TEAM_ID=$(grep -a -A 2 "TeamIdentifier" "$PROFILE_PATH" | grep -oE "[A-Z0-9]{10}" | head -n 1)
+          
+          # Determine export method
+          EXPORT_METHOD="app-store"
+          if grep -q "get-task-allow" "$PROFILE_PATH" && grep -A 1 "get-task-allow" "$PROFILE_PATH" | grep -q "true"; then
+            EXPORT_METHOD="development"
+          elif grep -q "ProvisionsAllDevices" "$PROFILE_PATH"; then
+            EXPORT_METHOD="enterprise"
+          elif grep -q "ProvisionedDevices" "$PROFILE_PATH"; then
+            EXPORT_METHOD="ad-hoc"
+          fi
+          
+          echo "Using Provisioning Profile UUID: $UUID"
+          echo "Using Development Team ID: $TEAM_ID"
+          echo "Using Export Method: $EXPORT_METHOD"
+          
+          flutter build ipa --release --export-method=$EXPORT_METHOD -- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=$TEAM_ID PROVISIONING_PROFILE_SPECIFIER=$UUID
 
 
       - name: Upload IPA
