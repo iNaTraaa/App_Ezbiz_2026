@@ -25,7 +25,7 @@ class OrderHistoryPage extends StatelessWidget {
       ),
       body: Column(
         children: [
-          //Thẻ tóm tắt tổng doanh thu với hiệu ứng 
+          //Thẻ tóm tắt tổng doanh thu với hiệu ứng
           _buildSalesSummary(controller, currencyFormat),
 
           // Ô tìm kiếm thông minh
@@ -120,7 +120,11 @@ class OrderHistoryPage extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: isCompleted ? Colors.green : Colors.grey,
+                          color: isCompleted
+                              ? Colors.green
+                              : (order.status == 'cancelled'
+                                  ? Colors.red
+                                  : Colors.grey),
                         ),
                       ),
                       onTap: () => Get.to(
@@ -138,7 +142,7 @@ class OrderHistoryPage extends StatelessWidget {
     );
   }
 
-  // Hiệu ứng nhảy số 
+  // Hiệu ứng nhảy số
   Widget _buildSalesSummary(
       OrderHistoryController controller, NumberFormat currencyFormat) {
     return Obx(() {
@@ -241,7 +245,9 @@ class OrderHistoryPage extends StatelessWidget {
 
   Widget _buildStatusBadge(String status) {
     bool isCompleted = status == 'completed';
-    Color color = isCompleted ? Colors.green : Colors.orange;
+    bool isCancelled = status == 'cancelled';
+    Color color =
+        isCompleted ? Colors.green : (isCancelled ? Colors.red : Colors.orange);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -249,7 +255,7 @@ class OrderHistoryPage extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
-        isCompleted ? "Thành công" : "Chờ xử lý",
+        isCompleted ? "Thành công" : (isCancelled ? "Đã hủy" : "Chờ xử lý"),
         style:
             TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
       ),

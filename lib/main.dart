@@ -9,6 +9,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:notification_listener_service/notification_listener_service.dart';
 import 'firebase_options.dart';
+import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +28,8 @@ Future<void> main() async {
       permanent: true); // Permanent: true để GetX không tự ý xóa Controller
   Get.put(OrderHistoryController(),
       permanent: true); // Permanent: true để GetX không tự ý xóa Controller
+  Get.put(PaymentQueueController(),
+      permanent: true); // Khởi tạo controller hàng đợi thanh toán dưới nền
   Future.delayed(const Duration(milliseconds: 1500), () {
     NotificationService.checkAndInitNotification(requestIfNotGranted: false);
   });

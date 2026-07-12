@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 
@@ -186,5 +187,69 @@ class OrderHistoryController extends GetxController {
           order.createdAt.month == now.month &&
           order.createdAt.year == now.year;
     }).fold(0.0, (currentSum, item) => currentSum + item.totalAmount);
+  }
+
+  // Cập nhật trạng thái đơn hàng sang 'completed' (Đã thanh toán)
+  Future<void> markOrderAsPaid(String docId) async {
+    try {
+      await _firestore.collection('orders').doc(docId).update({
+        'status': 'completed',
+      });
+      Get.snackbar(
+        "Thành công",
+        "Đã cập nhật trạng thái đơn hàng thành Đã thanh toán.",
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+      );
+    } catch (e) {
+      Get.snackbar(
+        "Lỗi",
+        "Không thể cập nhật trạng thái: $e",
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+    }
+  }
+
+  // Cập nhật trạng thái đơn hàng sang cancelled
+  Future<void> cancelOrder(String docId) async {
+    try {
+      await _firestore.collection('orders').doc(docId).update({
+        'status': 'cancelled',
+      });
+      Get.snackbar(
+        "Thành công",
+        "Đã cập nhật trạng thái đơn hàng thành Đã hủy.",
+        backgroundColor: Colors.orange,
+        colorText: Colors.white,
+      );
+    } catch (e) {
+      Get.snackbar(
+        "Lỗi",
+        "Không thể cập nhật trạng thái: $e",
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+    }
+  }
+
+  // Xóa đơn hàng vĩnh viễn khỏi Firestore
+  Future<void> deleteOrder(String docId) async {
+    try {
+      await _firestore.collection('orders').doc(docId).delete();
+      Get.snackbar(
+        "Thành công",
+        "Đã xóa đơn hàng vĩnh viễn khỏi hệ thống.",
+        backgroundColor: Colors.blue,
+        colorText: Colors.white,
+      );
+    } catch (e) {
+      Get.snackbar(
+        "Lỗi",
+        "Không thể xóa đơn hàng: $e",
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+    }
   }
 }

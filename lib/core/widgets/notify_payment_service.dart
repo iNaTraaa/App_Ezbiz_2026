@@ -26,7 +26,8 @@ class NotificationService {
     }
   }
 
-  static Future<void> checkAndInitNotification({bool requestIfNotGranted = true}) async {
+  static Future<void> checkAndInitNotification(
+      {bool requestIfNotGranted = true}) async {
     try {
       final bool? isGranted =
           await NotificationListenerService.isPermissionGranted();
@@ -41,7 +42,8 @@ class NotificationService {
         print(" Đang mở trang cài đặt hệ thống");
         NotificationListenerService.requestPermission();
       } else {
-        print("Quyền lắng nghe thông báo chưa được cấp, bỏ qua yêu cầu tự động khi khởi chạy app.");
+        print(
+            "Quyền lắng nghe thông báo chưa được cấp, bỏ qua yêu cầu tự động khi khởi chạy app.");
       }
     } catch (e) {
       print("checkAndInitNotification: $e");
@@ -111,23 +113,8 @@ class NotificationService {
       // Chấp nhận cả trường hợp 'success' (mới) và 'already_confirmed' (đã xong trước đó)
       if (response.statusCode == 200 &&
           (status == 'success' || status == 'already_confirmed')) {
-        // CHỐT CHẶN ĐIỀU HƯỚNG: Chỉ chuyển trang nếu chưa có luồng nào đang chuyển
-        if (!_isNavigating) {
-          _isNavigating = true;
-          print(
-              "Backend xác nhận đơn hàng thành công. Tiến hành chuyển trang.");
-
-          OrderModel? completedOrder =
-              await _getOrderByCode(orderCode, sellerId);
-
-          // Chuyển trang duy nhất 1 lần
-          Get.offAll(() => SuccessPage(order: completedOrder));
-
-          // Sau 3 giây reset lại khóa để có thể nhận đơn hàng tiếp theo (mã khác)
-          Future.delayed(const Duration(seconds: 3), () {
-            _isNavigating = false;
-          });
-        }
+        print(
+            "Backend xác nhận đơn hàng $orderCode thành công. Luồng cập nhật UI hoặc xử lý nền sẽ tự động kích hoạt bởi Firestore listener.");
       } else {
         print("Backend từ chối hoặc lỗi: ${response.body}");
         // Nếu Backend báo lỗi (không phải do trùng), cho phép thử lại mã này nếu thông báo bắn lại
