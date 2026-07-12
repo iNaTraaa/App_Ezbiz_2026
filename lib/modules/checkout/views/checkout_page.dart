@@ -9,7 +9,11 @@ import 'package:get/get.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:intl/intl.dart';
 import 'package:audioplayers/audioplayers.dart';
-
+import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:ezbiz/modules/auth/models/user_model.dart';
+import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
+import 'package:ezbiz/modules/checkout/models/order_model.dart';
 
 // Danh sách sản phẩm import từ bên ngoài (KHDL 2026)
 const Map<String, String> _productNameToSku = {
@@ -114,7 +118,7 @@ class _CheckoutPageState extends State<CheckoutPage>
     super.dispose();
   }
 
-  // Diaglog nhập số lượng 
+  // Diaglog nhập số lượng
   void _showManualQuantityDialog(CartItem item) {
     final TextEditingController quantityController =
         TextEditingController(text: item.quantity.toString());
@@ -283,7 +287,7 @@ class _CheckoutPageState extends State<CheckoutPage>
           final items = data['items'];
           print("Trường 'items': $items (Kiểu dữ liệu: ${items.runtimeType})");
           List<dynamic> recommendations = [];
-          
+
           if (items is List) {
             recommendations = items;
           } else if (items is Map) {
@@ -291,7 +295,8 @@ class _CheckoutPageState extends State<CheckoutPage>
             final sortedKeys = items.keys
                 .where((k) => int.tryParse(k.toString()) != null)
                 .toList()
-              ..sort((a, b) => int.parse(a.toString()).compareTo(int.parse(b.toString())));
+              ..sort((a, b) =>
+                  int.parse(a.toString()).compareTo(int.parse(b.toString())));
             print("Khóa số được sắp xếp trong items Map: $sortedKeys");
             for (var key in sortedKeys) {
               recommendations.add(items[key]);
@@ -313,11 +318,14 @@ class _CheckoutPageState extends State<CheckoutPage>
                 print("    - Mã SKU tương ứng trong _productNameToSku: '$sku'");
                 if (sku != null) {
                   // Lấy thông tin sản phẩm thật từ kho hàng (inventory)
-                  Product? realProduct = await ProductController().getProductBySKU(sku);
-                  print("    - Sản phẩm trong Database: ${realProduct != null ? realProduct.name : 'KHÔNG TÌM THẤY'}");
+                  Product? realProduct =
+                      await ProductController().getProductBySKU(sku);
+                  print(
+                      "    - Sản phẩm trong Database: ${realProduct != null ? realProduct.name : 'KHÔNG TÌM THẤY'}");
                   if (realProduct != null) {
                     // Kiểm tra xem sản phẩm gợi ý này đã có trong giỏ hàng chưa
-                    bool isAlreadyInCart = _cartItems.any((item) => item.product.sku == sku);
+                    bool isAlreadyInCart =
+                        _cartItems.any((item) => item.product.sku == sku);
                     print("    - Đã có trong giỏ hàng? $isAlreadyInCart");
                     if (!isAlreadyInCart) {
                       print("    => CHẤP NHẬN GỢI Ý: ${realProduct.name}");
@@ -328,7 +336,8 @@ class _CheckoutPageState extends State<CheckoutPage>
                     }
                   }
                 } else {
-                  print("    [CẢNH BÁO] Không tìm thấy SKU cho tên gợi ý này trong bảng static!");
+                  print(
+                      "    [CẢNH BÁO] Không tìm thấy SKU cho tên gợi ý này trong bảng static!");
                 }
               }
             }
@@ -337,7 +346,8 @@ class _CheckoutPageState extends State<CheckoutPage>
           print("Trường 'items' bị null hoặc không tồn tại trong tài liệu.");
         }
       } else {
-        print("Không tồn tại document ID '$docId' trong collection 'product_recommendations'.");
+        print(
+            "Không tồn tại document ID '$docId' trong collection 'product_recommendations'.");
       }
     } catch (e) {
       print("Lỗi khi tải gợi ý từ Firestore: $e");
@@ -352,7 +362,7 @@ class _CheckoutPageState extends State<CheckoutPage>
 
   @override
   Widget build(BuildContext context) {
-    print("====== BUILD CHECKOUT PAGE ======");
+    print("====== CHECKOUT PAGE ======"); 
     print("BUILD: _suggestedProduct = ${_suggestedProduct?.name}");
     return Scaffold(
       backgroundColor: const Color(0xFFF3F4F6),
@@ -368,10 +378,52 @@ class _CheckoutPageState extends State<CheckoutPage>
         leading: IconButton(
             icon: const Icon(Icons.close, color: Colors.black),
             onPressed: () => Get.back()),
+        actions: [
+          // Widget hiển thị số lượng đơn hàng đang chờ thanh toán chạy nền
+          Obx(() {
+            final queue = PaymentQueueController.to.pendingOrders;
+            if (queue.isEmpty) return const SizedBox();
+
+            return Padding(
+              padding: const EdgeInsets.only(right: 8.0),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.hourglass_bottom_rounded,
+                        color: Colors.orange, size: 26),
+                    onPressed: () => _showPendingOrdersBottomSheet(context),
+                  ),
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                          color: Colors.red, shape: BoxShape.circle),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Text(
+                        "${queue.length}",
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
       body: Column(
         children: [
-          // Khu vực quét mã 
+          // Khu vực quét mã
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(
@@ -408,7 +460,7 @@ class _CheckoutPageState extends State<CheckoutPage>
                   ),
                 ),
 
-                // Wiget gợi ý 
+                // Wiget gợi ý
                 if (_suggestedProduct != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12.0),
@@ -563,7 +615,18 @@ class _CheckoutPageState extends State<CheckoutPage>
               child: ElevatedButton(
                 onPressed: _cartItems.isEmpty
                     ? null
-                    : () => Get.to(() => PaymentPage(cartItems: _cartItems)),
+                    : () => Get.to(() => PaymentPage(
+                          cartItems:
+                              List.from(_cartItems), // Truyền bản sao của list
+                          onNewOrder: () {
+                            setState(() {
+                              _cartItems
+                                  .clear(); // Xóa sạch giỏ hàng cũ để bắt đầu đơn mới
+                              _suggestedProduct = null; // Ẩn gợi ý sản phẩm
+                              _isScanning = true; // Tiếp tục mở camera quét
+                            });
+                          },
+                        )),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryColor,
                   shape: RoundedRectangleBorder(
@@ -650,6 +713,217 @@ class _CheckoutPageState extends State<CheckoutPage>
               ],
             ),
           )
+        ],
+      ),
+    );
+  }
+
+  // Hàm hiển thị danh sách các đơn hàng đang chờ thanh toán chạy nền dưới dạng BottomSheet
+  void _showPendingOrdersBottomSheet(BuildContext context) {
+    Get.bottomSheet(
+      Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.6, 
+        ),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  "Đơn Hàng Chờ Thanh Toán",
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Get.back(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Flexible(
+              child: Obx(() {
+                final orders = PaymentQueueController.to.pendingOrders;
+                if (orders.isEmpty) {
+                  return const SizedBox(
+                    height: 150,
+                    child: Center(
+                      child: Text(
+                        "Không có đơn hàng nào đang chờ.",
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    ),
+                  );
+                }
+                return ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: orders.length,
+                  itemBuilder: (context, index) {
+                    final order = orders[index];
+                    return Card(
+                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      elevation: 1,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        title: Text(
+                          "Đơn hàng: ${order.orderCode}",
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4.0),
+                          child: Text(
+                            "Số tiền: ${NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(order.totalAmount)}\nThời gian: ${DateFormat('HH:mm dd/MM').format(order.createdAt)}",
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Nút xem lại mã QR để khách quét
+                            IconButton(
+                              icon: const Icon(Icons.qr_code_2,
+                                  color: Colors.blue),
+                              onPressed: () {
+                                _showQRDialog(order);
+                              },
+                            ),
+                            // Nút hủy đơn hàng đang chờ
+                            IconButton(
+                              icon: const Icon(Icons.cancel_outlined,
+                                  color: Colors.red),
+                              onPressed: () {
+                                _showCancelConfirmDialog(order);
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              }),
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+      isScrollControlled: true,
+    );
+  }
+
+  // Hộp thoại hiển thị mã QR VietQR của đơn hàng để khách hàng quét lại
+  void _showQRDialog(OrderModel order) {
+    String? uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    Get.dialog(
+      Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: FutureBuilder<UserModel?>(
+          future: UserController().getUserInfo(uid),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const SizedBox(
+                height: 200,
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (snapshot.hasError ||
+                !snapshot.hasData ||
+                snapshot.data == null) {
+              return const Padding(
+                padding: EdgeInsets.all(20.0),
+                child: Text("Không thể tải thông tin ngân hàng",
+                    style: TextStyle(color: Colors.red)),
+              );
+            }
+
+            final user = snapshot.data!;
+            String bankId = user.bankName ?? "MB";
+            String url =
+                "https://img.vietqr.io/image/$bankId-${user.bankNo}-compact.png?amount=${order.totalAmount.toInt()}&addInfo=${order.orderCode}&accountName=${Uri.encodeComponent(user.bankOwner ?? "")}";
+
+            return Padding(
+              padding: const EdgeInsets.all(20.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        "Mã QR đơn ${order.orderCode}",
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Get.back(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Image.network(url, height: 260, fit: BoxFit.contain),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    "Số tiền: ${NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(order.totalAmount)}",
+                    style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blue),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "Nội dung chuyển khoản: ${order.orderCode}",
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  // Xác nhận hủy đơn hàng đang chờ
+  void _showCancelConfirmDialog(OrderModel order) {
+    Get.dialog(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text("Xác nhận hủy đơn",
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(
+            "Bạn có chắc chắn muốn hủy đơn hàng ${order.orderCode} và xóa khỏi hàng đợi không?"),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(),
+            child: const Text("Không"),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () {
+              Get.back(); // Đóng dialog xác nhận
+              PaymentQueueController.to
+                  .cancelOrder(order.id!); // Gọi hàm hủy trong controller
+            },
+            child: const Text("Hủy Đơn", style: TextStyle(color: Colors.white)),
+          ),
         ],
       ),
     );

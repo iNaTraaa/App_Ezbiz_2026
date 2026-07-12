@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart';
 import 'package:intl/intl.dart';
+import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
 
 class BodyMainPage extends StatelessWidget {
   BodyMainPage({super.key});
@@ -225,39 +226,84 @@ class BodyMainPage extends StatelessWidget {
   }
 
   // Widget cho từng ô Menu
-  Widget _buildMenuItem(IconData icon, String title, Color color,
-      {VoidCallback? onTap}) {
+  Widget _buildMenuItem(MenuItemData item, {VoidCallback? onTap}) {
+    // Giao diện chính của ô Menu
+    Widget content = Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withOpacity(0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(item.icon, size: 32, color: item.color),
+          const SizedBox(height: 10),
+          Text(
+            item.title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Colors.black54,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    // Hiển thị Badge số lượng đơn chờ thanh toán trên ô Lập phiếu bán hàng
+    if (item.id == 'lap_phieu_ban_hang') {
+      return GestureDetector(
+        onTap: onTap,
+        child: Obx(() {
+          final count = PaymentQueueController.to.pendingOrders.length;
+          if (count == 0) return content;
+
+          return Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.none,
+            children: [
+              content,
+              Positioned(
+                right: -4,
+                top: -4,
+                child: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: const BoxDecoration(
+                    color: Colors.red,
+                    shape: BoxShape.circle,
+                  ),
+                  constraints: const BoxConstraints(
+                    minWidth: 22,
+                    minHeight: 22,
+                  ),
+                  child: Text(
+                    "$count",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ],
+          );
+        }),
+      );
+    }
+
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 32, color: color),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Colors.black54,
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: content,
     );
   }
 
@@ -281,16 +327,14 @@ class BodyMainPage extends StatelessWidget {
               child: SizedBox(
                 width: 100,
                 height: 110,
-                child: _buildMenuItem(item.icon, item.title, item.color,
-                    onTap: null),
+                child: _buildMenuItem(item, onTap: null),
               ),
             ),
           ),
           // Giao diện để lại ở vị trí cũ (mờ đi để biểu thị đang di chuyển)
           childWhenDragging: Opacity(
             opacity: 0.3,
-            child:
-                _buildMenuItem(item.icon, item.title, item.color, onTap: null),
+            child: _buildMenuItem(item, onTap: null),
           ),
           // Giao diện chính của ô Menu
           child: AnimatedContainer(
@@ -309,9 +353,7 @@ class BodyMainPage extends StatelessWidget {
                   : [],
             ),
             child: _buildMenuItem(
-              item.icon,
-              item.title,
-              item.color,
+              item,
               onTap: item.onTap,
             ),
           ),

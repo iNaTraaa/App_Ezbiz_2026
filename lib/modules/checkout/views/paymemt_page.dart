@@ -15,10 +15,14 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
 
 class PaymentPage extends StatefulWidget {
   final List<CartItem> cartItems;
-  const PaymentPage({super.key, required this.cartItems});
+  // Callback dùng để xóa giỏ hàng ở CheckoutPage khi nhấn "Tạo đơn mới"
+  final VoidCallback? onNewOrder;
+
+  const PaymentPage({super.key, required this.cartItems, this.onNewOrder});
 
   @override
   State<PaymentPage> createState() => _PaymentPageState();
@@ -413,6 +417,58 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
+  // Hàm xử lý khi người bán nhấn Tạo đơn mới
+  // Đơn hàng hiện tại sẽ được chuyển vào hàng đợi và giỏ hàng cũ được xóa
+  void _handleCreateNewOrder() {
+    if (_currentOrderId == null || user == null || _currentOrderCode == null) {
+      Get.snackbar("Lỗi", "Đơn hàng chưa được tạo thành công", backgroundColor: Colors.redAccent, colorText: Colors.white);
+      return;
+    }
+
+    // Ánh xạ giỏ hàng hiện tại sang danh sách OrderItem để truyền cho Controller hàng đợi
+    List<OrderItem> orderItems = widget.cartItems
+        .map((item) => OrderItem(
+              productId: item.product.id,
+              productName: item.product.name,
+              quantity: item.quantity,
+              price: item.product.price,
+            ))
+         .toList();
+
+    // Tạo đối tượng OrderModel lưu trữ đầy đủ thông tin để theo dõi dưới nền
+    OrderModel currentOrder = OrderModel(
+      id: _currentOrderId,
+      orderCode: _currentOrderCode,
+      customerId: "Khách Hàng: ${Random().nextInt(1000)}",
+      sellerId: FirebaseAuth.instance.currentUser?.uid ?? user!.id,
+      items: orderItems,
+      totalAmount: totalAmount,
+      status: 'pending_confirmation',
+      createdAt: DateTime.now(),
+    );
+
+    // Đẩy đơn hàng hiện tại vào Controller hàng đợi thanh toán dưới nền
+    PaymentQueueController.to.addOrderToQueue(
+      currentOrder,
+      _currentOrderId!,
+      widget.cartItems,
+    );
+
+    // Kích hoạt callback để xóa sạch giỏ hàng ở màn hình quét CheckoutPage
+    widget.onNewOrder?.call();
+
+    // Quay lại màn hình CheckoutPage để quét đơn mới
+    Get.back();
+    Get.snackbar(
+      "Đã đưa vào hàng đợi",
+      "Đơn hàng $_currentOrderCode đã được theo dõi thanh toán tự động dưới nền.",
+      backgroundColor: Colors.blue,
+      colorText: Colors.white,
+      duration: const Duration(seconds: 4),
+      icon: const Icon(Icons.queue, color: Colors.white),
+    );
+  }
+
   Widget _buildBottomAction() {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 15, 20, 30),
@@ -420,32 +476,63 @@ class _PaymentPageState extends State<PaymentPage> {
           color: Colors.white,
           boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)]),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          // Hiển thị số tiền cần thanh toán
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text("Cần thanh toán",
-                  style: TextStyle(color: Colors.grey)),
+                  style: TextStyle(color: Colors.grey, fontSize: 12)),
               Text(
                   NumberFormat.currency(locale: 'vi_VN', symbol: '₫')
                       .format(totalAmount),
                   style: TextStyle(
-                      fontSize: 22,
+                      fontSize: 18,
                       fontWeight: FontWeight.bold,
                       color: ezBizColor)),
             ],
           ),
-          ElevatedButton(
-            onPressed: _showConfirmPaymentDialog,
-            style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12))),
-            child: const Text("ĐÃ THANH TOÁN",
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
+          const SizedBox(width: 12),
+          // Nhóm các nút bấm thao tác bên phải
+          Expanded(
+            child: Row(
+              children: [
+                // Nút tạo đơn hàng mới và quay lại bán tiếp
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _handleCreateNewOrder,
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.blue,
+                        side: const BorderSide(color: Colors.blue, width: 1.5),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12))),
+                    child: const Text("TẠO ĐƠN KHÁC",
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Nút xác nhận thanh toán thủ công 
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: _showConfirmPaymentDialog,
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.orange,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12))),
+                    child: const Text("XÁC NHẬN",
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -5,6 +5,7 @@ import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:confetti/confetti.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'dart:math';
 
 // Trang thông báo thanh toán thành công
@@ -20,6 +21,7 @@ class SuccessPage extends StatefulWidget {
 
 class _SuccessPageState extends State<SuccessPage> {
   late ConfettiController _controller;
+  late AudioPlayer _audioPlayer;
 
   @override
   void initState() {
@@ -27,12 +29,26 @@ class _SuccessPageState extends State<SuccessPage> {
     // Khởi tạo và chạy hiệu ứng pháo hoa ngay khi vào trang
     _controller = ConfettiController(duration: const Duration(seconds: 3));
     _controller.play();
+
+    // Khởi tạo và phát âm thanh báo thanh toán thành công
+    _audioPlayer = AudioPlayer();
+    _playSuccessSound();
+  }
+
+  Future<void> _playSuccessSound() async {
+    try {
+      AudioCache.instance.prefix = '';
+      await _audioPlayer.play(AssetSource('lib/assets/sounds/success.mp3'));
+    } catch (e) {
+      print(e);
+    }
   }
 
   @override
   void dispose() {
-    // Giải phóng bộ nhớ cho controller pháo hoa
+    // Giải phóng bộ nhớ cho controller pháo hoa và máy phát âm thanh
     _controller.dispose();
+    _audioPlayer.dispose();
     super.dispose();
   }
 

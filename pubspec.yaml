@@ -98,6 +98,7 @@ flutter:
     - lib/assets/images/logo_eb.png
     - lib/assets/images/logo_momo.png
     - lib/assets/sounds/beep.mp3
+    - lib/assets/sounds/success.mp3
     - .env
 
 flutter_launcher_icons:
