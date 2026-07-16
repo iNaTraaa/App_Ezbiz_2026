@@ -52,7 +52,7 @@ jobs:
         id: get_version
         run: |
           # Trích xuất phiên bản từ pubspec.yaml (bỏ phần +build_number)
-          VERSION=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d ' ' -d '\r')
+          VERSION=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d ' \r')
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "TAG_NAME=EZBIZ$VERSION" >> $GITHUB_ENV
           echo "version=$VERSION" >> $GITHUB_OUTPUT
