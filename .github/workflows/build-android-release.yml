@@ -1,0 +1,66 @@
+name: Build and Release Android APK
+
+on:
+  push:
+    branches:
+      - master
+
+jobs:
+  build-and-release:
+    name: Build & Publish Release APK
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write # Cho phép tạo tag, tạo release và upload file cài đặt APK
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Release APK
+        run: |
+          # Build APK dạng release
+          flutter build apk --release
+
+      - name: Get version from pubspec.yaml
+        id: get_version
+        run: |
+          # Trích xuất phiên bản từ pubspec.yaml (bỏ phần +build_number)
+          VERSION=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d ' ' -d '\r')
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "TAG_NAME=EZBIZ$VERSION" >> $GITHUB_ENV
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Mã phiên bản trích xuất được: $VERSION"
+          echo "Tên tag sẽ tạo: EZBIZ$VERSION"
+
+      - name: Create GitHub Release and Upload APK
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ env.TAG_NAME }}
+          name: Release ${{ env.TAG_NAME }}
+          body: |
+            Bản cập nhật tự động cho phiên bản ${{ env.VERSION }}.
+            - Nhánh nguồn: master
+            - Thời gian build: ${{ github.event.head_commit.timestamp || 'N/A' }}
+          draft: false
+          prerelease: false
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
