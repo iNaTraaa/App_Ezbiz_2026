@@ -101,9 +101,9 @@ async def sepay_webhook(
     order_code = payload.code.strip() if payload.code else None
     
     if not order_code:
-        # Tìm mã đơn hàng từ nội dung chuyển khoản
+        # Tìm mã đơn hàng từ nội dung chuyển khoản 
         search_text = f"{payload.content} {payload.description or ''}"
-        match = re.search(r"\b(EZ\d{4,6})\b", search_text, re.IGNORECASE)
+        match = re.search(r"\b(EZ\d{4,16})\b", search_text, re.IGNORECASE)
         if match:
             order_code = match.group(1).upper()
             print(f"Trích xuất được mã đơn hàng từ nội dung: {order_code}")
@@ -128,11 +128,11 @@ async def sepay_webhook(
         })
         return {"success": True}
 
-    # Truy vấn và cập nhật đơn hàng trong Firestore
+    # Truy vấn tất cả các đơn hàng tương ứng trong Firestore theo mã đơn hàng
     orders_ref = db.collection("orders")
-    query = orders_ref.where("orderCode", "==", order_code).limit(1).get()
+    orders_docs = orders_ref.where("orderCode", "==", order_code).get()
 
-    if not query or len(query) == 0:
+    if not orders_docs or len(orders_docs) == 0:
         print(f"Không tìm thấy đơn hàng tương ứng với mã đơn: {order_code}")
         tx_ref.set({
             "id": payload.id,
@@ -152,8 +152,33 @@ async def sepay_webhook(
             "order_code": order_code
         })
         return {"success": True}
+    target_order = None
+    
+    # Ưu tiên lọc các đơn hàng chưa hoàn thành (status != "completed")
+    pending_orders = [doc for doc in orders_docs if doc.to_dict().get("status") != "completed"]
+    
+    if pending_orders:
+        # Ưu tiên khớp đơn hàng khớp chính xác số tiền chuyển khoản
+        matched_amount_orders = [
+            doc for doc in pending_orders 
+            if doc.to_dict().get("totalAmount") == payload.transferAmount
+        ]
+        if matched_amount_orders:
+            # Lấy đơn khớp số tiền mới nhất theo thời gian tạo
+            target_order = max(matched_amount_orders, key=lambda x: x.to_dict().get("createdAt") or datetime.min)
+        else:
+            # Nếu không khớp số tiền, lấy đơn mới nhất
+            target_order = max(pending_orders, key=lambda x: x.to_dict().get("createdAt") or datetime.min)
+    else:
+        # Nếu tất cả đã hoàn thành, lấy đơn hoàn thành mới nhất
+        completed_orders = [doc for doc in orders_docs if doc.to_dict().get("status") == "completed"]
+        if completed_orders:
+            target_order = max(completed_orders, key=lambda x: x.to_dict().get("createdAt") or datetime.min)
 
-    order_doc = query[0]
+    if not target_order:
+        target_order = orders_docs[0]
+
+    order_doc = target_order
     current_data = order_doc.to_dict()
     current_status = current_data.get("status")
 

@@ -106,7 +106,9 @@ async def generate_fake_data(user_id: str, num_orders: int = 10, days_back: int 
             random_minutes = random.randint(0, 59)
             order_time = datetime.now() - timedelta(days=random_days, hours=random_hours, minutes=random_minutes)
             
-            order_code = f"EZ{random.randint(1000, 9999)}"
+            timestamp_str = order_time.strftime("%y%m%d%H%M%S")
+            rand_suffix = f"{random.randint(10, 99)}"
+            order_code = f"EZ{timestamp_str}{rand_suffix}"
             customer_id = f"Khách Hàng: {random.randint(100, 9999)}"
             
             for p in selected_items:
