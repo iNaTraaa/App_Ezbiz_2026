@@ -72,8 +72,7 @@ class Header extends StatelessWidget {
                           ),
                           Obx(
                             () => Text(
-                              authController.currentUser.value?.fullName ??
-                                  "......",
+                              authController.currentUser.value?.fullName ?? "",
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.bold,

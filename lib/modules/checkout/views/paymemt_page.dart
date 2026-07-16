@@ -69,9 +69,11 @@ class _PaymentPageState extends State<PaymentPage> {
         return;
       }
 
-      String code = "EZ${Random().nextInt(9000) + 1000}";
+      String formattedDate = DateFormat('yyMMddHHmmss').format(DateTime.now());
+      int randomSuffix = Random().nextInt(100);
+      String code = "EZ$formattedDate${randomSuffix.toString().padLeft(2, '0')}";
 
-      // --- CẬP NHẬT: Map danh sách sản phẩm sang OrderItem ---
+      //  Map danh sách sản phẩm sang OrderItem 
       List<OrderItem> orderItems = widget.cartItems
           .map((item) => OrderItem(
                 productId: item.product.id,
@@ -81,12 +83,12 @@ class _PaymentPageState extends State<PaymentPage> {
               ))
           .toList();
 
-      // --- CẬP NHẬT: Truyền tham số 'items' vào OrderModel ---
+      // Truyền tham số items vào OrderModel 
       OrderModel newOrder = OrderModel(
         orderCode: code,
         customerId: "Khách Hàng: ${Random().nextInt(1000)}",
         sellerId: uid,
-        items: orderItems, // Đã thêm items ở đây
+        items: orderItems, 
         totalAmount: totalAmount,
         status: 'pending_confirmation',
         createdAt: DateTime.now(),
@@ -122,7 +124,6 @@ class _PaymentPageState extends State<PaymentPage> {
         String status = data['status'] ?? '';
 
         if (status == 'completed') {
-          // --- CẬP NHẬT: Dùng factory fromJson để tự động nạp đủ items ---
           OrderModel completedOrder =
               OrderModel.fromJson(data, docId: snapshot.id);
 
@@ -180,7 +181,7 @@ class _PaymentPageState extends State<PaymentPage> {
     });
   }
 
-  // --- Các hàm Dialog và Build Widget giữ nguyên bên dưới ---
+  // Các hàm Dialog và Build Widget giữ nguyên bên dưới 
   void _showMissingPaymentInfoDialog() {
     Get.dialog(
       Dialog(
