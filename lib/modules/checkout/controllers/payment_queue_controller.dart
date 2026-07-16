@@ -35,6 +35,9 @@ class PaymentQueueController extends GetxController {
   // Bản đồ lưu các StreamSubscription để hủy lắng nghe khi đơn hàng kết thúc
   final Map<String, StreamSubscription<DocumentSnapshot>> _subscriptions = {};
 
+  // Bộ định thời tự động quét và hủy các đơn hàng chờ quá hạn
+  Timer? _autoCancelTimer;
+
   @override
   void onInit() {
     super.onInit();
@@ -45,8 +48,11 @@ class PaymentQueueController extends GetxController {
     FirebaseAuth.instance.authStateChanges().listen((User? user) {
       if (user != null) {
         _restoreQueueAndNotifications(user.uid);
+        _startAutoCancelTimer();
       } else {
         // Hủy toàn bộ lắng nghe và dọn dẹp bộ nhớ khi đăng xuất
+        _autoCancelTimer?.cancel();
+        _autoCancelTimer = null;
         for (var sub in _subscriptions.values) {
           sub.cancel();
         }
@@ -72,6 +78,13 @@ class PaymentQueueController extends GetxController {
       for (var doc in pendingSnapshot.docs) {
         final data = doc.data();
         OrderModel order = OrderModel.fromJson(data, docId: doc.id);
+        
+        // Tự động hủy nếu đơn hàng chờ đã quá 30 phút
+        final difference = DateTime.now().difference(order.createdAt);
+        if (difference.inMinutes >= 30) {
+          cancelOrder(doc.id, isAuto: true, orderCode: order.orderCode);
+          continue;
+        }
         
         // Tạo giỏ hàng CartItem giả lập từ OrderItem để phục vụ xử lý trừ kho khi thanh toán thành công
         List<CartItem> cartItems = order.items.map((item) {
@@ -120,6 +133,7 @@ class PaymentQueueController extends GetxController {
 
   @override
   void onClose() {
+    _autoCancelTimer?.cancel();
     // Hủy toàn bộ lắng nghe khi controller bị tiêu hủy tránh rò rỉ bộ nhớ
     for (var sub in _subscriptions.values) {
       sub.cancel();
@@ -251,9 +265,42 @@ class PaymentQueueController extends GetxController {
     }
   }
 
+  // Khởi chạy bộ định thời tự động hủy đơn hết hạn (30 phút)
+  void _startAutoCancelTimer() {
+    _autoCancelTimer?.cancel();
+    _autoCancelTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
+      _checkAndAutoCancelOrders();
+    });
+  }
+
+  // Quét danh sách các đơn hàng chờ trong hàng đợi để tự động hủy nếu quá hạn
+  void _checkAndAutoCancelOrders() {
+    final now = DateTime.now();
+    final expiredOrders = pendingOrders.where((order) {
+      final difference = now.difference(order.createdAt);
+      return difference.inMinutes >= 30;
+    }).toList();
+
+    for (var order in expiredOrders) {
+      if (order.id != null) {
+        debugPrint("[PaymentQueueController] Tự động hủy đơn hàng hết hạn: ${order.orderCode}");
+        cancelOrder(order.id!, isAuto: true, orderCode: order.orderCode);
+      }
+    }
+  }
+
   // Hủy đơn hàng và xóa khỏi hàng đợi
-  Future<void> cancelOrder(String docId) async {
+  Future<void> cancelOrder(String docId, {bool isAuto = false, String? orderCode}) async {
     try {
+      // Lấy mã đơn hàng trước khi xóa khỏi bộ nhớ tạm
+      String code = orderCode ?? "";
+      if (code.isEmpty) {
+        final orderInPending = pendingOrders.firstWhereOrNull((o) => o.id == docId);
+        if (orderInPending != null) {
+          code = orderInPending.orderCode ?? "";
+        }
+      }
+
       // Hủy kết nối lắng nghe
       _subscriptions[docId]?.cancel();
       _subscriptions.remove(docId);
@@ -267,9 +314,11 @@ class PaymentQueueController extends GetxController {
           .update({'status': 'cancelled'});
 
       Get.snackbar(
-        "Đã hủy đơn hàng",
-        "Đơn hàng đã được xóa khỏi hàng đợi thanh toán.",
-        backgroundColor: Colors.orange,
+        isAuto ? "Đơn hàng tự động hủy" : "Đã hủy đơn hàng",
+        isAuto
+            ? "Đơn hàng $code đã tự động hủy do hết hạn thanh toán (30 phút)."
+            : "Đơn hàng $code đã được xóa khỏi hàng đợi thanh toán.",
+        backgroundColor: isAuto ? Colors.grey.shade700 : Colors.orange,
         colorText: Colors.white,
       );
     } catch (e) {
