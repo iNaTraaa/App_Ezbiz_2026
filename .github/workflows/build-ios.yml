@@ -11,11 +11,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Restore Firebase Configuration
+      - name: Restore Configuration Files
         env:
           FIREBASE_OPTIONS_BASE64: ${{ secrets.FIREBASE_OPTIONS_BASE64 }}
+          ENV_FILE: ${{ secrets.ENV_FILE }}
         run: |
           echo "$FIREBASE_OPTIONS_BASE64" | base64 --decode > lib/firebase_options.dart
+          echo "$ENV_FILE" > .env
 
 
       - name: Setup Flutter
