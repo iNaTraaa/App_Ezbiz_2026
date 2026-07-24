@@ -5,6 +5,9 @@ import 'package:ezbiz/modules/analysis/views/analytics_main_page.dart';
 import 'package:ezbiz/modules/profile/views/profile_page.dart';
 import 'package:ezbiz/modules/tax_ai/views/tax_ai_page.dart';
 import 'package:ezbiz/modules/warehouse/views/product.dart';
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
+import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -17,6 +20,21 @@ class MainPage extends StatefulWidget {
 }
 
 class _MainPageState extends State<MainPage> {
+  @override
+  void initState() {
+    super.initState();
+    // Khôi phục các Controller dùng chung nếu bị xóa khi Logout
+    if (!Get.isRegistered<ProductController>()) {
+      Get.put(ProductController(), permanent: true);
+    }
+    if (!Get.isRegistered<OrderHistoryController>()) {
+      Get.put(OrderHistoryController(), permanent: true);
+    }
+    if (!Get.isRegistered<PaymentQueueController>()) {
+      Get.put(PaymentQueueController(), permanent: true);
+    }
+  }
+
   // Chỉ số tab hiện tại (mặc định là tab đầu tiên)
   int _currentIndex = 0;
 
