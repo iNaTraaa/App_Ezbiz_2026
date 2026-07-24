@@ -6,7 +6,7 @@ class InventoryWarningService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  /// Lấy danh sách sản phẩm tồn kho thấp (≤ 10)
+  // Lấy danh sách sản phẩm tồn kho thấp (≤ 10)
   Future<List<Product>> getLowStockProducts() async {
     final user = _auth.currentUser;
     if (user == null) return [];
@@ -23,7 +23,7 @@ class InventoryWarningService {
         .toList();
   }
 
-  /// Lấy danh sách sản phẩm bán chậm
+  // Lấy danh sách sản phẩm bán chậm
   Future<List<Map<String, dynamic>>> getSlowMovingProducts() async {
     final user = _auth.currentUser;
     if (user == null) return [];

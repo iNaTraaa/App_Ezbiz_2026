@@ -51,14 +51,15 @@ class NotificationService {
   }
 
   static void _startListening() {
-    print("Lắng nghe thông báo có mã đơn hàng EZxxxx");
+    print("Lắng nghe thông báo có mã đơn hàng EZxxxxxxxxxxxxxx");
     _isListening = true;
 
     NotificationListenerService.notificationsStream.listen((event) {
       String? content = event.content;
 
       if (content != null && content.contains("EZ")) {
-        RegExp regExp = RegExp(r"EZ\d{4}");
+        // Đồng bộ với mã EZ
+        RegExp regExp = RegExp(r"EZ\d+");
         String? orderCode = regExp.stringMatch(content);
 
         if (orderCode != null) {

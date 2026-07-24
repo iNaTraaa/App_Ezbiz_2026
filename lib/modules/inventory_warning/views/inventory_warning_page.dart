@@ -14,7 +14,6 @@ class InventoryWarningPage extends StatefulWidget {
 
 class _InventoryWarningPageState extends State<InventoryWarningPage> {
   final _service = InventoryWarningService();
-  final Color _primaryColor = const Color(0xFF2211C2);
   final TextEditingController _salesThresholdController =
       TextEditingController(text: '20');
 
@@ -59,6 +58,7 @@ class _InventoryWarningPageState extends State<InventoryWarningPage> {
       }
     }
   }
+
   // Lọc sản phẩm bán chậm
   void _filterSlowMovingItems() {
     _slowMovingItems = _allSlowMovingItems
@@ -100,8 +100,9 @@ class _InventoryWarningPageState extends State<InventoryWarningPage> {
             ),
             child: Row(
               children: [
-                _buildTabButton(0, "Sắp hết hàng", Icons.warning_amber_rounded),
-                _buildTabButton(1, "Bán chậm", Icons.trending_down),
+                _buildTabButton(0, "Sắp hết hàng", Icons.warning_amber_rounded,
+                    Colors.orange),
+                _buildTabButton(1, "Bán chậm", Icons.trending_down, Colors.red),
               ],
             ),
           ),
@@ -111,7 +112,7 @@ class _InventoryWarningPageState extends State<InventoryWarningPage> {
     );
   }
 
-  Widget _buildTabButton(int index, String title, IconData icon) {
+  Widget _buildTabButton(int index, String title, IconData icon, Color color) {
     final isSelected = _selectedTab == index;
     return Expanded(
       child: GestureDetector(
@@ -119,7 +120,7 @@ class _InventoryWarningPageState extends State<InventoryWarningPage> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: isSelected ? _primaryColor : Colors.transparent,
+            color: isSelected ? color : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
@@ -236,7 +237,7 @@ class _InventoryWarningPageState extends State<InventoryWarningPage> {
 
   Widget _buildSlowMovingList() {
     return Column(
-      children: [ 
+      children: [
         Container(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           padding: const EdgeInsets.all(12),
