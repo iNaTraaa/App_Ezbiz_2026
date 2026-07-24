@@ -4,7 +4,6 @@ import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 
 // Lớp dùng để quản lý sản phẩm trong kho
 // Bao gồm: thêm, sửa, xóa, lọc sản phẩm và xử lý nhập/xuất kho
@@ -18,6 +17,7 @@ class ProductController extends GetxController {
   // Biến dùng để lưu danh sách sản phẩm realtime
   // Giúp truyền dữ liệu sang trang "Bán chạy nhất" mà không bị lỗi
   RxList<Product> productList = <Product>[].obs;
+  var isLoading = true.obs;
 
   // Quản lý subscription để tránh rò rỉ bộ nhớ
   StreamSubscription? _productSubscription;
@@ -33,6 +33,7 @@ class ProductController extends GetxController {
       } else {
         // Logout -> Xóa dữ liệu và hủy stream
         productList.clear();
+        isLoading.value = true;
         _productSubscription?.cancel();
       }
     });
@@ -41,9 +42,15 @@ class ProductController extends GetxController {
   // Hàm bind stream
   void _bindProductStream(String uid) {
     _productSubscription?.cancel(); // Hủy cái cũ nếu có
+    isLoading.value = true;
 
-    // Gắn luồng dữ liệu vào biến productList
-    productList.bindStream(getAllProductsStream(uid));
+    _productSubscription = getAllProductsStream(uid).listen((data) {
+      productList.assignAll(data);
+      isLoading.value = false;
+    }, onError: (e) {
+      isLoading.value = false;
+      print("Lỗi tải sản phẩm: $e");
+    });
   }
 
   // Hàm lấy luồng dữ liệu  (nhận uid từ bên ngoài)

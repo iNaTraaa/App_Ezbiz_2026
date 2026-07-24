@@ -79,7 +79,7 @@ class _ProductBodyState extends State<ProductBody> {
       child: Obx(() {
         final orders = orderHistoryController.orders;
         final products = productController.productList;
-        if (orderHistoryController.isLoading.value || products.isEmpty) {
+        if (orderHistoryController.isLoading.value || productController.isLoading.value) {
           return const Center(child: CircularProgressIndicator());
         }
         // Gom nhóm và tính toán theo productId
