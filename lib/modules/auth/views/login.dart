@@ -382,7 +382,7 @@ class _LoginPageState extends State<LoginPage> {
         child: Row(
           children: [
             Image.network(
-              'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/1200px-Google_%22G%22_logo.svg.png',
+              'https://developers.google.com/static/identity/images/g-logo.png',
               height: 25,
               errorBuilder: (context, error, stackTrace) =>
                   const Icon(Icons.account_circle),

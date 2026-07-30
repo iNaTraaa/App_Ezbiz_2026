@@ -193,7 +193,9 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
           )
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) return jsonDecode(res.body)['account_name'];
-    } catch (e) {}
+    } catch (e) {
+      debugPrint(e.toString());
+    }
     return null;
   }
 

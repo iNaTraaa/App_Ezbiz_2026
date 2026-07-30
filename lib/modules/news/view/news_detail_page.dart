@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart'; // Import thư viện
+import 'package:webview_flutter/webview_flutter.dart';
 import '../models/news_model.dart';
 
 class NewsDetailPage extends StatefulWidget {

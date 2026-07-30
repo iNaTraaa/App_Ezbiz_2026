@@ -1,8 +1,8 @@
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
-import 'package:intl/intl.dart';
 import '../models/news_model.dart';
 import 'dart:io';
+import 'dart:convert';
 
 class NewsService {
   // 1. Định nghĩa danh sách các nguồn tin và nhãn hiển thị
@@ -54,7 +54,7 @@ class NewsService {
       final response = await http.get(Uri.parse(url));
 
       if (response.statusCode == 200) {
-        final document = XmlDocument.parse(response.body);
+        final document = XmlDocument.parse(utf8.decode(response.bodyBytes));
         final items = document.findAllElements('item');
 
         return items.map((element) {

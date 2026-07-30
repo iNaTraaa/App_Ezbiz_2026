@@ -28,6 +28,11 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   // Focus cho input chat
   final FocusNode _focusNode = FocusNode();
 
+  // Animation cho overlay lịch sử chat
+  late AnimationController _historyAnimController;
+  late Animation<Offset> _historySlideAnimation;
+  late Animation<double> _historyFadeAnimation;
+
   // Trạng thái chat hiện tại
   ChatState _currentState = ChatState.idle;
   // Danh sách tin nhắn
@@ -91,6 +96,24 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _historyAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+    );
+    _historySlideAnimation = Tween<Offset>(
+      begin: const Offset(-1.0, 0.0),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _historyAnimController,
+      curve: Curves.easeOutCubic,
+    ));
+    _historyFadeAnimation = Tween<double>(
+      begin: 0.0,
+      end: 1.0,
+    ).animate(CurvedAnimation(
+      parent: _historyAnimController,
+      curve: Curves.easeInOut,
+    ));
     _initChat(); // Khởi tạo chat
     _scrollController.addListener(_handleScroll); // Theo dõi cuộn
   }
@@ -709,7 +732,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
 
     // Kiểm tra xem session hiện tại có tin nhắn không (tránh tạo rác)
     if (_currentSessionId.isNotEmpty && _messages.isEmpty) {
-      setState(() => _showHistory = false);
+      _closeHistory();
       return;
     }
 
@@ -736,7 +759,6 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     setState(() {
       _currentSessionId = doc.id;
       _messages.clear();
-      _showHistory = false;
       _showScrollToBottom = false;
       _currentState = ChatState.idle;
 
@@ -750,6 +772,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         _sessionHistory.removeLast();
       }
     });
+
+    _closeHistory();
   }
 
   // Xóa mềm (1: là xóa)
@@ -860,6 +884,72 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     return tempHistory.reversed.toList();
   }
 
+  // Mở overlay lịch sử chat với hiệu ứng
+  void _openHistory() {
+    setState(() {
+      _showHistory = true;
+    });
+    _historyAnimController.forward();
+  }
+
+  // Đóng overlay lịch sử chat với hiệu ứng
+  void _closeHistory() {
+    _historyAnimController.reverse().then((_) {
+      if (mounted) {
+        setState(() {
+          _showHistory = false;
+        });
+      }
+    });
+  }
+
+  Widget _buildHeaderButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    required bool isPrimary,
+    String? tooltip,
+  }) {
+    const primaryColor = Colors.blueAccent;
+    final borderRadius = BorderRadius.circular(12);
+    return Tooltip(
+      message: tooltip ?? "",
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: isPrimary ? primaryColor : primaryColor.withOpacity(0.08),
+          borderRadius: borderRadius,
+          border: isPrimary
+              ? null
+              : Border.all(color: primaryColor.withOpacity(0.2)),
+          boxShadow: isPrimary
+              ? [
+                  BoxShadow(
+                    color: primaryColor.withOpacity(0.2),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  )
+                ]
+              : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: borderRadius,
+            child: Center(
+              child: Icon(
+                icon,
+                size: 20,
+                color: isPrimary ? Colors.white : primaryColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // Giao diện
   @override
   Widget build(BuildContext context) {
@@ -877,24 +967,32 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                   top: false,
                   bottom: false,
                   child: Container(
-                    height: 50,
+                    height: 56,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: Colors.white,
-                      border: Border(bottom: BorderSide(color: Colors.black12)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.04),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        IconButton(
-                          icon: const Icon(Icons.menu_open_rounded,
-                              color: Colors.blueAccent, size: 28),
-                          onPressed: () => setState(() => _showHistory = true),
+                        _buildHeaderButton(
+                          icon: Icons.history_rounded,
+                          onTap: _openHistory,
+                          isPrimary: false,
+                          tooltip: "Lịch sử cuộc trò chuyện",
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.add_box_outlined,
-                              color: Colors.blueAccent, size: 28),
-                          onPressed: _createNewSession,
+                        _buildHeaderButton(
+                          icon: Icons.add_rounded,
+                          onTap: _createNewSession,
+                          isPrimary: true,
+                          tooltip: "Bắt đầu cuộc trò chuyện mới",
                         ),
                       ],
                     ),
@@ -1164,169 +1262,276 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     );
   }
 
+  // Hàm định dạng ngày giờ cho danh sách lịch sử
+  String _formatSessionDate(dynamic updatedAt) {
+    if (updatedAt == null) return '';
+    try {
+      final DateTime date = (updatedAt is Timestamp) ? updatedAt.toDate() : (updatedAt as DateTime);
+      final now = DateTime.now();
+      final difference = now.difference(date);
+      
+      if (difference.inDays == 0 && now.day == date.day) {
+        return "Hôm nay, ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}";
+      } else if (difference.inDays == 1 || (difference.inDays == 0 && now.day != date.day)) {
+        return "Hôm qua, ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}";
+      } else if (difference.inDays < 7) {
+        String weekdayStr = "";
+        switch (date.weekday) {
+          case DateTime.monday: weekdayStr = "Thứ 2"; break;
+          case DateTime.tuesday: weekdayStr = "Thứ 3"; break;
+          case DateTime.wednesday: weekdayStr = "Thứ 4"; break;
+          case DateTime.thursday: weekdayStr = "Thứ 5"; break;
+          case DateTime.friday: weekdayStr = "Thứ 6"; break;
+          case DateTime.saturday: weekdayStr = "Thứ 7"; break;
+          case DateTime.sunday: weekdayStr = "Chủ nhật"; break;
+        }
+        return "$weekdayStr, lúc ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}";
+      }
+      return "${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}";
+    } catch (e) {
+      return '';
+    }
+  }
+
   // Giao diện lịch sử đoạn chat
   Widget _buildHistoryOverlay() {
     return GestureDetector(
-      onTap: () => setState(() => _showHistory = false),
-      child: Container(
-        color: Colors.black54,
-        child: Row(
-          children: [
-            Container(
-              width: MediaQuery.of(context).size.width * 0.8,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.only(
-                    topRight: Radius.circular(20),
-                    bottomRight: Radius.circular(20)),
-              ),
-              child: SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(5),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.history,
-                              color: Colors.blueAccent, size: 28),
-                          const SizedBox(width: 12),
-                          const Text("Lịch sử trò chuyện",
-                              style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.black87)),
-                          const Spacer(),
-                          IconButton(
-                              onPressed: () =>
-                                  setState(() => _showHistory = false),
-                              icon: const Icon(Icons.close))
-                        ],
+      onTap: _closeHistory,
+      child: FadeTransition(
+        opacity: _historyFadeAnimation,
+        child: Container(
+          color: Colors.black.withOpacity(0.4),
+          child: Row(
+            children: [
+              SlideTransition(
+                position: _historySlideAnimation,
+                child: GestureDetector(
+                  onTap: () {}, // Ngăn chặn sự kiện tap lan truyền vào trong menu sidebar
+                  child: Container(
+                    width: MediaQuery.of(context).size.width * 0.8,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.only(
+                        topRight: Radius.circular(16),
+                        bottomRight: Radius.circular(16),
                       ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black12,
+                          blurRadius: 15,
+                          offset: Offset(4, 0),
+                        )
+                      ],
                     ),
-                    const Divider(height: 1),
-                    Expanded(
-                      child: _sessionHistory.isEmpty
-                          ? const Center(child: Text("Chưa có lịch sử"))
-                          : ListView.builder(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              itemCount: _sessionHistory.length,
-                              itemBuilder: (context, index) {
-                                final s = _sessionHistory[index];
-                                final isSelected = _currentSessionId == s['id'];
-
-                                return Dismissible(
-                                  key: Key(s['id']),
-                                  direction: DismissDirection.endToStart,
-                                  background: Container(
-                                    margin:
-                                        const EdgeInsets.symmetric(vertical: 4),
-                                    padding: const EdgeInsets.only(right: 20),
-                                    alignment: Alignment.centerRight,
-                                    color: Colors.redAccent,
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
-                                      children: const [
-                                        Text("Xóa",
-                                            style: TextStyle(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.bold)),
-                                        SizedBox(width: 8),
-                                        Icon(Icons.delete_outline,
-                                            color: Colors.white),
-                                      ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Header của Sidebar
+                        Container(
+                          height: 56,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            border: Border(
+                              bottom: BorderSide(
+                                color: Colors.black.withOpacity(0.06),
+                                width: 1,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.history_rounded,
+                                color: Colors.black87,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  "Lịch sử trò chuyện",
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                              ),
+                              Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: _closeHistory,
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    child: const Icon(
+                                      Icons.close_rounded,
+                                      size: 20,
+                                      color: Colors.black54,
                                     ),
                                   ),
-                                  onDismissed: (direction) {
-                                    _softDeleteSession(s['id']);
-                                  },
-                                  child: Container(
-                                    margin: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: isSelected
-                                          ? Colors.blue.withOpacity(0.1)
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: isSelected
-                                          ? Border.all(
-                                              color: Colors.blueAccent
-                                                  .withOpacity(0.3))
-                                          : null,
-                                    ),
-                                    child: ListTile(
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                              horizontal: 16, vertical: 4),
-                                      leading: CircleAvatar(
-                                        radius: 18,
-                                        backgroundColor: isSelected
-                                            ? Colors.blueAccent
-                                            : Colors.grey.shade200,
-                                        child: Icon(Icons.chat_bubble_outline,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: _sessionHistory.isEmpty
+                              ? Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.history_toggle_off_rounded,
+                                        size: 40,
+                                        color: Colors.grey.shade400,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        "Không có lịch sử",
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                          color: Colors.grey.shade600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        "Các cuộc trò chuyện sẽ hiện ở đây",
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey.shade500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : ListView.builder(
+                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  itemCount: _sessionHistory.length,
+                                  itemBuilder: (context, index) {
+                                    final s = _sessionHistory[index];
+                                    final isSelected = _currentSessionId == s['id'];
+
+                                    return Dismissible(
+                                      key: Key(s['id']),
+                                      direction: DismissDirection.endToStart,
+                                      background: Container(
+                                        margin: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: Colors.red.shade50,
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        padding: const EdgeInsets.only(right: 16),
+                                        alignment: Alignment.centerRight,
+                                        child: Icon(
+                                          Icons.delete_outline_rounded,
+                                          color: Colors.red.shade600,
+                                          size: 20,
+                                        ),
+                                      ),
+                                      onDismissed: (direction) {
+                                        _softDeleteSession(s['id']);
+                                      },
+                                      child: Container(
+                                        margin: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? Colors.blueAccent.withOpacity(0.08)
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: ListTile(
+                                          dense: true,
+                                          contentPadding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 2),
+                                          leading: Icon(
+                                            isSelected
+                                                ? Icons.chat_bubble_rounded
+                                                : Icons.chat_bubble_outline_rounded,
                                             size: 18,
                                             color: isSelected
-                                                ? Colors.white
-                                                : Colors.grey),
-                                      ),
-                                      title: Text(
-                                        s['title'],
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                            fontWeight: isSelected
-                                                ? FontWeight.w600
-                                                : FontWeight.normal,
-                                            color: isSelected
                                                 ? Colors.blueAccent
-                                                : Colors.black87),
+                                                : Colors.black54,
+                                          ),
+                                          title: Text(
+                                            s['title'],
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.normal,
+                                                color: isSelected
+                                                    ? Colors.blueAccent
+                                                    : Colors.black87),
+                                          ),
+                                          subtitle: s['updatedAt'] != null
+                                              ? Padding(
+                                                  padding: const EdgeInsets.only(top: 2),
+                                                  child: Text(
+                                                    _formatSessionDate(s['updatedAt']),
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      color: isSelected
+                                                          ? Colors.blueAccent.withOpacity(0.7)
+                                                          : Colors.grey.shade500,
+                                                    ),
+                                                  ),
+                                                )
+                                              : null,
+                                          onTap: () async {
+                                            // Dọn dẹp session cũ
+                                            // Nếu đang chat dở mà chuyển session thì hủy luôn
+                                            if (_currentState ==
+                                                    ChatState.thinking ||
+                                                _currentState ==
+                                                    ChatState.streaming) {
+                                              _cancelRequest();
+                                              // Chờ cho state kịp cập nhật
+                                              await Future.delayed(
+                                                  const Duration(milliseconds: 50));
+                                            }
+
+                                            // Stop các timer chạy ngầm
+                                            _typewriterTimer?.cancel();
+                                            _hintTimer?.cancel();
+                                            _aiResponseBuffer = '';
+                                            _currentUserMessageId = null;
+
+                                            // Chuyển sang session mới
+                                            setState(() {
+                                              _currentSessionId = s['id'];
+                                              _showScrollToBottom = false;
+                                              _isAutoScroll = true;
+                                              _currentState = ChatState.idle;
+
+                                              // Xóa ngay tin nhắn trên UI để không bị hiển thị nhầm
+                                              _messages.clear();
+                                            });
+
+                                            _closeHistory();
+
+                                            // Tải tin nhắn mới
+                                            await _loadMessages();
+                                          },
+                                        ),
                                       ),
-                                      onTap: () async {
-                                        // Dọn dẹp session cũ
-                                        // Nếu đang chat dở mà chuyển session thì hủy luôn
-                                        if (_currentState ==
-                                                ChatState.thinking ||
-                                            _currentState ==
-                                                ChatState.streaming) {
-                                          _cancelRequest();
-                                          // Chờ cho state kịp cập nhật
-                                          await Future.delayed(
-                                              const Duration(milliseconds: 50));
-                                        }
-
-                                        // Stop các timer chạy ngầm
-                                        _typewriterTimer?.cancel();
-                                        _hintTimer?.cancel();
-                                        _aiResponseBuffer = '';
-                                        _currentUserMessageId = null;
-
-                                        // Chuyển sang session mới
-                                        setState(() {
-                                          _currentSessionId = s['id'];
-                                          _showHistory = false;
-                                          _showScrollToBottom = false;
-                                          _isAutoScroll = true;
-                                          _currentState = ChatState.idle;
-
-                                          // Xóa ngay tin nhắn trên UI để không bị hiển thị nhầm
-                                          _messages.clear();
-                                        });
-
-                                        // Tải tin nhắn mới
-                                        await _loadMessages();
-                                      },
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-            const Spacer(),
-          ],
+              const Spacer(),
+            ],
+          ),
         ),
       ),
     );
@@ -1365,6 +1570,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     _scrollController.dispose();
     _controller.dispose();
     _focusNode.dispose();
+    _historyAnimController.dispose();
     super.dispose();
   }
 }
