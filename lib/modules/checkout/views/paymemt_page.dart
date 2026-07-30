@@ -99,6 +99,9 @@ class _PaymentPageState extends State<PaymentPage> {
       String? orderId = await OrderController().createOrder(newOrder);
 
       if (orderId != null) {
+        // Trừ kho ngay khi bắt đầu vào trang thanh toán để giữ chỗ hàng
+        await ProductController().decreaseStockAfterPayment(widget.cartItems);
+
         setState(() {
           user = fetchedUser;
           _currentOrderCode = code;
@@ -130,9 +133,8 @@ class _PaymentPageState extends State<PaymentPage> {
               OrderModel.fromJson(data, docId: snapshot.id);
 
           try {
-            // Thực hiện trừ kho hàng loạt
-            await ProductController()
-                .decreaseStockAfterPayment(widget.cartItems);
+            // Bỏ trừ kho vì đã trừ kho lúc tạo đơn
+            // await ProductController().decreaseStockAfterPayment(widget.cartItems);
 
             // Chuẩn bị dữ liệu lịch sử giao dịch
             String combinedNames =
@@ -397,6 +399,9 @@ class _PaymentPageState extends State<PaymentPage> {
           if (shouldPop) {
             if (_currentOrderId != null) {
               try {
+                // Hoàn trả lại kho do người dùng hủy đơn hàng thanh toán
+                await ProductController().increaseStockAfterCancellation(widget.cartItems);
+
                 await FirebaseFirestore.instance
                     .collection('orders')
                     .doc(_currentOrderId)

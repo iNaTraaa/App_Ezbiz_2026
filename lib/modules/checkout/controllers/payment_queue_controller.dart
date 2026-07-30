@@ -79,14 +79,7 @@ class PaymentQueueController extends GetxController {
         final data = doc.data();
         OrderModel order = OrderModel.fromJson(data, docId: doc.id);
         
-        // Tự động hủy nếu đơn hàng chờ đã quá 30 phút
-        final difference = DateTime.now().difference(order.createdAt);
-        if (difference.inMinutes >= 30) {
-          cancelOrder(doc.id, isAuto: true, orderCode: order.orderCode);
-          continue;
-        }
-        
-        // Tạo giỏ hàng CartItem giả lập từ OrderItem để phục vụ xử lý trừ kho khi thanh toán thành công
+        // Tạo giỏ hàng CartItem giả lập từ OrderItem để phục vụ xử lý hoàn kho khi hủy
         List<CartItem> cartItems = order.items.map((item) {
           return CartItem(
             product: Product(
@@ -102,6 +95,14 @@ class PaymentQueueController extends GetxController {
             quantity: item.quantity,
           );
         }).toList();
+
+        // Tự động hủy nếu đơn hàng chờ đã quá 30 phút
+        final difference = DateTime.now().difference(order.createdAt);
+        if (difference.inMinutes >= 30) {
+          _queueCartItems[doc.id] = cartItems;
+          cancelOrder(doc.id, isAuto: true, orderCode: order.orderCode);
+          continue;
+        }
 
         // Đăng ký lắng nghe ngầm cho đơn hàng
         addOrderToQueue(order, doc.id, cartItems);
@@ -179,10 +180,15 @@ class PaymentQueueController extends GetxController {
               docId, completedOrder, _queueCartItems[docId] ?? cartItems);
         } else if (status == 'cancelled') {
           // Nếu đơn hàng bị hủy từ nơi khác 
+          final itemsToRefund = _queueCartItems[docId] ?? cartItems;
           _subscriptions[docId]?.cancel();
           _subscriptions.remove(docId);
           _queueCartItems.remove(docId);
           pendingOrders.removeWhere((o) => o.id == docId);
+
+          if (itemsToRefund.isNotEmpty) {
+            await ProductController().increaseStockAfterCancellation(itemsToRefund);
+          }
         }
       }
     });
@@ -210,8 +216,8 @@ class PaymentQueueController extends GetxController {
       // Tăng số lượng tin chưa đọc để hiển thị Badge đỏ ở chuông thông báo
       unreadNotificationCount.value++;
 
-      // Cập nhật trừ kho hàng loạt
-      await ProductController().decreaseStockAfterPayment(cartItems);
+      // Bỏ dòng trừ kho tại đây vì đã trừ kho trước đó khi tạo đơn
+      // await ProductController().decreaseStockAfterPayment(cartItems);
 
       // Chuẩn bị dữ liệu lịch sử giao dịch
       String combinedNames = cartItems.map((e) => e.product.name).join(", ");
@@ -301,6 +307,8 @@ class PaymentQueueController extends GetxController {
         }
       }
 
+      final itemsToRefund = _queueCartItems[docId];
+
       // Hủy kết nối lắng nghe
       _subscriptions[docId]?.cancel();
       _subscriptions.remove(docId);
@@ -313,11 +321,16 @@ class PaymentQueueController extends GetxController {
           .doc(docId)
           .update({'status': 'cancelled'});
 
+      // Thực hiện hoàn kho nếu có sản phẩm
+      if (itemsToRefund != null && itemsToRefund.isNotEmpty) {
+        await ProductController().increaseStockAfterCancellation(itemsToRefund);
+      }
+
       Get.snackbar(
         isAuto ? "Đơn hàng tự động hủy" : "Đã hủy đơn hàng",
         isAuto
-            ? "Đơn hàng $code đã tự động hủy do hết hạn thanh toán (30 phút)."
-            : "Đơn hàng $code đã được xóa khỏi hàng đợi thanh toán.",
+            ? "Đơn hàng $code đã tự động hủy do hết hạn thanh toán (30 phút) và đã được hoàn kho."
+            : "Đơn hàng $code đã được xóa khỏi hàng đợi thanh toán và đã hoàn kho.",
         backgroundColor: isAuto ? Colors.grey.shade700 : Colors.orange,
         colorText: Colors.white,
       );

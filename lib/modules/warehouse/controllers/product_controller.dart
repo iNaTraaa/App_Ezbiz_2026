@@ -352,4 +352,40 @@ class ProductController extends GetxController {
     await docRef.set(newProduct.toMap());
     return newProduct;
   }
+
+  // Hoàn lại số lượng tồn kho khi hủy đơn hàng
+  Future<void> increaseStockAfterCancellation(List<CartItem> cartItems) async {
+    try {
+      await _db.runTransaction((transaction) async {
+        List<DocumentSnapshot> snapshots = [];
+        List<DocumentReference> refs = [];
+
+        for (var item in cartItems) {
+          DocumentReference docRef = _productCollection.doc(item.product.id);
+          DocumentSnapshot snapshot = await transaction.get(docRef);
+
+          snapshots.add(snapshot);
+          refs.add(docRef);
+        }
+
+        for (int i = 0; i < cartItems.length; i++) {
+          var item = cartItems[i];
+          var snapshot = snapshots[i];
+          var docRef = refs[i];
+
+          if (snapshot.exists) {
+            var data = snapshot.data() as Map<String, dynamic>;
+            int currentStock = data['stock'] ?? 0;
+            int newStock = currentStock + item.quantity;
+
+            transaction.update(docRef, {'stock': newStock});
+          }
+        }
+      });
+      print("Đã hoàn kho thành công cho toàn bộ sản phẩm.");
+    } catch (e) {
+      print("Lỗi hệ thống khi hoàn kho: $e");
+      rethrow;
+    }
+  }
 }
