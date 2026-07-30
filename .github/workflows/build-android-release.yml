@@ -54,16 +54,16 @@ jobs:
           # Trích xuất phiên bản từ pubspec.yaml (bỏ phần +build_number)
           VERSION=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d ' \r')
           echo "VERSION=$VERSION" >> $GITHUB_ENV
-          echo "TAG_NAME=EZBIZ$VERSION" >> $GITHUB_ENV
+          echo "TAG_NAME=$VERSION" >> $GITHUB_ENV
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Mã phiên bản trích xuất được: $VERSION"
-          echo "Tên tag sẽ tạo: EZBIZ$VERSION"
+          echo "Tên tag sẽ tạo: $VERSION"
 
       - name: Create GitHub Release and Upload APK
         uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ env.TAG_NAME }}
-          name: Release ${{ env.TAG_NAME }}
+          name: ${{ env.TAG_NAME }}
           body: |
             Bản cập nhật tự động cho phiên bản ${{ env.VERSION }}.
             - Nhánh nguồn: master
