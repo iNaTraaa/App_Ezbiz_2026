@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Request, Form, Header, Depends
+from fastapi import APIRouter, HTTPException, Request, Form, Header, Depends, BackgroundTasks
 from fastapi.security import APIKeyHeader
 from app.payment.adminservice import db
 from datetime import datetime
@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 import re
 import os
 import secrets
+from app.analysis.sync_shop_performance import sync_shop_overall_performance
 
 router = APIRouter()
 
@@ -39,6 +40,7 @@ class SePayWebhookPayload(BaseModel):
 async def sepay_webhook(
     payload: SePayWebhookPayload, 
     request: Request,
+    background_tasks: BackgroundTasks,
     authorization: str = Depends(api_key_header)
 ):
     print(f"Webhook SePay - ID Giao dịch: {payload.id}")
@@ -241,6 +243,9 @@ async def sepay_webhook(
             "order_code": order_code
         })
         
+        # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
+        background_tasks.add_task(sync_shop_overall_performance)
+        
         return {"success": True}
 
     except Exception as e:
@@ -293,7 +298,10 @@ async def generate_qr(order_id: str):
 
 # Xác nhận thanh toán đơn hàng
 @router.post("/confirm-payment")
-async def confirm_payment_from_app(data: PaymentRequest):
+async def confirm_payment_from_app(
+    data: PaymentRequest,
+    background_tasks: BackgroundTasks
+):
     # Làm sạch dữ liệu đầu vào
     clean_code = data.order_code.strip().upper()
     clean_seller = data.seller_id.strip()
@@ -334,6 +342,9 @@ async def confirm_payment_from_app(data: PaymentRequest):
             "payment_method": "Auto-Verified"
         })
         print(f"Xác nhận thành công đơn hàng: {clean_code}")
+        
+        # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
+        background_tasks.add_task(sync_shop_overall_performance)
         
         return {
             "status": "success", 

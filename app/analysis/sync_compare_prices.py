@@ -10,56 +10,228 @@ async def trigger_workflow(background_tasks: BackgroundTasks):
     return {"message": "So sánh giá bắt đầu chạy "}
 
 def sync_all_pricing_data():
-    bq_client = bigquery.Client()
-    db = firestore.Client(project="hkd-ezbiz")
-
-    print("Đang đọc dữ liệu Thu thập giá từ trong BigQuery...")
-    query = """
-        SELECT 
-            product_name,
-            gia_thi_truong_hien_tai,
-            gia_tren_app_cua_toi,
-            fluctuation_7d_percent,
-            app_vs_market_percent,
-            suggested_price,
-            pricing_reason,
-            action_status
-        FROM `ezbiz_data.view_compare_prices`
-    """
-    query_job = bq_client.query(query)
-    
-    coll_ref = db.collection("product_compare_prices")
-    
-    print("Dọn rác dữ liệu cũ lỗi thời trên Firestore...")
-    existing_docs = [doc.id for doc in coll_ref.stream()]
-    new_product_names = []
-    
-    print("Đang đồng bộ cục data tối ưu xuống Firestore...")
-    for row in query_job:
-        # Xử lý dấu "/" trong tên sản phẩm để bảo vệ Document ID an toàn
-        safe_doc_id = row.product_name.replace("/", "-").strip()
-        new_product_names.append(safe_doc_id)
+    try:
+        from datetime import datetime, timedelta, timezone
         
-        doc_ref = coll_ref.document(safe_doc_id)
-        doc_ref.set({
-            "product_name": row.product_name,
-            "market_price": row.gia_thi_truong_hien_tai,
-            "current_app_price": row.gia_tren_app_cua_toi,
-            "fluctuation_7d": row.fluctuation_7d_percent,
-            "app_vs_market": row.app_vs_market_percent,
-            "suggested_price": row.suggested_price,
-            "reason": row.pricing_reason,
-            "action": row.action_status,
-            "updated_at": firestore.SERVER_TIMESTAMP
-        })
-        
-    # Tiến hành xóa các món cũ không có trong dữ liệu mới
-    for old_id in existing_docs:
-        if old_id not in new_product_names:
-            coll_ref.document(old_id).delete()
-            print(f"Đã xóa dữ liệu cũ của món: {old_id}")
+        bq_client = bigquery.Client()
+        db = firestore.Client(project="hkd-ezbiz")
 
-    print("Đã hoàn tất đồng bộ phân tích và so sánh giá");
+        # Múi giờ Việt Nam
+        tz = timezone(timedelta(hours=7))
+        now_local = datetime.now(tz)
+
+        # Lấy giá lịch sử thị trường từ BigQuery
+        print("Đang đọc dữ liệu lịch sử giá thị trường từ BigQuery...")
+        market_data = {}
+        try:
+            market_query = """
+                WITH daily_market_raw AS (
+                  SELECT
+                    original_query AS product_name,
+                    DATE(fetched_at) AS crawl_date,
+                    MIN(price) AS market_price
+                  FROM `ezbiz_data.market_prices`
+                  GROUP BY 1, 2
+                ),
+                daily_market AS (
+                  SELECT
+                    product_name,
+                    crawl_date,
+                    COALESCE(
+                      market_price,
+                      CASE 
+                        WHEN market_price IS NULL THEN COALESCE(
+                          (
+                            LAST_VALUE(market_price IGNORE NULLS) OVER(PARTITION BY product_name ORDER BY crawl_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) + 
+                            FIRST_VALUE(market_price IGNORE NULLS) OVER(PARTITION BY product_name ORDER BY crawl_date ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING)
+                          ) / 2,
+                          LAST_VALUE(market_price IGNORE NULLS) OVER(PARTITION BY product_name ORDER BY crawl_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 
+                          FIRST_VALUE(market_price IGNORE NULLS) OVER(PARTITION BY product_name ORDER BY crawl_date ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING), 
+                          0 
+                        )
+                      END, 0) AS market_price
+                  FROM daily_market_raw
+                ),
+                market_with_latest AS (
+                  SELECT 
+                    product_name,
+                    crawl_date,
+                    market_price,
+                    MAX(crawl_date) OVER(PARTITION BY product_name) AS latest_date
+                  FROM daily_market
+                ),
+                market_history_calculated AS (
+                  SELECT
+                    product_name,
+                    crawl_date,
+                    market_price,
+                    latest_date,
+                    MAX(CASE WHEN crawl_date = latest_date THEN market_price END) OVER(PARTITION BY product_name) AS current_market_price,
+                    LAST_VALUE(CASE WHEN crawl_date <= DATE_SUB(latest_date, INTERVAL 7 DAY) THEN market_price END IGNORE NULLS) OVER(
+                      PARTITION BY product_name ORDER BY crawl_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                    ) AS price_7d_ago,
+                    LAST_VALUE(CASE WHEN crawl_date <= DATE_SUB(latest_date, INTERVAL 30 DAY) THEN market_price END IGNORE NULLS) OVER(
+                      PARTITION BY product_name ORDER BY crawl_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                    ) AS price_30d_ago,
+                    LAST_VALUE(CASE WHEN crawl_date <= DATE_SUB(latest_date, INTERVAL 90 DAY) THEN market_price END IGNORE NULLS) OVER(
+                      PARTITION BY product_name ORDER BY crawl_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                    ) AS price_90d_ago
+                  FROM market_with_latest
+                )
+                SELECT 
+                  product_name,
+                  latest_date AS ngay_cap_nhat,
+                  current_market_price AS gia_thi_truong_hien_tai,
+                  COALESCE(price_7d_ago, current_market_price) AS price_7d_ago,
+                  COALESCE(price_30d_ago, current_market_price) AS price_30d_ago,
+                  COALESCE(price_90d_ago, current_market_price) AS price_90d_ago
+                FROM market_history_calculated
+                QUALIFY ROW_NUMBER() OVER(PARTITION BY product_name ORDER BY crawl_date DESC) = 1
+            """
+            for row in bq_client.query(market_query):
+                market_data[row.product_name] = {
+                    "ngay_cap_nhat": row.ngay_cap_nhat,
+                    "gia_thi_truong_hien_tai": row.gia_thi_truong_hien_tai,
+                    "price_7d_ago": row.price_7d_ago,
+                    "price_30d_ago": row.price_30d_ago,
+                    "price_90d_ago": row.price_90d_ago
+                }
+            print(f"Lấy thành công {len(market_data)} sản phẩm giá thị trường từ BigQuery.")
+        except Exception as e:
+            print("Lỗi khi lấy giá thị trường từ BigQuery:", e)
+            return
+
+        # Lấy đơn hàng completed từ Firestore (quét và lọc theo thời gian trong RAM để tránh bắt buộc composite index)
+        print("Đang đọc đơn hàng từ Firestore để tính giá bán trung bình...")
+        orders = db.collection("orders").where("status", "==", "completed").get()
+        
+        app_product_prices_curr = {} # product_name -> list of prices in last 7 days
+        app_product_prices_prev = {} # product_name -> list of prices in 7-14 days ago
+        
+        for doc in orders:
+            data = doc.to_dict()
+            created_at_utc = data.get("createdAt")
+            if not created_at_utc:
+                continue
+            created_at_local = created_at_utc.astimezone(tz)
+            if created_at_local < now_local - timedelta(days=14):
+                continue
+            
+            items = data.get("items", [])
+            for item in items:
+                p_name = item.get("productName")
+                price = item.get("price")
+                qty = item.get("quantity")
+                if not p_name or price is None or qty is None:
+                    continue
+                    
+                # Phân loại khoảng thời gian
+                if created_at_local >= now_local - timedelta(days=7):
+                    if p_name not in app_product_prices_curr:
+                        app_product_prices_curr[p_name] = []
+                    app_product_prices_curr[p_name].extend([price] * qty)
+                else:
+                    if p_name not in app_product_prices_prev:
+                        app_product_prices_prev[p_name] = []
+                    app_product_prices_prev[p_name].extend([price] * qty)
+                    
+        # Tính giá trung bình
+        app_prices = {}
+        for p_name in set(list(app_product_prices_curr.keys()) + list(app_product_prices_prev.keys())):
+            curr_list = app_product_prices_curr.get(p_name, [])
+            prev_list = app_product_prices_prev.get(p_name, [])
+            
+            current_app_price = round(sum(curr_list) / len(curr_list), 0) if curr_list else 0
+            app_price_7d_ago = round(sum(prev_list) / len(prev_list), 0) if prev_list else current_app_price
+            
+            app_prices[p_name] = {
+                "current_app_price": current_app_price,
+                "app_price_7d_ago": app_price_7d_ago
+            }
+        print(f"Đã tính giá bán trung bình cho {len(app_prices)} sản phẩm từ các đơn hàng.")
+
+        # Đồng bộ phân tích so sánh giá xuống Firestore
+        coll_ref = db.collection("product_compare_prices")
+        existing_docs = [doc.id for doc in coll_ref.stream()]
+        new_product_names = []
+        
+        for prod_name, m_info in market_data.items():
+            safe_doc_id = prod_name.replace("/", "-").strip()
+            new_product_names.append(safe_doc_id)
+            
+            a_info = app_prices.get(prod_name, {"current_app_price": 0, "app_price_7d_ago": 0})
+            
+            current_market_price = m_info["gia_thi_truong_hien_tai"]
+            market_price_7d_ago = m_info["price_7d_ago"]
+            market_price_30d_ago = m_info["price_30d_ago"]
+            market_price_90d_ago = m_info["price_90d_ago"]
+            
+            current_app_price = a_info["current_app_price"]
+            app_price_7d_ago = a_info["app_price_7d_ago"]
+            
+            # Tính toán phần trăm
+            fluctuation_7d_percent = round(((current_market_price - market_price_7d_ago) / market_price_7d_ago * 100) if market_price_7d_ago else 0.0, 2)
+            app_growth_7d_percent = round(((current_app_price - app_price_7d_ago) / app_price_7d_ago * 100) if app_price_7d_ago else 0.0, 2)
+            app_vs_market_percent = round(((current_app_price - current_market_price) / current_market_price * 100) if current_market_price and current_app_price > 0 else 0.0, 2)
+            
+            # Thuật toán định giá
+            suggested_price = current_app_price
+            if current_app_price == 0:
+                suggested_price = current_market_price
+            elif (fluctuation_7d_percent - app_growth_7d_percent) > 3.0:
+                suggested_price = round(current_market_price * 0.99, -2)
+            elif (fluctuation_7d_percent - app_growth_7d_percent) < -5.0:
+                suggested_price = round(current_market_price, -2)
+            elif app_vs_market_percent > 3.0:
+                suggested_price = round(current_market_price * 0.99, -2)
+            elif app_vs_market_percent < -10.0:
+                suggested_price = round(current_market_price * 0.97, -2)
+                
+            # Lý do định giá
+            reason = "Tốc độ tăng trưởng của bạn và thị trường đang đồng bộ tốt, giá rất ổn định."
+            action = "STABLE"
+            
+            if current_app_price == 0:
+                reason = "Sản phẩm mới chưa kinh doanh trên hệ thống. Đề xuất giá niêm yết bằng thị trường."
+                action = "SET_NEW"
+            elif (fluctuation_7d_percent - app_growth_7d_percent) > 3.0:
+                reason = "Thị trường đang tăng giá nhanh hơn App của bạn. Bạn nên tăng giá ngay để tối ưu biên lợi nhuận."
+                action = "UP"
+            elif (fluctuation_7d_percent - app_growth_7d_percent) < -5.0:
+                reason = "Thị trường đang giảm giá mạnh/xả kho nhanh hơn bạn. Cần hạ giá theo để giữ khách."
+                action = "DOWN"
+            elif app_vs_market_percent > 3.0:
+                reason = "Giá của bạn đang cao hơn thị trường. Hãy hạ nhiệt để giữ chân khách hàng."
+                action = "DOWN"
+            elif app_vs_market_percent < -10.0:
+                reason = "Bạn đang bán rẻ hơn thị trường rất nhiều. Nên tăng nhẹ để tối ưu biên lợi nhuận."
+                action = "UP"
+
+            # Ghi đè lên Firestore
+            doc_ref = coll_ref.document(safe_doc_id)
+            doc_ref.set({
+                "product_name": prod_name,
+                "market_price": float(current_market_price),
+                "current_app_price": float(current_app_price),
+                "fluctuation_7d": float(fluctuation_7d_percent),
+                "app_vs_market": float(app_vs_market_percent),
+                "suggested_price": float(suggested_price),
+                "reason": reason,
+                "action": action,
+                "updated_at": firestore.SERVER_TIMESTAMP
+            })
+            
+        # Tiến hành xóa các món cũ không có trong dữ liệu mới
+        for old_id in existing_docs:
+            if old_id not in new_product_names:
+                coll_ref.document(old_id).delete()
+                print(f"Đã xóa dữ liệu cũ của món: {old_id}")
+
+        print("Đã hoàn tất đồng bộ phân tích và so sánh giá.")
+        
+    except Exception as e:
+        print(f"Lỗi trong quá trình so sánh giá: {str(e)}")
+        raise e
 
 if __name__ == "__main__":
     sync_all_pricing_data()
