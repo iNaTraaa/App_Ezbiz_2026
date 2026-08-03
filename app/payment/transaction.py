@@ -244,7 +244,7 @@ async def sepay_webhook(
         })
         
         # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
-        background_tasks.add_task(sync_shop_overall_performance)
+        background_tasks.add_task(sync_shop_overall_performance, current_data.get("sellerId"))
         
         return {"success": True}
 
@@ -344,7 +344,7 @@ async def confirm_payment_from_app(
         print(f"Xác nhận thành công đơn hàng: {clean_code}")
         
         # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
-        background_tasks.add_task(sync_shop_overall_performance)
+        background_tasks.add_task(sync_shop_overall_performance, clean_seller)
         
         return {
             "status": "success", 

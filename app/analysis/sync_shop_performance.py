@@ -9,7 +9,7 @@ async def trigger_workflow(background_tasks: BackgroundTasks):
     return {"message": "Đồng bộ hiệu suất cửa hàng bắt đầu chạy "}
 
 
-def sync_shop_overall_performance():
+def sync_shop_overall_performance(seller_id: str = None):
     try:
         from datetime import datetime, timedelta, timezone
         
@@ -31,9 +31,12 @@ def sync_shop_overall_performance():
         except Exception as bq_err:
             print(f"Lỗi khi đọc BigQuery (sẽ mặc định không so sánh giá): {str(bq_err)}")
 
-        # 2. Lấy tất cả đơn hàng hoàn thành (completed) từ Firestore
-        print("Đang đọc toàn bộ đơn hàng hoàn thành từ Firestore...")
+        # 2. Lấy đơn hàng hoàn thành từ Firestore
+        print("Đang đọc đơn hàng từ Firestore...")
         orders_ref = db.collection("orders").where("status", "==", "completed")
+        if seller_id:
+            orders_ref = orders_ref.where("sellerId", "==", seller_id)
+            print(f"Lọc đơn hàng theo sellerId: {seller_id}")
         orders = list(orders_ref.get())
         print(f"Tìm thấy {len(orders)} đơn hàng hoàn thành trên Firestore.")
 
