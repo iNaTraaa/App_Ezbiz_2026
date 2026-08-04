@@ -1,10 +1,11 @@
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/auth/views/login.dart';
 import 'package:ezbiz/modules/home/views/main_page.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:icon_animated/icon_animated.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
 import '../services/auth_service.dart';
@@ -180,11 +181,18 @@ class _RegisterPageState extends State<RegisterPage> {
   Future<void> _handleGoogleSignIn() async {
     setState(() => _isLoading = true);
     try {
-      UserCredential? userCredential = await _authService.signInWithGoogle();
-      if (userCredential != null) {
-        SharedPreferences prefs = await SharedPreferences.getInstance();
-        await prefs.setString('user_token', userCredential.user?.uid ?? "");
-        await prefs.setBool('is_logged_in', true);
+      bool success = await _authService.signInWithGoogle();
+      if (success) {
+        // Cập nhật thông tin tài khoản trong AuthController
+        if (Get.isRegistered<AuthController>()) {
+          await Get.find<AuthController>().checkLoginStatus();
+        }
+
+        // Reload dữ liệu đơn hàng sau khi đăng nhập thành công
+        if (Get.isRegistered<OrderHistoryController>()) {
+          Get.find<OrderHistoryController>().reloadAfterLogin();
+        }
+
         setState(() => _isLoading = false);
         Get.offAll(() => const MainPage());
       } else {

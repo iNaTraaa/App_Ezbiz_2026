@@ -23,11 +23,11 @@ class OrderItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'productId': productId,
-        'productName': productName,
-        'quantity': quantity,
-        'price': price,
-      };
+    'productId': productId,
+    'productName': productName,
+    'quantity': quantity,
+    'price': price,
+  };
 }
 
 class OrderModel {
@@ -59,7 +59,8 @@ class OrderModel {
       orderCode: json['orderCode'] as String?,
       customerId: json['customerId'] as String?,
       sellerId: json['sellerId'] as String?,
-      items: (json['items'] as List<dynamic>?)
+      items:
+          (json['items'] as List<dynamic>?)
               ?.map((item) => OrderItem.fromJson(item as Map<String, dynamic>))
               .toList() ??
           [],
@@ -73,13 +74,13 @@ class OrderModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'orderCode': orderCode,
-        'customerId': customerId,
-        'sellerId': sellerId,
-        'items': items.map((e) => e.toJson()).toList(),
-        'totalAmount': totalAmount,
-        'status': status,
-        'is_printed': isPrinted,
-        'createdAt': Timestamp.fromDate(createdAt),
-      };
+    'orderCode': orderCode,
+    'customerId': customerId,
+    'sellerId': sellerId,
+    'items': items.map((e) => e.toJson()).toList(),
+    'totalAmount': totalAmount,
+    'status': status,
+    'is_printed': isPrinted,
+    'createdAt': Timestamp.fromDate(createdAt),
+  };
 }

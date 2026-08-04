@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:io';
+import 'package:ezbiz/core/services/upload_service.dart';
 import 'package:ezbiz/modules/supplier/models/supplier_model.dart';
 import 'package:ezbiz/modules/category/views/add_category_page.dart';
 import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
@@ -162,7 +162,13 @@ class _EditSupplierPageState extends State<EditSupplierPage> {
     try {
       String? finalImageUrl = widget.supplier.imageUrl;
       if (_newImageFile != null) {
-        finalImageUrl = base64Encode(_newImageFile!.readAsBytesSync());
+        finalImageUrl = await UploadService.uploadImage(_newImageFile!);
+        if (finalImageUrl == null) {
+          Get.snackbar("Lỗi", "Không thể tải ảnh mới lên server",
+              backgroundColor: Colors.red, colorText: Colors.white);
+          setState(() => _isLoading = false);
+          return;
+        }
       }
 
       Supplier updatedSupplier = Supplier(

@@ -1,128 +1,90 @@
-import 'dart:async'; // Nhớ thêm import này để dùng StreamSubscription
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ezbiz/modules/checkout/models/cart_model.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:ezbiz/modules/warehouse/models/product_model.dart';
+import 'dart:async';
 import 'package:get/get.dart';
+import 'package:ezbiz/modules/checkout/models/cart_model.dart';
+import 'package:ezbiz/modules/warehouse/models/product_model.dart';
+import 'package:ezbiz/modules/warehouse/services/product_service.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 
-// Lớp dùng để quản lý sản phẩm trong kho
-// Bao gồm: thêm, sửa, xóa, lọc sản phẩm và xử lý nhập/xuất kho
 class ProductController extends GetxController {
-  // Đối tượng Firestore để truy cập database
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  // Đối tượng kiểm soát trạng thái đăng nhập
+  final AuthController _authController = Get.find<AuthController>();
 
-  // Đối tượng Firebase Auth để lấy thông tin người dùng hiện tại
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  // Bộ lưu trữ dữ liệu tĩnh (static) dùng chung cho tất cả các đối tượng khởi tạo động
+  static final RxList<Product> _productList = <Product>[].obs;
+  static final RxBool _isLoading = true.obs;
 
-  // Biến dùng để lưu danh sách sản phẩm realtime
-  // Giúp truyền dữ liệu sang trang "Bán chạy nhất" mà không bị lỗi
-  RxList<Product> productList = <Product>[].obs;
-  var isLoading = true.obs;
+  static bool _isCurrentlyFetching = false;
 
-  // Quản lý subscription để tránh rò rỉ bộ nhớ
-  StreamSubscription? _productSubscription;
+  ProductController() {
+    // Nếu danh sách sản phẩm trống và chưa có tiến trình tải nào thì thực hiện tải dữ liệu
+    if (_productList.isEmpty && !_isCurrentlyFetching) {
+      fetchProducts();
+    }
+  }
 
   @override
   void onInit() {
     super.onInit();
-    // Lắng nghe trạng thái đăng nhập để tự động load dữ liệu
-    _auth.authStateChanges().listen((User? user) {
+
+    // Tự động tải lại danh sách sản phẩm khi người dùng thay đổi trạng thái đăng nhập
+    ever(_authController.currentUser, (user) {
       if (user != null) {
-        // Có user -> bắt đầu bind stream theo UID đó
-        _bindProductStream(user.uid);
+        fetchProducts();
       } else {
-        // Logout -> Xóa dữ liệu và hủy stream
-        productList.clear();
-        isLoading.value = true;
-        _productSubscription?.cancel();
+        _productList.clear();
+        _isLoading.value = true;
       }
     });
-  }
 
-  // Hàm bind stream
-  void _bindProductStream(String uid) {
-    _productSubscription?.cancel(); // Hủy cái cũ nếu có
-    isLoading.value = true;
-
-    _productSubscription = getAllProductsStream(uid).listen((data) {
-      productList.assignAll(data);
-      isLoading.value = false;
-    }, onError: (e) {
-      isLoading.value = false;
-      print("Lỗi tải sản phẩm: $e");
-    });
-  }
-
-  // Hàm lấy luồng dữ liệu  (nhận uid từ bên ngoài)
-  Stream<List<Product>> getAllProductsStream(String uid) {
-    return _db
-        .collection('users')
-        .doc(uid)
-        .collection('inventory')
-        .snapshots()
-        .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        return Product.fromMap(doc.data(), doc.id);
-      }).toList();
-    });
-  }
-
-  // Lấy collection "inventory" của riêng từng người dùng
-  CollectionReference get _productCollection {
-    final User? user = _auth.currentUser;
-    if (user == null) {
-      throw Exception("Người dùng chưa đăng nhập!");
+    // Nếu đã đăng nhập sẵn trước đó thì thực hiện tải luôn dữ liệu
+    if (_authController.currentUser.value != null) {
+      fetchProducts();
     }
-    return _db.collection('users').doc(user.uid).collection('inventory');
+  }
+
+  // Tương thích ngược với các views truy vấn biến thường
+  RxList<Product> get productList => _productList;
+  RxBool get isLoading => _isLoading;
+
+  // Tải danh sách sản phẩm
+  Future<void> fetchProducts({String? category, String? provider}) async {
+    if (_isCurrentlyFetching) return;
+
+    try {
+      _isCurrentlyFetching = true;
+      _isLoading.value = true;
+      _productList
+          .clear(); // Xóa sạch danh sách cũ tránh hiển thị dữ liệu của acc trước
+      final data = await ProductService.getProducts(
+          category: category, provider: provider);
+      _productList.assignAll(data);
+    } catch (e) {
+      print("Lỗi tải sản phẩm: $e");
+    } finally {
+      _isLoading.value = false;
+      _isCurrentlyFetching = false;
+    }
   }
 
   // Thêm sản phẩm mới vào kho
   Future<void> addProduct(Product product) async {
-    final User? user = _auth.currentUser;
-    if (user == null) return;
-
-    DocumentReference productDoc =
-        _db.collection('users').doc(user.uid).collection('inventory').doc();
-
-    WriteBatch batch = _db.batch();
-
-    product.id = productDoc.id;
-    batch.set(productDoc, product.toMap());
-
-    if (product.stock > 0) {
-      DocumentReference transDoc = _db
-          .collection('users')
-          .doc(user.uid)
-          .collection('transactions')
-          .doc();
-
-      batch.set(transDoc, {
-        'productId': productDoc.id,
-        'productName': product.name,
-        'type': 'import',
-        'quantity': product.stock,
-        'stockAfter': product.stock,
-        'priceAtTime': product.price,
-        'totalValue': product.stock * product.price,
-        'timestamp': FieldValue.serverTimestamp(),
-        'note': 'Nhập kho ban đầu khi thêm sản phẩm mới',
-      });
+    try {
+      final success = await ProductService.addProduct(product);
+      if (success) {
+        await fetchProducts();
+      }
+    } catch (e) {
+      print("Lỗi khi thêm sản phẩm: $e");
     }
-
-    await batch.commit();
-  }
-
-  // Lấy danh sách tất cả sản phẩm
-  Stream<List<Product>> get products {
-    final User? user = _auth.currentUser;
-    if (user == null) return Stream.value([]);
-    return getAllProductsStream(user.uid);
   }
 
   // Cập nhật thông tin sản phẩm
   Future<void> updateProduct(Product product) async {
     try {
-      await _productCollection.doc(product.id).update(product.toMap());
+      final success = await ProductService.updateProduct(product);
+      if (success) {
+        await fetchProducts();
+      }
     } catch (e) {
       print("Lỗi khi cập nhật sản phẩm: $e");
       rethrow;
@@ -130,65 +92,26 @@ class ProductController extends GetxController {
   }
 
   // Xóa sản phẩm khỏi kho
-  Future<void> deleteProduct(String id) async {
+  Future<bool> deleteProduct(String id) async {
     try {
-      await _productCollection.doc(id).delete();
+      final success = await ProductService.deleteProduct(id);
+      if (success) {
+        await fetchProducts();
+        return true;
+      }
     } catch (e) {
       print("Lỗi khi xóa sản phẩm: $e");
-      rethrow;
     }
-  }
-
-  // Lấy danh sách sản phẩm theo nhà cung cấp
-  Stream<List<Product>> getProductsBySupplier(String supplierName) {
-    final User? user = _auth.currentUser;
-    if (user == null) return Stream.value([]);
-
-    return _db
-        .collection('users')
-        .doc(user.uid)
-        .collection('inventory')
-        .where('provider', isEqualTo: supplierName)
-        .snapshots()
-        .map((snapshot) {
-      return snapshot.docs
-          .map((doc) => Product.fromMap(doc.data(), doc.id))
-          .toList();
-    });
-  }
-
-  // Lấy danh sách tên các danh mục
-  Stream<List<String>> getCategoryNames() {
-    final User? user = _auth.currentUser;
-    if (user == null) return Stream.value([]);
-
-    return _db
-        .collection('users')
-        .doc(user.uid)
-        .collection('inventory')
-        .snapshots()
-        .map((snapshot) {
-      final categories = snapshot.docs
-          .map((doc) => doc.data()['category'] as String? ?? '')
-          .where((cat) => cat.isNotEmpty)
-          .toSet()
-          .toList();
-
-      categories.sort();
-      return categories;
-    });
+    return false;
   }
 
   // Nhập thêm số lượng vào sản phẩm đã có
   Future<void> restockProduct(String productId, int addedQuantity) async {
     try {
-      DocumentSnapshot doc = await _productCollection.doc(productId).get();
-
-      if (doc.exists) {
-        int currentStock = (doc.data() as Map<String, dynamic>)['stock'] ?? 0;
-        await _productCollection.doc(productId).update({
-          'stock': currentStock + addedQuantity,
-        });
+      final success =
+          await ProductService.restockProduct(productId, addedQuantity);
+      if (success) {
+        await fetchProducts();
       }
     } catch (e) {
       print("Lỗi khi nhập kho: $e");
@@ -196,151 +119,79 @@ class ProductController extends GetxController {
     }
   }
 
-  // Lấy danh sách sản phẩm theo danh mục
-  Stream<List<Product>> getProductsByCategory(String categoryName) {
-    final User? user = _auth.currentUser;
-    if (user == null) return Stream.value([]);
-
-    return _db
-        .collection('users')
-        .doc(user.uid)
-        .collection('inventory')
-        .where('category', isEqualTo: categoryName)
-        .snapshots()
-        .map((snapshot) {
-      return snapshot.docs
-          .map((doc) => Product.fromMap(doc.data(), doc.id))
-          .toList();
-    });
-  }
-
-  // Lọc sản phẩm theo danh mục (cho List ngang)
-  Stream<List<Product>> getFilteredProducts(String category) {
-    final User? user = _auth.currentUser;
-    if (user == null) return Stream.value([]);
-
-    var query = _db.collection('users').doc(user.uid).collection('inventory');
-
-    if (category == "Phân loại") {
-      return query.snapshots().map((snapshot) {
-        return snapshot.docs
-            .map((doc) => Product.fromMap(doc.data(), doc.id))
-            .toList();
-      });
-    }
-
-    return query
-        .where('category', isEqualTo: category)
-        .snapshots()
-        .map((snapshot) {
-      return snapshot.docs
-          .map((doc) => Product.fromMap(doc.data(), doc.id))
-          .toList();
-    });
-  }
-
   // Tìm sản phẩm theo mã SKU
   Future<Product?> getProductBySKU(String sku) async {
-    print("---------- DEBUG DATABASE ----------");
     print("SKU nhận từ Camera: '$sku'");
-
     try {
-      var snapshot = await _productCollection
-          .where('sku', isEqualTo: sku.trim())
-          .limit(1)
-          .get();
-
-      if (snapshot.docs.isNotEmpty) {
-        var data = snapshot.docs.first.data() as Map<String, dynamic>;
-        return Product.fromMap(data, snapshot.docs.first.id);
-      } else {
-        print(">>> KHÔNG TÌM THẤY SKU NÀY TRONG KHO.");
-      }
-      return null;
+      return await ProductService.getProductBySKU(sku);
     } catch (e) {
-      print("LỖI TRUY VẤN SKU: $e");
+      print("Lỗi truy vấn SKU: $e");
       return null;
     }
   }
 
-  // Cập nhật số lượng tồn kho sau khi bán hàng
+  // Lấy chi tiết sản phẩm theo ID
+  Future<Product?> getProductById(String id) async {
+    try {
+      return await ProductService.getProductById(id);
+    } catch (e) {
+      print("Lỗi lấy chi tiết sản phẩm theo ID: $e");
+      return null;
+    }
+  }
+
+  // Cập nhật giảm số lượng tồn kho sau khi bán hàng
   Future<void> decreaseStockAfterPayment(List<CartItem> cartItems) async {
     try {
-      await _db.runTransaction((transaction) async {
-        // Đọc dữ liêụ
-        List<DocumentSnapshot> snapshots = [];
-        List<DocumentReference> refs = [];
-
-        for (var item in cartItems) {
-          DocumentReference docRef = _productCollection.doc(item.product.id);
-          // Đọc dữ liệu từ server
-          DocumentSnapshot snapshot = await transaction.get(docRef);
-
-          snapshots.add(snapshot);
-          refs.add(docRef);
-        }
-
-        // Ghi dữ liệu
-        for (int i = 0; i < cartItems.length; i++) {
-          var item = cartItems[i];
-          var snapshot = snapshots[i];
-          var docRef = refs[i];
-
-          if (snapshot.exists) {
-            var data = snapshot.data() as Map<String, dynamic>;
-            int currentStock = data['stock'] ?? 0;
-
-            // Tính toán số lượng mới
-            int newStock = currentStock - item.quantity;
-
-            // Chống âm kho
-            if (newStock < 0) newStock = 0;
-
-            // Thực hiện lệnh ghi
-            transaction.update(docRef, {'stock': newStock});
-          }
-        }
-      });
-      print("Đã trừ kho thành công cho toàn bộ sản phẩm trong đơn hàng.");
+      final success = await ProductService.decreaseStock(cartItems);
+      if (success) {
+        await fetchProducts();
+      }
     } catch (e) {
       print("Lỗi hệ thống khi trừ kho: $e");
       rethrow;
     }
   }
 
-  // Kiểm tra SKU đã tồn tại chưa (trừ sản phẩm đang sửa)
-  Future<bool> isSkuUnique(String sku, {String? excludeProductId}) async {
-    final snapshot =
-        await _productCollection.where('sku', isEqualTo: sku.trim()).get();
-    if (snapshot.docs.isEmpty) return true;
-    if (excludeProductId != null) {
-      // Cho phép trùng với chính mình khi sửa
-      return snapshot.docs.every((doc) => doc.id == excludeProductId);
+  // Hoàn lại số lượng tồn kho khi hủy đơn hàng
+  Future<void> increaseStockAfterCancellation(List<CartItem> cartItems) async {
+    try {
+      final success = await ProductService.increaseStock(cartItems);
+      if (success) {
+        await fetchProducts();
+      }
+    } catch (e) {
+      print("Lỗi hệ thống khi hoàn kho: $e");
+      rethrow;
     }
-    return false;
   }
 
-  // Lấy tên sản phẩm theo id (public, dùng cho thống kê)
-  Future<String?> getProductNameById(String id) async {
+  // Kiểm tra mã SKU xem có duy nhất không
+  Future<bool> isSkuUnique(String sku, {String? excludeProductId}) async {
     try {
-      final doc = await _productCollection.doc(id).get();
-      if (doc.exists) {
-        final data = doc.data() as Map<String, dynamic>;
-        return data['name'] as String?;
-      }
-    } catch (_) {}
-    return null;
+      return await ProductService.checkSkuUnique(sku,
+          excludeId: excludeProductId);
+    } catch (e) {
+      print("Lỗi check trùng SKU: $e");
+      return false;
+    }
+  }
+
+  // Lấy tên sản phẩm theo id phục vụ hiển thị
+  Future<String?> getProductNameById(String id) async {
+    final p = _productList.firstWhereOrNull((item) => item.id == id);
+    return p?.name;
   }
 
   // Tạo nhanh sản phẩm nếu không tìm thấy trong kho
-  Future<Product> createQuickProduct(
-      {required String name,
-      required String supplierName,
-      required String sku,
-      required double price}) async {
-    final docRef = _productCollection.doc();
+  Future<Product> createQuickProduct({
+    required String name,
+    required String supplierName,
+    required String sku,
+    required double price,
+  }) async {
     Product newProduct = Product(
-      id: docRef.id,
+      id: '',
       name: name,
       sku: sku.isNotEmpty ? sku : (name.length < 15 ? name.toUpperCase() : ""),
       category: 'Chưa phân loại',
@@ -349,43 +200,68 @@ class ProductController extends GetxController {
       provider: supplierName,
       description: 'Tạo tự động từ AI/Excel',
     );
-    await docRef.set(newProduct.toMap());
+    final success = await ProductService.addProduct(newProduct);
+    if (success) {
+      await fetchProducts();
+    }
     return newProduct;
   }
 
-  // Hoàn lại số lượng tồn kho khi hủy đơn hàng
-  Future<void> increaseStockAfterCancellation(List<CartItem> cartItems) async {
-    try {
-      await _db.runTransaction((transaction) async {
-        List<DocumentSnapshot> snapshots = [];
-        List<DocumentReference> refs = [];
+  // TRẢ VỀ LUỒNG SỰ KIỆN (STREAM) TƯƠNG THÍCH VỚI WIDGETS 
+  // Trả về stream của toàn bộ sản phẩm
+  Stream<List<Product>> get products async* {
+    yield _productList.toList();
+    yield* _productList.stream;
+  }
 
-        for (var item in cartItems) {
-          DocumentReference docRef = _productCollection.doc(item.product.id);
-          DocumentSnapshot snapshot = await transaction.get(docRef);
+  // Lọc sản phẩm theo nhà cung cấp dạng Stream
+  Stream<List<Product>> getProductsBySupplier(String supplierName) async* {
+    yield _productList.where((p) => p.provider == supplierName).toList();
+    yield* _productList.stream.map((list) {
+      return list.where((p) => p.provider == supplierName).toList();
+    });
+  }
 
-          snapshots.add(snapshot);
-          refs.add(docRef);
-        }
+  // Lọc sản phẩm theo danh mục dạng Stream
+  Stream<List<Product>> getProductsByCategory(String categoryName) async* {
+    yield _productList.where((p) => p.category == categoryName).toList();
+    yield* _productList.stream.map((list) {
+      return list.where((p) => p.category == categoryName).toList();
+    });
+  }
 
-        for (int i = 0; i < cartItems.length; i++) {
-          var item = cartItems[i];
-          var snapshot = snapshots[i];
-          var docRef = refs[i];
-
-          if (snapshot.exists) {
-            var data = snapshot.data() as Map<String, dynamic>;
-            int currentStock = data['stock'] ?? 0;
-            int newStock = currentStock + item.quantity;
-
-            transaction.update(docRef, {'stock': newStock});
-          }
-        }
-      });
-      print("Đã hoàn kho thành công cho toàn bộ sản phẩm.");
-    } catch (e) {
-      print("Lỗi hệ thống khi hoàn kho: $e");
-      rethrow;
+  // Lọc sản phẩm tổng hợp theo danh mục chọn
+  Stream<List<Product>> getFilteredProducts(String category) async* {
+    if (category == "Phân loại") {
+      yield _productList.toList();
+    } else {
+      yield _productList.where((p) => p.category == category).toList();
     }
+    yield* _productList.stream.map((list) {
+      if (category == "Phân loại") {
+        return list;
+      }
+      return list.where((p) => p.category == category).toList();
+    });
+  }
+
+  // Lấy danh sách tên phân loại sản phẩm duy nhất dạng Stream
+  Stream<List<String>> getCategoryNames() async* {
+    final getNames = (List<Product> list) {
+      final categories = list
+          .map((doc) => doc.category)
+          .where((cat) => cat.isNotEmpty)
+          .toSet()
+          .toList();
+      categories.sort();
+      return categories;
+    };
+    yield getNames(_productList);
+    yield* _productList.stream.map(getNames);
+  }
+
+  // Ép buộc làm mới dữ liệu
+  Future<void> forceRefresh() async {
+    await fetchProducts();
   }
 }

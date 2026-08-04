@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:io';
+import 'package:ezbiz/core/services/upload_service.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/category/views/add_category_page.dart';
 import 'package:ezbiz/modules/supplier/views/add_supplier_page.dart';
@@ -29,7 +29,7 @@ class _EditProductPageState extends State<EditProductPage> {
   late TextEditingController _stockController;
   late TextEditingController _descController;
 
-  final ProductController _productController = ProductController();
+  final ProductController _productController = Get.find<ProductController>();
   final SupplierController _supplierController = SupplierController();
   final CategoryController _categoryController = CategoryController();
   final MobileScannerController scannerController = MobileScannerController();
@@ -226,15 +226,15 @@ class _EditProductPageState extends State<EditProductPage> {
       onConfirm: () async {
         Get.back();
         setState(() => _isLoading = true);
-        try {
-          await _productController.deleteProduct(widget.product.id);
+        final success = await _productController.deleteProduct(widget.product.id);
+        setState(() => _isLoading = false);
+        if (success) {
           Get.close(2);
           Get.snackbar("Thành công", "Đã xóa sản phẩm khỏi kho",
               backgroundColor: Colors.green, colorText: Colors.white);
-        } catch (e) {
-          Get.snackbar("Lỗi", "Không thể xóa: $e");
-        } finally {
-          setState(() => _isLoading = false);
+        } else {
+          Get.snackbar("Thất bại", "Không thể xóa sản phẩm. Vui lòng thử lại.",
+              backgroundColor: Colors.redAccent, colorText: Colors.white);
         }
       },
     );
@@ -262,7 +262,13 @@ class _EditProductPageState extends State<EditProductPage> {
     String? finalImageUrl = widget.product.imageUrl;
 
     if (_newImageFile != null) {
-      finalImageUrl = base64Encode(_newImageFile!.readAsBytesSync());
+      finalImageUrl = await UploadService.uploadImage(_newImageFile!);
+      if (finalImageUrl == null) {
+        Get.snackbar("Lỗi", "Không thể tải ảnh mới lên server",
+            backgroundColor: Colors.red, colorText: Colors.white);
+        setState(() => _isLoading = false);
+        return;
+      }
     }
 
     double price =

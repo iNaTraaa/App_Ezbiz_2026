@@ -18,12 +18,12 @@ Future<void> main() async {
   await dotenv.load(fileName: ".env");
 
   // Khởi tạo Firebase
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  // await Firebase.initializeApp(
+  //   options: DefaultFirebaseOptions.currentPlatform,
+  // );
 
   // Đăng kí các controller dùng chung cho app
-  Get.put(AuthController());
+  Get.put(AuthController(), permanent: true);
   Get.put(ProductController(),
       permanent: true); // Permanent: true để GetX không tự ý xóa Controller
   Get.put(OrderHistoryController(),

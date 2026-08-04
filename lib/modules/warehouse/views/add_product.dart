@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:io';
+import 'package:ezbiz/core/services/upload_service.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/supplier/models/supplier_model.dart';
 import 'package:ezbiz/modules/category/models/category_model.dart';
@@ -9,7 +9,7 @@ import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
 import 'package:ezbiz/modules/category/controllers/category_controller.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'; // Cần import để dùng InputFormatter
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:image_picker/image_picker.dart';
@@ -31,7 +31,7 @@ class _AddProductPageState extends State<AddProductPage> {
   final TextEditingController _descController = TextEditingController();
 
   // Các controller xử lý logic với Firestore
-  final ProductController _productController = ProductController();
+  final ProductController _productController = Get.find<ProductController>();
   final SupplierController _supplierController = SupplierController();
   final CategoryController _categoryController = CategoryController();
   // Controller cho máy quét mã vạch
@@ -343,8 +343,17 @@ class _AddProductPageState extends State<AddProductPage> {
     }
 
     setState(() => _isLoading = true);
-    String? base64String =
-        _imageFile != null ? base64Encode(_imageFile!.readAsBytesSync()) : null;
+
+    String? finalImageUrl;
+    if (_imageFile != null) {
+      finalImageUrl = await UploadService.uploadImage(_imageFile!);
+      if (finalImageUrl == null) {
+        Get.snackbar("Lỗi", "Không thể tải ảnh sản phẩm lên server",
+            backgroundColor: Colors.red, colorText: Colors.white);
+        setState(() => _isLoading = false);
+        return;
+      }
+    }
 
     double price =
         double.tryParse(_priceController.text.replaceAll('.', '')) ?? 0;
@@ -359,7 +368,7 @@ class _AddProductPageState extends State<AddProductPage> {
       provider: _selectedSupplierName ?? "Chưa có nhà cung cấp",
       category: _selectedCategoryName ?? "Chưa phân loại",
       description: _descController.text.trim(),
-      imageUrl: base64String,
+      imageUrl: finalImageUrl,
     );
 
     try {

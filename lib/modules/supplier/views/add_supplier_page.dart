@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:io';
+import 'package:ezbiz/core/services/upload_service.dart';
 import 'package:ezbiz/modules/supplier/models/supplier_model.dart';
 import 'package:ezbiz/modules/category/views/add_category_page.dart';
 import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
@@ -173,9 +173,16 @@ class _AddSupplierPageState extends State<AddSupplierPage> {
 
     setState(() => _isLoading = true);
     try {
-      String? base64Image = _imageFile != null
-          ? base64Encode(_imageFile!.readAsBytesSync())
-          : null;
+      String? finalImageUrl;
+      if (_imageFile != null) {
+        finalImageUrl = await UploadService.uploadImage(_imageFile!);
+        if (finalImageUrl == null) {
+          Get.snackbar("Lỗi", "Không thể tải ảnh đại diện lên server",
+              backgroundColor: Colors.red, colorText: Colors.white);
+          setState(() => _isLoading = false);
+          return;
+        }
+      }
 
       Supplier newSupplier = Supplier(
         id: '',
@@ -184,7 +191,7 @@ class _AddSupplierPageState extends State<AddSupplierPage> {
         email: _emailController.text.trim(),
         address: _addressController.text.trim(),
         description: _descController.text.trim(),
-        imageUrl: base64Image,
+        imageUrl: finalImageUrl,
         categories: _selectedCategories, // Gửi List lên Database
         debt: double.tryParse(_debtController.text) ?? 0.0,
       );
