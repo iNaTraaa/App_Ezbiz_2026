@@ -1,4 +1,5 @@
 import os
+import httpx
 from fastapi import APIRouter, HTTPException, Depends
 from app.core.database import users_collection, redis_client
 from app.core.utils import get_seller_id, get_id_query
@@ -134,4 +135,72 @@ async def get_profile(seller_id: str = Depends(get_seller_id)):
         "bank_name": user.get("bank_name", ""),
         "bank_no": user.get("bank_no", ""),
         "bank_owner": user.get("bank_owner", "")
+    }
+
+class GoogleLoginSchema(BaseModel):
+    idToken: str
+
+@router.post("/google")
+async def google_login(data: GoogleLoginSchema):
+    token = data.idToken
+    
+    # Xác thực token với API công khai của Google
+    async with httpx.AsyncClient() as client:
+        response = await client.get(f"https://oauth2.googleapis.com/tokeninfo?id_token={token}")
+        
+    if response.status_code != 200:
+        raise HTTPException(status_code=400, detail="Mã Google ID Token không hợp lệ hoặc đã hết hạn.")
+        
+    google_user = response.json()
+    email = google_user.get("email")
+    fullName = google_user.get("name", "")
+    
+    if not email:
+        raise HTTPException(status_code=400, detail="Không thể lấy thông tin email từ Google Token.")
+        
+    email_clean = email.strip().lower()
+    
+    user = await users_collection.find_one({"email": email_clean})
+    
+    if not user:
+        # Tự động đăng ký nếu chưa tồn tại
+        user_doc = {
+            "fullName": fullName,
+            "email": email_clean,
+            "mst": "",
+            "bank_name": "",
+            "bank_no": "",
+            "bank_owner": "",
+            "createdAt": datetime.now(timezone.utc),
+            "lastLogin": datetime.now(timezone.utc),
+            "google_id": google_user.get("sub")
+        }
+        result = await users_collection.insert_one(user_doc)
+        user_id = str(result.inserted_id)
+    else:
+        user_id = str(user["_id"])
+        await users_collection.update_one(
+            {"_id": user["_id"]},
+            {"$set": {
+                "lastLogin": datetime.now(timezone.utc),
+                "google_id": google_user.get("sub")
+            }}
+        )
+        
+    # Tạo local JWT Token
+    token_payload = {
+        "sub": user_id,
+        "email": email_clean,
+        "exp": datetime.utcnow() + timedelta(days=30)
+    }
+    jwt_token = jwt.encode(token_payload, SECRET_KEY, algorithm="HS256")
+    
+    return {
+        "status": "success",
+        "token": jwt_token,
+        "user": {
+            "id": user_id,
+            "email": email_clean,
+            "fullName": user.get("fullName", fullName) if user else fullName
+        }
     }
