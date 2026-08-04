@@ -1,5 +1,5 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
 import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
 import 'package:flutter/material.dart';
@@ -201,11 +201,15 @@ class _PaymentSettingsPageState extends State<PaymentSettingsPage> {
 
   // Tải thông tin thanh toán của người dùng từ Firestore
   Future<void> _loadPaymentData() async {
-    String? uid = FirebaseAuth.instance.currentUser?.uid;
+    String? uid = Get.find<AuthController>().currentUser.value?.id;
     if (uid != null) {
       UserModel? fetchedUser = await UserController().getUserInfo(uid);
       setState(() {
-        user = fetchedUser;
+        user = fetchedUser ?? UserModel(
+          id: uid,
+          fullName: Get.find<AuthController>().currentUser.value?.fullName ?? "",
+          email: Get.find<AuthController>().currentUser.value?.email ?? "",
+        );
         _bankOwnerController.text = user?.bankOwner ?? "";
         _momoOwnerController.text = user?.momoOwner ?? "";
         _isLoading = false;

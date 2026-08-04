@@ -1,4 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:ezbiz/core/constants/app_config.dart';
+import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
 import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/checkout/views/paymemt_page.dart';
@@ -10,8 +13,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:intl/intl.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 
@@ -269,20 +272,15 @@ class _CheckoutPageState extends State<CheckoutPage>
     print("====== DEBUG RECOMMENDATION ======");
     print("Sản phẩm vừa quét: '${pickedProduct.name}'");
     try {
-      // Chuẩn hóa tên sản phẩm vừa quét để làm Document ID trên Firestore.
-      String docId = pickedProduct.name.replaceAll("/", "-");
-      print("Document ID truy vấn Firestore: '$docId'");
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/analysis/recommendations/${Uri.encodeComponent(pickedProduct.name)}"),
+        headers: AppConfig.headers,
+      );
 
-      // Truy vấn tài liệu gợi ý từ collection 'product_recommendations'
-      final docSnapshot = await FirebaseFirestore.instance
-          .collection('product_recommendations')
-          .doc(docId)
-          .get();
-
-      print("Tài liệu Firestore tồn tại? ${docSnapshot.exists}");
-      if (docSnapshot.exists) {
-        final data = docSnapshot.data();
-        print("Dữ liệu raw từ Firestore: $data");
+      print("Phản hồi gợi ý từ API: ${response.statusCode}");
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>?;
+        print("Dữ liệu raw từ API: $data");
         if (data != null && data['items'] != null) {
           final items = data['items'];
           print("Trường 'items': $items (Kiểu dữ liệu: ${items.runtimeType})");
@@ -291,7 +289,6 @@ class _CheckoutPageState extends State<CheckoutPage>
           if (items is List) {
             recommendations = items;
           } else if (items is Map) {
-            // Sắp xếp các khóa số để lấy danh sách gợi ý theo thứ tự ưu tiên
             final sortedKeys = items.keys
                 .where((k) => int.tryParse(k.toString()) != null)
                 .toList()
@@ -311,19 +308,16 @@ class _CheckoutPageState extends State<CheckoutPage>
               final suggestedName = item['suggested_product'] as String?;
               print("  -> Kiểm tra sản phẩm gợi ý: '$suggestedName'");
               if (suggestedName != null) {
-                // Ánh xạ tên sản phẩm sang SKU tương ứng
                 final normalizedKey = suggestedName.toLowerCase().trim();
                 final sku = _productNameToSku[normalizedKey];
                 print("    - Tên chuẩn hóa: '$normalizedKey'");
                 print("    - Mã SKU tương ứng trong _productNameToSku: '$sku'");
                 if (sku != null) {
-                  // Lấy thông tin sản phẩm thật từ kho hàng (inventory)
                   Product? realProduct =
                       await ProductController().getProductBySKU(sku);
                   print(
                       "    - Sản phẩm trong Database: ${realProduct != null ? realProduct.name : 'KHÔNG TÌM THẤY'}");
                   if (realProduct != null) {
-                    // Kiểm tra xem sản phẩm gợi ý này đã có trong giỏ hàng chưa
                     bool isAlreadyInCart =
                         _cartItems.any((item) => item.product.sku == sku);
                     print("    - Đã có trong giỏ hàng? $isAlreadyInCart");
@@ -332,7 +326,7 @@ class _CheckoutPageState extends State<CheckoutPage>
                       if (mounted) {
                         setState(() => _suggestedProduct = realProduct);
                       }
-                      return; // Hiển thị sản phẩm đầu tiên hợp lệ và kết thúc
+                      return;
                     }
                   }
                 } else {
@@ -346,14 +340,12 @@ class _CheckoutPageState extends State<CheckoutPage>
           print("Trường 'items' bị null hoặc không tồn tại trong tài liệu.");
         }
       } else {
-        print(
-            "Không tồn tại document ID '$docId' trong collection 'product_recommendations'.");
+        print("Lỗi từ server khi lấy gợi ý.");
       }
     } catch (e) {
-      print("Lỗi khi tải gợi ý từ Firestore: $e");
+      print("Lỗi khi tải gợi ý từ API: $e");
     }
 
-    // Nếu không tìm thấy gợi ý hợp lệ hoặc lỗi, ẩn phần gợi ý
     print("=> Không tìm thấy gợi ý hợp lệ, ẩn gợi ý.");
     if (mounted) {
       setState(() => _suggestedProduct = null);
@@ -824,174 +816,160 @@ class _CheckoutPageState extends State<CheckoutPage>
 
   // Hộp thoại hiển thị mã QR VietQR của đơn hàng để khách hàng quét lại
   void _showQRDialog(OrderModel order) {
-    String? uid = FirebaseAuth.instance.currentUser?.uid;
+    String? uid = Get.find<AuthController>().currentUser.value?.id;
     if (uid == null || order.id == null) return;
 
     Get.dialog(
       Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        child: StreamBuilder<DocumentSnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('orders')
-              .doc(order.id)
-              .snapshots(),
-          builder: (context, orderSnapshot) {
-            if (orderSnapshot.connectionState == ConnectionState.waiting) {
-              return const SizedBox(
-                height: 200,
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-            if (orderSnapshot.hasError ||
-                !orderSnapshot.hasData ||
-                !orderSnapshot.data!.exists) {
-              return const Padding(
-                padding: EdgeInsets.all(20.0),
-                child: Text("Đơn hàng không tồn tại hoặc đã bị hủy",
-                    style: TextStyle(color: Colors.red)),
-              );
-            }
+        child: Obx(() {
+          final currentOrder = Get.find<OrderController>().orders.firstWhereOrNull((o) => o.id == order.id);
+          if (currentOrder == null) {
+            return const Padding(
+              padding: EdgeInsets.all(20.0),
+              child: Text("Đơn hàng không tồn tại hoặc đã bị hủy",
+                  style: TextStyle(color: Colors.red)),
+            );
+          }
 
-            final orderData = orderSnapshot.data!.data() as Map<String, dynamic>;
-            final String status = orderData['status'] ?? '';
+          final String status = currentOrder.status;
 
-            if (status == 'completed') {
-              // Hiển thị giao diện thanh toán thành công
+          if (status == 'completed') {
+            // Hiển thị giao diện thanh toán thành công
+            return AnimatedSize(
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeInOut,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 76,
+                      height: 76,
+                      decoration: BoxDecoration(
+                        color: Colors.green.shade50,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check_circle_rounded,
+                        color: Colors.green,
+                        size: 56,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      "Thanh Toán Thành Công!",
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      "Đơn hàng ${order.orderCode} đã nhận đủ tiền.",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: Colors.grey.shade600, height: 1.4),
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                          elevation: 0,
+                        ),
+                        onPressed: () => Get.back(),
+                        child: const Text(
+                          "ĐÓNG",
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          // Nếu chưa thanh toán thành công, hiển thị mã QR bình thường
+          return FutureBuilder<UserModel?>(
+            future: UserController().getUserInfo(uid),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const SizedBox(
+                  height: 200,
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (snapshot.hasError ||
+                  !snapshot.hasData ||
+                  snapshot.data == null) {
+                return const Padding(
+                  padding: EdgeInsets.all(20.0),
+                  child: Text("Không thể tải thông tin ngân hàng",
+                      style: TextStyle(color: Colors.red)),
+                );
+              }
+
+              final user = snapshot.data!;
+              String bankId = user.bankName ?? "MB";
+              String url =
+                  "https://img.vietqr.io/image/$bankId-${user.bankNo}-compact.png?amount=${order.totalAmount.toInt()}&addInfo=${order.orderCode}&accountName=${Uri.encodeComponent(user.bankOwner ?? "")}";
+
               return AnimatedSize(
                 duration: const Duration(milliseconds: 350),
                 curve: Curves.easeInOut,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
+                  padding: const EdgeInsets.all(20.0),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 76,
-                        height: 76,
-                        decoration: BoxDecoration(
-                          color: Colors.green.shade50,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.check_circle_rounded,
-                          color: Colors.green,
-                          size: 56,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      const Text(
-                        "Thanh Toán Thành Công!",
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            "Mã QR đơn ${order.orderCode}",
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Get.back(),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 10),
-                      Text(
-                        "Đơn hàng ${order.orderCode} đã nhận đủ tiền.",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13, color: Colors.grey.shade600, height: 1.4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.network(url, height: 260, fit: BoxFit.contain),
                       ),
-                      const SizedBox(height: 24),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                            elevation: 0,
-                          ),
-                          onPressed: () => Get.back(),
-                          child: const Text(
-                            "ĐÓNG",
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold),
-                          ),
-                        ),
+                      const SizedBox(height: 12),
+                      Text(
+                        "Số tiền: ${NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(order.totalAmount)}",
+                        style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.blue),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        "Nội dung chuyển khoản: ${order.orderCode}",
+                        style: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.bold),
                       ),
                     ],
                   ),
                 ),
               );
-            }
-
-            // Nếu chưa thanh toán thành công, hiển thị mã QR bình thường
-            return FutureBuilder<UserModel?>(
-              future: UserController().getUserInfo(uid),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const SizedBox(
-                    height: 200,
-                    child: Center(child: CircularProgressIndicator()),
-                  );
-                }
-                if (snapshot.hasError ||
-                    !snapshot.hasData ||
-                    snapshot.data == null) {
-                  return const Padding(
-                    padding: EdgeInsets.all(20.0),
-                    child: Text("Không thể tải thông tin ngân hàng",
-                        style: TextStyle(color: Colors.red)),
-                  );
-                }
-
-                final user = snapshot.data!;
-                String bankId = user.bankName ?? "MB";
-                String url =
-                    "https://img.vietqr.io/image/$bankId-${user.bankNo}-compact.png?amount=${order.totalAmount.toInt()}&addInfo=${order.orderCode}&accountName=${Uri.encodeComponent(user.bankOwner ?? "")}";
-
-                return AnimatedSize(
-                  duration: const Duration(milliseconds: 350),
-                  curve: Curves.easeInOut,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20.0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              "Mã QR đơn ${order.orderCode}",
-                              style: const TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.bold),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.close),
-                              onPressed: () => Get.back(),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Image.network(url, height: 260, fit: BoxFit.contain),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          "Số tiền: ${NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(order.totalAmount)}",
-                          style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.blue),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          "Nội dung chuyển khoản: ${order.orderCode}",
-                          style: const TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        ),
+            },
+          );
+        }),
       ),
     );
   }

@@ -1,4 +1,4 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
 import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
 import 'package:flutter/material.dart';
@@ -30,7 +30,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
   // Hàm giúp tách biệt việc gán dữ liệu cục bộ
   Future<UserModel?> _loadDataOnce() async {
     try {
-      String? uid = FirebaseAuth.instance.currentUser?.uid;
+      String? uid = Get.find<AuthController>().currentUser.value?.id;
       if (uid == null) return null;
 
       // Gọi hàm lấy dữ liệu từ UserController

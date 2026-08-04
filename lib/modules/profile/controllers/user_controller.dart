@@ -1,64 +1,56 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ezbiz/modules/auth/models/user_model.dart';
 import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ezbiz/core/constants/app_config.dart';
+import 'package:ezbiz/modules/auth/models/user_model.dart';
 
-// Lớp này dùng để quản lý thông tin người dùng
-// Bao gồm: cập nhật hồ sơ và lấy thông tin người dùng
 class UserController {
-  // Cập nhật thông tin người dùng lên Firestore
-  // Trả về true nếu thành công, false nếu thất bại
+  static Future<Map<String, String>> _getHeaders() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? jwtToken = prefs.getString('user_token');
+    return {
+      ...AppConfig.headers,
+      if (jwtToken != null && jwtToken.isNotEmpty) "Authorization": "Bearer $jwtToken"
+    };
+  }
+
+  // Cập nhật thông tin người dùng lên FastAPI
   Future<bool> updateUserInfo(UserModel user) async {
     try {
-      print("--- DEBUG EZBIZ: BẮT ĐẦU LƯU ---");
-
-      // Kiểm tra ID có hợp lệ không
-      if (user.id == null || user.id!.isEmpty) {
-        print("!!! LỖI: user.id đang bị NULL hoặc RỖNG. Không thể lưu.");
-        return false;
-      }
-
-      print("Document ID đang sử dụng: ${user.id}");
-      print("Dữ liệu JSON: ${user.toJson()}");
-
-      // Dùng set với merge:true để cập nhật hoặc tạo mới nếu chưa có
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.id)
-          .set(user.toJson(), SetOptions(merge: true));
-
-      print("--- DEBUG EZBIZ: CẬP NHẬT THÀNH CÔNG ---");
-      return true;
-    } catch (e, stacktrace) {
-      print("!!! LỖI FIREBASE CỤ THỂ: $e");
-      print("!!! VỊ TRÍ LỖI: $stacktrace");
+      print("--- [UserController] Bắt đầu lưu thông tin thanh toán ---");
+      final headers = await _getHeaders();
+      
+      final response = await http.put(
+        Uri.parse("${AppConfig.baseUrl}/api/auth/profile"),
+        headers: headers,
+        body: jsonEncode(user.toJson()),
+      );
+      
+      print("--- [UserController] Phản hồi cập nhật: ${response.statusCode} ---");
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Lỗi khi cập nhật thông tin lên FastAPI: $e");
       return false;
     }
   }
 
-  // Lấy thông tin người dùng từ Firestore theo userId
-  // Trả về UserModel nếu tìm thấy, null nếu không có
+  // Lấy thông tin người dùng từ FastAPI
   Future<UserModel?> getUserInfo(String userId) async {
     try {
-      DocumentSnapshot doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .get();
-
-      if (doc.exists) {
-        Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
-        data['_id'] = doc.id;
-
-        data.forEach((key, value) {
-          if (value is Map || value.runtimeType.toString().contains("Map")) {}
-        });
-
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/auth/profile"),
+        headers: headers,
+      );
+      
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> data = jsonDecode(response.body);
         return UserModel.fromJson(data);
       }
-      print("Không tìm thấy Document cho ID: $userId");
-      return null;
+      print("Lỗi khi lấy thông tin profile: Status ${response.statusCode}");
     } catch (e) {
-      print("Lỗi khi lấy thông tin từ Firestore: $e");
-      return null;
+      print("Lỗi khi lấy thông tin người dùng từ FastAPI: $e");
     }
+    return null;
   }
 }

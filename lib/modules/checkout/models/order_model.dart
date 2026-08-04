@@ -54,8 +54,21 @@ class OrderModel {
   }) : createdAt = createdAt ?? DateTime.now();
 
   factory OrderModel.fromJson(Map<String, dynamic> json, {String? docId}) {
+    DateTime parsedDate = DateTime.now();
+    if (json['createdAt'] != null) {
+      if (json['createdAt'] is String) {
+        String dateStr = json['createdAt'];
+        if (!dateStr.endsWith('Z') && !dateStr.contains('+')) {
+          dateStr += 'Z';
+        }
+        parsedDate = DateTime.parse(dateStr).toLocal();
+      } else if (json['createdAt'] is Timestamp) {
+        parsedDate = (json['createdAt'] as Timestamp).toDate().toLocal();
+      }
+    }
+
     return OrderModel(
-      id: docId,
+      id: docId ?? json['id'] ?? json['_id'],
       orderCode: json['orderCode'] as String?,
       customerId: json['customerId'] as String?,
       sellerId: json['sellerId'] as String?,
@@ -67,13 +80,12 @@ class OrderModel {
       totalAmount: (json['totalAmount'] ?? 0.0).toDouble(),
       status: json['status'] ?? 'pending_confirmation',
       isPrinted: json['is_printed'] ?? false,
-      createdAt: json['createdAt'] != null
-          ? (json['createdAt'] as Timestamp).toDate()
-          : DateTime.now(),
+      createdAt: parsedDate,
     );
   }
 
   Map<String, dynamic> toJson() => {
+    if (id != null) 'id': id,
     'orderCode': orderCode,
     'customerId': customerId,
     'sellerId': sellerId,
@@ -81,6 +93,6 @@ class OrderModel {
     'totalAmount': totalAmount,
     'status': status,
     'is_printed': isPrinted,
-    'createdAt': Timestamp.fromDate(createdAt),
+    'createdAt': createdAt.toIso8601String(),
   };
 }
