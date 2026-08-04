@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, BackgroundTasks, APIRouter
 from pydantic import BaseModel, EmailStr
 from fastapi_mail import ConnectionConfig, FastMail, MessageSchema, MessageType
 from datetime import datetime, timedelta
+from app.core.database import redis_client, users_collection
 
 router = APIRouter()
 #  Load file .env ngay khi khởi động
@@ -47,7 +48,13 @@ async def send_otp_email(email: str, otp: str):
     await fm.send_message(message)
 @router.post("/auth/send-otp")
 async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
-    email = data.email
+    email = data.email.strip().lower()
+    
+    # Kiểm tra email tồn tại trong MongoDB trước khi gửi OTP
+    existing_user = await users_collection.find_one({"email": email})
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Email này đã được đăng ký bởi người khác.")
+        
     now = datetime.now()
 
     # Kiểm tra spam
@@ -89,4 +96,11 @@ async def verify_otp(data: VerifyOTPSchema):
         raise HTTPException(status_code=400, detail="Mã OTP sai.")
     
     del otp_db[data.email]
+    
+    # Lưu trạng thái đã xác thực email vào Redis (hiệu lực trong 10 phút)
+    try:
+        await redis_client.set(f"verified_email:{data.email.strip().lower()}", "1", ex=600)
+    except Exception as e:
+        print(f"Redis: Lỗi lưu trạng thái OTP: {e}")
+        
     return {"message": "Xác thực thành công!", "token": "abc-xyz-123"}

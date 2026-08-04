@@ -1,22 +1,21 @@
 from google.cloud import bigquery
-from google.cloud import firestore
 from fastapi import APIRouter, BackgroundTasks
+from app.core.database import orders_collection, shop_dashboards_collection
+from datetime import datetime, timedelta, timezone
 
 router = APIRouter()
+
 @router.post("/analysis/sync-shop-performance")
 async def trigger_workflow(background_tasks: BackgroundTasks):
     background_tasks.add_task(sync_shop_overall_performance)
-    return {"message": "Đồng bộ hiệu suất cửa hàng bắt đầu chạy "}
+    return {"message": "Đồng bộ hiệu suất cửa hàng bắt đầu chạy"}
 
-
-def sync_shop_overall_performance(seller_id: str = None):
+async def sync_shop_overall_performance(seller_id: str = None):
     try:
-        from datetime import datetime, timedelta, timezone
-        
+        # Khởi tạo BigQuery Client
         bq_client = bigquery.Client()
-        db = firestore.Client(project="hkd-ezbiz")
 
-        # Lấy giá thị trường hiện tại từ BigQuery (Đọc không tốn phí và được phép ở Free Tier Sandbox)
+        # Lấy giá thị trường hiện tại từ BigQuery
         print("Đang đọc dữ liệu giá thị trường từ BigQuery...")
         market_prices = {}
         try:
@@ -31,37 +30,35 @@ def sync_shop_overall_performance(seller_id: str = None):
         except Exception as bq_err:
             print(f"Lỗi khi đọc BigQuery (sẽ mặc định không so sánh giá): {str(bq_err)}")
 
-        # 2. Lấy đơn hàng hoàn thành từ Firestore
-        print("Đang đọc đơn hàng từ Firestore...")
-        orders_ref = db.collection("orders").where("status", "==", "completed")
+        # Lấy đơn hàng hoàn thành từ MongoDB
+        print("Đang đọc đơn hàng từ MongoDB...")
+        query_filter = {"status": "completed"}
         if seller_id:
-            orders_ref = orders_ref.where("sellerId", "==", seller_id)
+            query_filter["sellerId"] = seller_id
             print(f"Lọc đơn hàng theo sellerId: {seller_id}")
-        orders = list(orders_ref.get())
-        print(f"Tìm thấy {len(orders)} đơn hàng hoàn thành trên Firestore.")
+            
+        cursor = orders_collection.find(query_filter)
+        orders = await cursor.to_list(length=100000)
+        print(f"Tìm thấy {len(orders)} đơn hàng hoàn thành trên MongoDB.")
 
-        # Gom nhóm đơn hàng theo sellerId (shop_id)
+        # Gom nhóm đơn hàng theo sellerId
         orders_by_seller = {}
         for doc in orders:
-            data = doc.to_dict()
-            seller_id = data.get("sellerId")
-            if not seller_id:
+            seller_id_key = doc.get("sellerId")
+            if not seller_id_key:
                 continue
-            if seller_id not in orders_by_seller:
-                orders_by_seller[seller_id] = []
-            orders_by_seller[seller_id].append(data)
+            if seller_id_key not in orders_by_seller:
+                orders_by_seller[seller_id_key] = []
+            orders_by_seller[seller_id_key].append(doc)
 
         # Múi giờ Việt Nam GMT+7 để đối chiếu chính xác ngày bán hàng
         tz = timezone(timedelta(hours=7))
         now_local = datetime.now(tz)
         today_local = now_local.date()
 
-        # Batch write lên Firestore
-        batch = db.batch()
-        count = 0
         total_synced = 0
 
-        for seller_id, seller_orders in orders_by_seller.items():
+        for s_id, seller_orders in orders_by_seller.items():
             rev_1d_curr = 0
             rev_1d_prev = 0
             rev_7d_curr = 0
@@ -89,6 +86,9 @@ def sync_shop_overall_performance(seller_id: str = None):
                     continue
                 
                 # Chuyển đổi timestamp sang múi giờ Việt Nam
+                # Đảm bảo đối tượng datetime có thông tin múi giờ trước khi convert
+                if created_at_utc.tzinfo is None:
+                    created_at_utc = created_at_utc.replace(tzinfo=timezone.utc)
                 created_at_local = created_at_utc.astimezone(tz)
                 order_date = created_at_local.date()
                 
@@ -109,7 +109,6 @@ def sync_shop_overall_performance(seller_id: str = None):
                 if today_local - timedelta(days=6) <= order_date <= today_local:
                     rev_7d_curr += amount
                     qty_7d_curr += total_qty
-                    # Đối chiếu giá siêu thị (BachHoaXanh)
                     for item in items:
                         qty = item.get("quantity", 0)
                         price = item.get("price", 0)
@@ -153,7 +152,7 @@ def sync_shop_overall_performance(seller_id: str = None):
                 store_price_vs_market = round(((actual_shop_revenue - equivalent_market_value) / equivalent_market_value) * 100, 2)
 
             doc_data = {
-                "shop_id": seller_id,
+                "shop_id": s_id,
                 
                 # Doanh thu thực tế
                 "doanh_thu_hom_nay": int(rev_1d_curr),
@@ -181,31 +180,19 @@ def sync_shop_overall_performance(seller_id: str = None):
                 
                 # Chỉ số giá so với thị trường
                 "store_price_vs_market_percent": float(store_price_vs_market),
-                "updated_at": firestore.SERVER_TIMESTAMP 
+                "updated_at": datetime.now(timezone.utc)
             }
 
-            # Tạo reference trỏ thẳng vào doc: shop_dashboards/{shop_id}
-            doc_ref = db.collection("shop_dashboards").document(seller_id)
-            batch.set(doc_ref, doc_data, merge=True)
-            
-            count += 1
+            # Lưu vào MongoDB collection shop_dashboards
+            await shop_dashboards_collection.update_one(
+                {"_id": s_id},
+                {"$set": doc_data},
+                upsert=True
+            )
             total_synced += 1
 
-            if count == 500:
-                batch.commit()
-                print(f"Đã commit Batch thành công! Đã đồng bộ {total_synced} shop.")
-                batch = db.batch() 
-                count = 0
-
-        # Commit nốt số lượng shop còn thừa ở cuối danh sách
-        if count > 0:
-            batch.commit()
-
-        print(f"Đã cập nhật thành công dữ liệu {total_synced} shop từ Firestore lên shop_dashboards!")
+        print(f"Đã cập nhật thành công dữ liệu {total_synced} shop từ MongoDB lên shop_dashboards!")
 
     except Exception as e:
         print(f"Xảy ra lỗi trong quá trình đồng bộ: {str(e)}")
         raise e
-
-if __name__ == "__main__":
-    sync_shop_overall_performance()

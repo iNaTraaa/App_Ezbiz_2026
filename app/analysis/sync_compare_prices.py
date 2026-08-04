@@ -1,20 +1,18 @@
 from google.cloud import bigquery
-from google.cloud import firestore
 from fastapi import APIRouter, BackgroundTasks
-
+from app.core.database import orders_collection, product_compare_prices_collection
+from datetime import datetime, timedelta, timezone
 
 router = APIRouter()
+
 @router.post("/analysis/sync-compare-prices")
 async def trigger_workflow(background_tasks: BackgroundTasks):
     background_tasks.add_task(sync_all_pricing_data)
-    return {"message": "So sánh giá bắt đầu chạy "}
+    return {"message": "So sánh giá bắt đầu chạy"}
 
-def sync_all_pricing_data():
+async def sync_all_pricing_data():
     try:
-        from datetime import datetime, timedelta, timezone
-        
         bq_client = bigquery.Client()
-        db = firestore.Client(project="hkd-ezbiz")
 
         # Múi giờ Việt Nam
         tz = timezone(timedelta(hours=7))
@@ -101,23 +99,26 @@ def sync_all_pricing_data():
             print("Lỗi khi lấy giá thị trường từ BigQuery:", e)
             return
 
-        # Lấy đơn hàng completed từ Firestore (quét và lọc theo thời gian trong RAM để tránh bắt buộc composite index)
-        print("Đang đọc đơn hàng từ Firestore để tính giá bán trung bình...")
-        orders = db.collection("orders").where("status", "==", "completed").get()
+        # Lấy đơn hàng completed từ MongoDB
+        print("Đang đọc đơn hàng từ MongoDB để tính giá bán trung bình...")
+        cursor = orders_collection.find({"status": "completed"})
+        orders = await cursor.to_list(length=100000)
         
-        app_product_prices_curr = {} # product_name -> list of prices in last 7 days
-        app_product_prices_prev = {} # product_name -> list of prices in 7-14 days ago
+        app_product_prices_curr = {}
+        app_product_prices_prev = {}
         
         for doc in orders:
-            data = doc.to_dict()
-            created_at_utc = data.get("createdAt")
+            created_at_utc = doc.get("createdAt")
             if not created_at_utc:
                 continue
+            
+            if created_at_utc.tzinfo is None:
+                created_at_utc = created_at_utc.replace(tzinfo=timezone.utc)
             created_at_local = created_at_utc.astimezone(tz)
             if created_at_local < now_local - timedelta(days=14):
                 continue
             
-            items = data.get("items", [])
+            items = doc.get("items", [])
             for item in items:
                 p_name = item.get("productName")
                 price = item.get("price")
@@ -150,9 +151,7 @@ def sync_all_pricing_data():
             }
         print(f"Đã tính giá bán trung bình cho {len(app_prices)} sản phẩm từ các đơn hàng.")
 
-        # Đồng bộ phân tích so sánh giá xuống Firestore
-        coll_ref = db.collection("product_compare_prices")
-        existing_docs = [doc.id for doc in coll_ref.stream()]
+        # Đồng bộ phân tích so sánh giá xuống MongoDB
         new_product_names = []
         
         for prod_name, m_info in market_data.items():
@@ -169,12 +168,12 @@ def sync_all_pricing_data():
             current_app_price = a_info["current_app_price"]
             app_price_7d_ago = a_info["app_price_7d_ago"]
             
-            # Tính toán phần trăm
+            # Tính toán phần trăm biến động
             fluctuation_7d_percent = round(((current_market_price - market_price_7d_ago) / market_price_7d_ago * 100) if market_price_7d_ago else 0.0, 2)
             app_growth_7d_percent = round(((current_app_price - app_price_7d_ago) / app_price_7d_ago * 100) if app_price_7d_ago else 0.0, 2)
             app_vs_market_percent = round(((current_app_price - current_market_price) / current_market_price * 100) if current_market_price and current_app_price > 0 else 0.0, 2)
             
-            # Thuật toán định giá
+            # Thuật toán định giá đề xuất
             suggested_price = current_app_price
             if current_app_price == 0:
                 suggested_price = current_market_price
@@ -187,7 +186,7 @@ def sync_all_pricing_data():
             elif app_vs_market_percent < -10.0:
                 suggested_price = round(current_market_price * 0.97, -2)
                 
-            # Lý do định giá
+            # Lý do và hành động định giá đề xuất
             reason = "Tốc độ tăng trưởng của bạn và thị trường đang đồng bộ tốt, giá rất ổn định."
             action = "STABLE"
             
@@ -207,31 +206,32 @@ def sync_all_pricing_data():
                 reason = "Bạn đang bán rẻ hơn thị trường rất nhiều. Nên tăng nhẹ để tối ưu biên lợi nhuận."
                 action = "UP"
 
-            # Ghi đè lên Firestore
-            doc_ref = coll_ref.document(safe_doc_id)
-            doc_ref.set({
-                "product_name": prod_name,
-                "market_price": float(current_market_price),
-                "current_app_price": float(current_app_price),
-                "fluctuation_7d": float(fluctuation_7d_percent),
-                "app_vs_market": float(app_vs_market_percent),
-                "suggested_price": float(suggested_price),
-                "reason": reason,
-                "action": action,
-                "updated_at": firestore.SERVER_TIMESTAMP
-            })
+            # Ghi đè vào MongoDB
+            await product_compare_prices_collection.update_one(
+                {"_id": safe_doc_id},
+                {"$set": {
+                    "product_name": prod_name,
+                    "market_price": float(current_market_price),
+                    "current_app_price": float(current_app_price),
+                    "fluctuation_7d": float(fluctuation_7d_percent),
+                    "app_vs_market": float(app_vs_market_percent),
+                    "suggested_price": float(suggested_price),
+                    "reason": reason,
+                    "action": action,
+                    "updated_at": datetime.now(timezone.utc)
+                }},
+                upsert=True
+            )
             
-        # Tiến hành xóa các món cũ không có trong dữ liệu mới
-        for old_id in existing_docs:
-            if old_id not in new_product_names:
-                coll_ref.document(old_id).delete()
-                print(f"Đã xóa dữ liệu cũ của món: {old_id}")
+        # Tiến hành xóa các món cũ không có trong dữ liệu so sánh mới
+        delete_result = await product_compare_prices_collection.delete_many(
+            {"_id": {"$nin": new_product_names}}
+        )
+        if delete_result.deleted_count > 0:
+            print(f"Đã xóa {delete_result.deleted_count} tài liệu giá cũ không còn phù hợp khỏi MongoDB.")
 
         print("Đã hoàn tất đồng bộ phân tích và so sánh giá.")
         
     except Exception as e:
         print(f"Lỗi trong quá trình so sánh giá: {str(e)}")
         raise e
-
-if __name__ == "__main__":
-    sync_all_pricing_data()

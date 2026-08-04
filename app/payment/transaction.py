@@ -1,11 +1,12 @@
-from fastapi import APIRouter, HTTPException, Request, Form, Header, Depends, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Request, Depends, BackgroundTasks
 from fastapi.security import APIKeyHeader
-from app.payment.adminservice import db
+from app.core.database import sepay_transactions_collection, orders_collection, users_collection
 from datetime import datetime
 from pydantic import BaseModel, Field
 import re
 import os
 import secrets
+from bson import ObjectId
 from app.analysis.sync_shop_performance import sync_shop_overall_performance
 
 router = APIRouter()
@@ -13,13 +14,10 @@ router = APIRouter()
 # Khai báo bảo mật APIKeyHeader để Swagger hiển thị
 api_key_header = APIKeyHeader(name="Authorization", auto_error=False)
 
-
 class PaymentRequest(BaseModel):
     order_code: str
     seller_id: str
 
-
-# Model mẫu 
 class SePayWebhookPayload(BaseModel):
     id: int = Field(92704, description="ID giao dịch của SePay (dùng làm khóa chống trùng)")
     gateway: str = Field("Vietcombank", description="Tên ngân hàng của giao dịch")
@@ -34,8 +32,15 @@ class SePayWebhookPayload(BaseModel):
     accumulated: int | None = Field(105000000, description="Số dư sau giao dịch")
     referenceCode: str | None = Field("FT24012345678", description="Mã tham chiếu từ ngân hàng")
 
+def get_id_query(doc_id: str):
+    """
+    Helper để sinh query tìm kiếm theo _id, hỗ trợ cả string ID và ObjectId.
+    """
+    try:
+        return {"_id": ObjectId(doc_id)}
+    except Exception:
+        return {"_id": doc_id}
 
-# API nhận Webhook từ SePay
 @router.post("/payment/webhook")
 async def sepay_webhook(
     payload: SePayWebhookPayload, 
@@ -44,8 +49,6 @@ async def sepay_webhook(
     authorization: str = Depends(api_key_header)
 ):
     print(f"Webhook SePay - ID Giao dịch: {payload.id}")
-    
-   
     
     # Xác thực bằng Token
     webhook_token = os.getenv("WEBHOOK_SEPAY")
@@ -69,19 +72,19 @@ async def sepay_webhook(
         print("Token không hợp lệ")
         raise HTTPException(status_code=401, detail="Token không hợp lệ")
 
-    # Chống trùng lặp 
+    # Chống trùng lặp giao dịch
     transaction_id = str(payload.id)
-    tx_ref = db.collection("sepay_transactions").document(transaction_id)
-    tx_doc = tx_ref.get()
+    tx_doc = await sepay_transactions_collection.find_one({"_id": transaction_id})
     
-    if tx_doc.exists:
+    if tx_doc:
         print(f"Giao dịch ID {transaction_id} đã được xử lý trước đó.")
         return {"success": True}
 
-    # Chỉ xử lý giao dịch tiền vào (in)
+    # Chỉ xử lý giao dịch tiền vào
     if payload.transferType != "in":
-        print(f"Bỏ qua giao dịch tiền ra (out) với ID: {transaction_id}")
-        tx_ref.set({
+        print(f"Bỏ qua giao dịch tiền ra với ID: {transaction_id}")
+        await sepay_transactions_collection.insert_one({
+            "_id": transaction_id,
             "id": payload.id,
             "gateway": payload.gateway,
             "transactionDate": payload.transactionDate,
@@ -112,7 +115,8 @@ async def sepay_webhook(
 
     if not order_code:
         print(f"Không thể tìm thấy mã đơn hàng từ giao dịch ID: {transaction_id}")
-        tx_ref.set({
+        await sepay_transactions_collection.insert_one({
+            "_id": transaction_id,
             "id": payload.id,
             "gateway": payload.gateway,
             "transactionDate": payload.transactionDate,
@@ -130,13 +134,14 @@ async def sepay_webhook(
         })
         return {"success": True}
 
-    # Truy vấn tất cả các đơn hàng tương ứng trong Firestore theo mã đơn hàng
-    orders_ref = db.collection("orders")
-    orders_docs = orders_ref.where("orderCode", "==", order_code).get()
+    # Truy vấn đơn hàng trong MongoDB
+    orders_cursor = orders_collection.find({"orderCode": order_code})
+    orders_docs = await orders_cursor.to_list(length=100)
 
-    if not orders_docs or len(orders_docs) == 0:
+    if not orders_docs:
         print(f"Không tìm thấy đơn hàng tương ứng với mã đơn: {order_code}")
-        tx_ref.set({
+        await sepay_transactions_collection.insert_one({
+            "_id": transaction_id,
             "id": payload.id,
             "gateway": payload.gateway,
             "transactionDate": payload.transactionDate,
@@ -154,39 +159,40 @@ async def sepay_webhook(
             "order_code": order_code
         })
         return {"success": True}
+        
     target_order = None
     
-    # Ưu tiên lọc các đơn hàng chưa hoàn thành (status != "completed")
-    pending_orders = [doc for doc in orders_docs if doc.to_dict().get("status") != "completed"]
+    # Ưu tiên lọc các đơn hàng chưa hoàn thành
+    pending_orders = [doc for doc in orders_docs if doc.get("status") != "completed"]
     
     if pending_orders:
         # Ưu tiên khớp đơn hàng khớp chính xác số tiền chuyển khoản
         matched_amount_orders = [
             doc for doc in pending_orders 
-            if doc.to_dict().get("totalAmount") == payload.transferAmount
+            if doc.get("totalAmount") == payload.transferAmount
         ]
         if matched_amount_orders:
             # Lấy đơn khớp số tiền mới nhất theo thời gian tạo
-            target_order = max(matched_amount_orders, key=lambda x: x.to_dict().get("createdAt") or datetime.min)
+            target_order = max(matched_amount_orders, key=lambda x: x.get("createdAt") or datetime.min)
         else:
             # Nếu không khớp số tiền, lấy đơn mới nhất
-            target_order = max(pending_orders, key=lambda x: x.to_dict().get("createdAt") or datetime.min)
+            target_order = max(pending_orders, key=lambda x: x.get("createdAt") or datetime.min)
     else:
         # Nếu tất cả đã hoàn thành, lấy đơn hoàn thành mới nhất
-        completed_orders = [doc for doc in orders_docs if doc.to_dict().get("status") == "completed"]
+        completed_orders = [doc for doc in orders_docs if doc.get("status") == "completed"]
         if completed_orders:
-            target_order = max(completed_orders, key=lambda x: x.to_dict().get("createdAt") or datetime.min)
+            target_order = max(completed_orders, key=lambda x: x.get("createdAt") or datetime.min)
 
     if not target_order:
         target_order = orders_docs[0]
 
     order_doc = target_order
-    current_data = order_doc.to_dict()
-    current_status = current_data.get("status")
+    current_status = order_doc.get("status")
 
     if current_status == "completed":
         print(f"Đơn hàng {order_code} đã hoàn thành trước đó.")
-        tx_ref.set({
+        await sepay_transactions_collection.insert_one({
+            "_id": transaction_id,
             "id": payload.id,
             "gateway": payload.gateway,
             "transactionDate": payload.transactionDate,
@@ -201,30 +207,34 @@ async def sepay_webhook(
             "referenceCode": payload.referenceCode,
             "processed_at": datetime.now(),
             "status": "order_already_completed",
-            "order_id": order_doc.id,
+            "order_id": str(order_doc["_id"]),
             "order_code": order_code
         })
         return {"success": True}
 
     # Cập nhật trạng thái đơn hàng sang completed
     try:
-        order_doc.reference.update({
-            "status": "completed",
-            "confirmed_at": datetime.now(),
-            "payment_method": "SePay Webhook",
-            "payment_details": {
-                "transaction_id": payload.id,
-                "gateway": payload.gateway,
-                "accountNumber": payload.accountNumber,
-                "transferAmount": payload.transferAmount,
-                "referenceCode": payload.referenceCode,
-                "transactionDate": payload.transactionDate
-            }
-        })
+        await orders_collection.update_one(
+            {"_id": order_doc["_id"]},
+            {"$set": {
+                "status": "completed",
+                "confirmed_at": datetime.now(),
+                "payment_method": "SePay Webhook",
+                "payment_details": {
+                    "transaction_id": payload.id,
+                    "gateway": payload.gateway,
+                    "accountNumber": payload.accountNumber,
+                    "transferAmount": payload.transferAmount,
+                    "referenceCode": payload.referenceCode,
+                    "transactionDate": payload.transactionDate
+                }
+            }}
+        )
         print(f"Cập nhật trạng thái thành công cho đơn hàng: {order_code}")
 
         # Lưu lịch sử giao dịch webhook thành công
-        tx_ref.set({
+        await sepay_transactions_collection.insert_one({
+            "_id": transaction_id,
             "id": payload.id,
             "gateway": payload.gateway,
             "transactionDate": payload.transactionDate,
@@ -239,43 +249,45 @@ async def sepay_webhook(
             "referenceCode": payload.referenceCode,
             "processed_at": datetime.now(),
             "status": "success",
-            "order_id": order_doc.id,
+            "order_id": str(order_doc["_id"]),
             "order_code": order_code
         })
         
         # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
-        background_tasks.add_task(sync_shop_overall_performance, current_data.get("sellerId"))
+        background_tasks.add_task(sync_shop_overall_performance, order_doc.get("sellerId"))
+        
+        # Phát sóng cập nhật đơn hàng thành công qua WebSocket
+        from app.core.websocket import manager
+        await manager.broadcast_to_seller(order_doc.get("sellerId"), {
+            "type": "order_completed",
+            "orderId": str(order_doc["_id"]),
+            "orderCode": order_code,
+            "status": "completed"
+        })
         
         return {"success": True}
 
     except Exception as e:
-        print(f"Lỗi khi cập nhật Firestore: {str(e)}")
-        raise HTTPException(status_code=500, detail="Nổ sever, không cập nhật lên Firestone đc ")
+        print(f"Lỗi khi cập nhật MongoDB: {str(e)}")
+        raise HTTPException(status_code=500, detail="Lỗi máy chủ khi cập nhật dữ liệu thanh toán")
 
-
-
-# API sinh mã QR động dựa trên thông tin ngân hàng của người bán
 @router.get("/generate-qr/{order_id}")
 async def generate_qr(order_id: str):
     try:
-        # Lấy thông tin đơn hàng từ Firestore
-        order_doc = db.collection('orders').document(order_id).get()
-        if not order_doc.exists:
+        # Lấy thông tin đơn hàng từ MongoDB
+        order_data = await orders_collection.find_one(get_id_query(order_id))
+        if not order_data:
             raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
         
-        order_data = order_doc.to_dict()
-        seller_id = order_data.get("sellerId") # Phải đảm bảo khi tạo đơn có lưu sellerId
+        seller_id = order_data.get("sellerId")
         amount = order_data.get("totalAmount")
         order_code = order_data.get("orderCode")
 
-        # Lấy thông tin ngân hàng từ UserModel của người bán
-        user_doc = db.collection('users').document(seller_id).get()
-        if not user_doc.exists:
+        # Lấy thông tin ngân hàng của người bán từ MongoDB
+        user_data = await users_collection.find_one(get_id_query(seller_id))
+        if not user_data:
             raise HTTPException(status_code=404, detail="Người bán chưa cấu hình ngân hàng")
         
-        user_data = user_doc.to_dict()
-        
-        # Trích xuất dữ liệu ngân hàng
         bank_name = user_data.get("bank_name") 
         bank_no = user_data.get("bank_no")
         bank_owner = user_data.get("bank_owner")
@@ -294,62 +306,65 @@ async def generate_qr(order_id: str):
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    
 
-# Xác nhận thanh toán đơn hàng
 @router.post("/confirm-payment")
 async def confirm_payment_from_app(
     data: PaymentRequest,
     background_tasks: BackgroundTasks
 ):
-    # Làm sạch dữ liệu đầu vào
     clean_code = data.order_code.strip().upper()
     clean_seller = data.seller_id.strip()
 
     print(f"--- Đang xử lý: {clean_code} từ Shop: {clean_seller} ---")
 
-    # Truy vấn Firestore 
-    orders_ref = db.collection('orders')
-    query = orders_ref \
-        .where('orderCode', '==', clean_code) \
-        .where('sellerId', '==', clean_seller) \
-        .limit(1) \
-        .get()
+    # Truy vấn đơn hàng trong MongoDB
+    order = await orders_collection.find_one({
+        "orderCode": clean_code,
+        "sellerId": clean_seller
+    })
 
-    # Kiểm tra nếu không tồn tại mã đơn 
-    if not query or len(query) == 0:
+    if not order:
         print(f"Không tìm thấy đơn hàng: {clean_code} của Shop {clean_seller}")
         raise HTTPException(status_code=404, detail=f"Đơn hàng {clean_code} không tồn tại trên hệ thống của shop.")
 
-    order_doc = query[0]
-    current_data = order_doc.to_dict()
-    current_status = current_data.get("status")
+    current_status = order.get("status")
 
-    # Xử lý logic trạng thái 
     if current_status == "completed":
-        print(f"ℹĐơn hàng {clean_code} đã được xác nhận thành công.")
+        print(f"Đơn hàng {clean_code} đã được xác nhận thành công.")
         return {
             "status": "already_confirmed", 
             "message": f"Đơn hàng {clean_code} đã hoàn thành thanh toán.",
-            "data": current_data
+            "data": serialize_value(order) if "serialize_value" in globals() else str(order)
         }
 
-    # Cập nhật thành công nếu trạng thái hợp lệ
+    # Cập nhật trạng thái đơn hàng trong MongoDB
     try:
-        order_doc.reference.update({
-            "status": "completed",
-            "confirmed_at": datetime.now(),
-            "payment_method": "Auto-Verified"
-        })
+        await orders_collection.update_one(
+            {"_id": order["_id"]},
+            {"$set": {
+                "status": "completed",
+                "confirmed_at": datetime.now(),
+                "payment_method": "Auto-Verified"
+            }}
+        )
         print(f"Xác nhận thành công đơn hàng: {clean_code}")
         
         # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
         background_tasks.add_task(sync_shop_overall_performance, clean_seller)
+        
+        # Phát sóng cập nhật đơn hàng thành công qua WebSocket
+        from app.core.websocket import manager
+        await manager.broadcast_to_seller(clean_seller, {
+            "type": "order_completed",
+            "orderId": str(order["_id"]),
+            "orderCode": clean_code,
+            "status": "completed"
+        })
         
         return {
             "status": "success", 
             "message": f"Đơn hàng {clean_code} đã được xác nhận thành công."
         }
     except Exception as e:
-        print(f"Lỗi khi cập nhật Firestore: {str(e)}")
+        print(f"Lỗi khi cập nhật MongoDB: {str(e)}")
         raise HTTPException(status_code=500, detail="Lỗi hệ thống khi cập nhật đơn hàng")

@@ -15,6 +15,16 @@ from app.analysis.sync_compare_prices import router as sync_compare_prices
 from app.predict.predict_cpi import router as predict_cpi_router
 from app.analysis.sync_shop_performance import router as sync_shop_performance
 from app.retriever.orders_to_seller_id import router as orders_to_seller_id_router
+from app.core import (
+    products_router,
+    suppliers_router,
+    orders_router,
+    transactions_router,
+    uploads_router,
+    auth_router,
+    check_database_connections
+)
+from fastapi.staticfiles import StaticFiles
 
 load_dotenv() 
 BANK_API_KEY = os.getenv("BANK_API_KEY")
@@ -27,6 +37,7 @@ else:
     
 app = FastAPI(title="EzBiz Backend")
 
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 app.add_middleware(
     CORSMiddleware,
@@ -36,6 +47,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router, tags=["Dịch vụ Auth"])
+app.include_router(products_router, tags=["Dịch vụ Sản phẩm"])
+app.include_router(suppliers_router, tags=["Dịch vụ Nhà cung cấp"])
+app.include_router(orders_router, tags=["Dịch vụ Đơn hàng"])
+app.include_router(transactions_router, tags=["Dịch vụ Giao dịch kho"])
+app.include_router(uploads_router, tags=["Dịch vụ Upload"])
 app.include_router(otp_router, tags=["Dịch vụ OTP"])
 app.include_router(transaction_router, tags=["Dịch vụ thông báo"])
 app.include_router(verify_bank_router, tags=["Dịch vụ Ngân hàng"])
@@ -52,6 +69,9 @@ app.include_router(orders_to_seller_id_router, tags=["Lấy đơn hàng theo ID 
 #Kiểm tra credit
 @app.on_event("startup")
 async def check_credit_on_startup():
+    # Kiểm tra kết nối MongoDB và Redis
+    await check_database_connections()
+
     headers = {
         "x-api-key": BANK_API_KEY,
         "x-api-secret": BANK_API_SECRET,

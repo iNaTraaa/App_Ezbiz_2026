@@ -1,22 +1,23 @@
 from google.cloud import bigquery
-from google.cloud import firestore
 from fastapi import APIRouter, BackgroundTasks
+from app.core.database import product_recommendations_collection
+from datetime import datetime, timezone
 
 router = APIRouter()
+
 @router.post("/analysis/sync-apriori")
 async def trigger_workflow(background_tasks: BackgroundTasks):
     background_tasks.add_task(sync_apriori)
-    return {"message": "Thuật toán Apriori bắt đầu chạy "}
+    return {"message": "Thuật toán Apriori bắt đầu chạy"}
 
-def sync_apriori():
+async def sync_apriori():
     bq_client = bigquery.Client()
-    db = firestore.Client(project="hkd-ezbiz") 
 
     print("Đang đọc kết quả Apriori từ BigQuery View...")
     query = "SELECT item_a, item_b, confidence_a_to_b FROM `ezbiz_data.view_apriori_analysis`"
     query_job = bq_client.query(query)
     
-    # Gộp dữ liệu lại theo dạng món A -> Danh sách các món gợi ý đi kèm, mẫu "Coca-Cola": [{"suggest_item": "Mì Hảo Hảo", "confidence": 87.5}]
+    # Gộp dữ liệu lại theo dạng món A -> Danh sách các món gợi ý đi kèm
     recommendation_map = {}
     
     for row in query_job:
@@ -40,31 +41,26 @@ def sync_apriori():
     for product_name in recommendation_map:
         recommendation_map[product_name].sort(key=lambda x: x["confidence"], reverse=True)
 
-    print(f"Đang đẩy {len(recommendation_map)} danh mục gợi ý lên Firestore...")
-    
-    # Đẩy lên Firestore vào collection 'product_recommendations'
-    coll_ref = db.collection("product_recommendations")
-
-    # Lấy tất cả các Document ID đang có sẵn trên Firestore hiện tại
-    print("Đang kiểm tra dữ liệu lỗi thời...")
-    existing_docs = [doc.id for doc in coll_ref.stream()]
-
-    # Thằng nào có trên Firestore nhưng ko có trong danh sách mới từ BigQuery thì xóa
-    for doc_id in existing_docs:
-        if doc_id not in recommendation_map:
-            coll_ref.document(doc_id).delete()
-            print(f"Đã xóa gợi ý lỗi thời của món: {doc_id}")
+    print(f"Đang đẩy {len(recommendation_map)} danh mục gợi ý lên MongoDB...")
     
     for product_name, suggestions in recommendation_map.items():
-        # Dùng chính tên sản phẩm gốc làm Document ID để App dễ tìm kiếm
-        doc_ref = coll_ref.document(product_name)
-        doc_ref.set({
-            "items": suggestions,
-            "updated_at": firestore.SERVER_TIMESTAMP
-        })
+        # Dùng chính tên sản phẩm gốc làm Document ID trong MongoDB
+        await product_recommendations_collection.update_one(
+            {"_id": product_name},
+            {"$set": {
+                "items": suggestions,
+                "updated_at": datetime.now(timezone.utc)
+            }},
+            upsert=True
+        )
         print(f"Đã cập nhật gợi ý cho: {product_name}")
 
-    print("HOÀN TẤT!")
+    # Xóa các gợi ý lỗi thời không còn xuất hiện trong kết quả phân tích mới
+    new_keys = list(recommendation_map.keys())
+    delete_result = await product_recommendations_collection.delete_many(
+        {"_id": {"$nin": new_keys}}
+    )
+    if delete_result.deleted_count > 0:
+        print(f"Đã xóa {delete_result.deleted_count} gợi ý lỗi thời khỏi MongoDB.")
 
-if __name__ == "__main__":
-    sync_apriori()
+    print("HOÀN TẤT!")

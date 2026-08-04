@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from app.payment.adminservice import db
+from app.core.database import products_collection, orders_collection, transactions_collection
 from datetime import datetime, timedelta
 import random
 
@@ -13,7 +13,7 @@ PRODUCT_BUNDLES = {
     "sua": ["sữa", "milo", "fami", "ông thọ", "chua"],
     "ve_sinh": ["dầu gội", "clear", "lifebuoy", "xà bông", "kem đánh răng", "bàn chải"],
     "gia_dung": ["omo", "giặt", "comfort", "xả", "sunlight", "rửa chén", "giấy vệ sinh", "khăn ướt", "kotex", "bật lửa", "pin"],
-    "mock": ["mì", "trứng", "xúc xích",]
+    "mock": ["mì", "trứng", "xúc xích"]
 }
 
 def get_product_category(product_name):
@@ -26,15 +26,15 @@ def get_product_category(product_name):
 @router.post("/generate-fake-data/{user_id}")
 async def generate_fake_data(user_id: str, num_orders: int = 10, days_back: int = 30):
     """
-    Sinh dữ liệu đơn hàng ảo với logic mua hàng theo nhóm (Product Bundles).
+    Sinh dữ liệu đơn hàng ảo với logic mua hàng theo nhóm.
     - user_id: ID của người bán.
     - num_orders: Số lượng đơn hàng muốn sinh.
     - days_back: Khoảng thời gian lùi về quá khứ (tính bằng ngày).
     """
     try:
-        # 1. Lấy danh sách sản phẩm hiện có
-        inventory_ref = db.collection('users').document(user_id).collection('inventory')
-        products = [doc.to_dict() | {"id": doc.id} for doc in inventory_ref.stream()]
+        # Lấy danh sách sản phẩm hiện có trong kho MongoDB
+        cursor = products_collection.find({"sellerId": user_id})
+        products = await cursor.to_list(length=1000)
         
         if not products:
             raise HTTPException(
@@ -43,13 +43,12 @@ async def generate_fake_data(user_id: str, num_orders: int = 10, days_back: int 
             )
 
         created_orders = 0
-        batch = db.batch()
+        orders_to_insert = []
+        transactions_to_insert = []
         
         for _ in range(num_orders):
-            # Số lượng sản phẩm trong 1 đơn (từ 1 đến 10)
+            # Số lượng sản phẩm trong 1 đơn
             n_items_in_order = random.randint(1, min(10, len(products)))
-            
-            # --- LOGIC CHỌN SẢN PHẨM THEO NHÓM ---
             selected_items = []
             
             # Chọn sản phẩm đầu tiên ngẫu nhiên
@@ -59,15 +58,15 @@ async def generate_fake_data(user_id: str, num_orders: int = 10, days_back: int 
             # Xác định nhóm của sản phẩm đầu tiên
             category = get_product_category(first_product.get('name', ''))
             
-            # Lọc ra các sản phẩm cùng nhóm (trừ sản phẩm đầu tiên)
+            # Lọc ra các sản phẩm cùng nhóm
             same_category_products = [
                 p for p in products 
-                if get_product_category(p.get('name', '')) == category and p['id'] != first_product['id']
+                if get_product_category(p.get('name', '')) == category and p['_id'] != first_product['_id']
             ]
 
             # Tiếp tục chọn các sản phẩm còn lại
             while len(selected_items) < n_items_in_order:
-                # 70% xác suất chọn sản phẩm cùng nhóm, 30% chọn ngẫu nhiên hoàn toàn
+                # 70% xác suất chọn sản phẩm cùng nhóm, 30% chọn ngẫu nhiên
                 if same_category_products and random.random() < 0.7:
                     p = random.choice(same_category_products)
                 else:
@@ -76,13 +75,10 @@ async def generate_fake_data(user_id: str, num_orders: int = 10, days_back: int 
                 if p not in selected_items:
                     selected_items.append(p)
                 elif len(selected_items) >= len(products):
-                    # Phòng trường hợp đã chọn hết tất cả sản phẩm có trong kho
+                    # Phòng trường hợp đã chọn hết tất cả sản phẩm
                     break
 
-            # --- KẾT THÚC LOGIC CHỌN THEO NHÓM ---
-
-            # Hỗ trợ vừa random vừa gán cứng nhóm "mock": ["mì", "trứng", "xúc xích"]
-            # Khi quét ra mì thì 70% đi chung với trứng và xúc xích, 30% còn lại giữ nguyên bốc random khác
+            # Hỗ trợ logic nhóm mock mì gói, trứng, xúc xích
             has_mi = any("mì" in p.get('name', '').lower() for p in selected_items)
             if has_mi:
                 if random.random() < 0.7:
@@ -117,25 +113,29 @@ async def generate_fake_data(user_id: str, num_orders: int = 10, days_back: int 
                 item_total = price * qty
                 total_amount += item_total
                 
+                pid_str = str(p['_id'])
                 order_items.append({
-                    "productId": p['id'],
+                    "productId": pid_str,
                     "productName": p.get('name', 'Sản phẩm không tên'),
                     "quantity": qty,
                     "price": price
                 })
                 
-                # Cập nhật kho
-                p_ref = inventory_ref.document(p['id'])
+                # Tính toán lượng tồn kho mới
                 current_stock = p.get('stock', 100)
                 new_stock = max(0, current_stock - qty)
                 p['stock'] = new_stock
                 
-                batch.update(p_ref, {"stock": new_stock})
+                # Cập nhật tồn kho sản phẩm trực tiếp trong MongoDB
+                await products_collection.update_one(
+                    {"_id": p['_id']},
+                    {"$set": {"stock": new_stock}}
+                )
                 
-                # Ghi Transaction
-                trans_ref = db.collection('users').document(user_id).collection('transactions').document()
-                batch.set(trans_ref, {
-                    "productId": p['id'],
+                # Chuẩn bị dữ liệu transaction để insert hàng loạt
+                transactions_to_insert.append({
+                    "userId": user_id,
+                    "productId": pid_str,
                     "productName": p.get('name', 'Sản phẩm không tên'),
                     "type": "export",
                     "quantity": qty,
@@ -146,9 +146,8 @@ async def generate_fake_data(user_id: str, num_orders: int = 10, days_back: int 
                     "stockAfter": new_stock
                 })
 
-            # Ghi Order
-            order_ref = db.collection('orders').document()
-            batch.set(order_ref, {
+            # Chuẩn bị dữ liệu hóa đơn
+            orders_to_insert.append({
                 "orderCode": order_code,
                 "customerId": customer_id,
                 "sellerId": user_id,
@@ -161,16 +160,16 @@ async def generate_fake_data(user_id: str, num_orders: int = 10, days_back: int 
             })
             
             created_orders += 1
-            if created_orders % 10 == 0:
-                batch.commit()
-                batch = db.batch()
 
-        if created_orders % 10 != 0:
-            batch.commit()
+        # Lưu đơn hàng và giao dịch kho vào MongoDB
+        if orders_to_insert:
+            await orders_collection.insert_many(orders_to_insert)
+        if transactions_to_insert:
+            await transactions_collection.insert_many(transactions_to_insert)
 
         return {
             "status": "success", 
-            "message": f"Đã sinh {num_orders} đơn hàng theo nhóm sản phẩm thành công trong {days_back} ngày qua."
+            "message": f"Đã sinh {num_orders} đơn hàng theo nhóm sản phẩm thành công vào MongoDB trong {days_back} ngày qua."
         }
 
     except Exception as e:

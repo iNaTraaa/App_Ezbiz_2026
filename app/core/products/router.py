@@ -1,0 +1,193 @@
+import json
+from fastapi import APIRouter, HTTPException, Depends
+from app.core.database import products_collection, transactions_collection, redis_client
+from app.core.utils import get_seller_id, get_id_query
+from datetime import datetime, timezone
+from pydantic import BaseModel
+from typing import List, Optional
+from bson import ObjectId
+
+router = APIRouter(prefix="/api/products")
+
+class ProductSchema(BaseModel):
+    id: Optional[str] = None
+    name: str
+    sku: str
+    category: str
+    price: float
+    stock: int
+    provider: str
+    description: Optional[str] = ""
+    imageUrl: Optional[str] = None
+
+class RestockRequest(BaseModel):
+    productId: str
+    addedQuantity: int
+
+async def invalidate_products_cache(seller_id: str):
+    """
+    Xóa cache sản phẩm của shop khi có thay đổi dữ liệu kho.
+    """
+    try:
+        pattern = f"products:{seller_id}:*"
+        keys = await redis_client.keys(pattern)
+        if keys:
+            await redis_client.delete(*keys)
+            print(f"Redis: Đã xóa {len(keys)} key cache sản phẩm của Shop {seller_id}")
+    except Exception as e:
+        print(f"Redis: Lỗi khi xóa cache sản phẩm: {e}")
+
+@router.get("", response_model=List[ProductSchema])
+async def get_products(
+    category: Optional[str] = None,
+    provider: Optional[str] = None,
+    seller_id: str = Depends(get_seller_id)
+):
+    cat_str = category if category else "all"
+    prov_str = provider if provider else "all"
+    cache_key = f"products:{seller_id}:{cat_str}:{prov_str}"
+    
+    try:
+        cached_data = await redis_client.get(cache_key)
+        if cached_data:
+            print(f"Redis: Lấy danh sách sản phẩm từ cache cho Shop {seller_id}")
+            return json.loads(cached_data)
+    except Exception as e:
+        print(f"Redis: Lỗi đọc cache: {e}")
+        
+    query = {"sellerId": seller_id}
+    if category and category != "Phân loại":
+        query["category"] = category
+    if provider:
+        query["provider"] = provider
+        
+    cursor = products_collection.find(query)
+    results = await cursor.to_list(length=1000)
+    
+    products = []
+    for doc in results:
+        doc["id"] = str(doc["_id"])
+        doc.pop("_id", None)
+        products.append(doc)
+        
+    try:
+        await redis_client.set(cache_key, json.dumps(products), ex=3600)
+        print(f"Redis: Đã ghi cache sản phẩm mới cho key {cache_key}")
+    except Exception as e:
+        print(f"Redis: Lỗi ghi cache: {e}")
+        
+    return products
+
+@router.get("/categories", response_model=List[str])
+async def get_product_categories(seller_id: str = Depends(get_seller_id)):
+    cursor = products_collection.find({"sellerId": seller_id})
+    results = await cursor.to_list(length=1000)
+    categories = {doc.get("category", "") for doc in results if doc.get("category")}
+    return sorted(list(categories))
+
+@router.get("/sku/{sku}", response_model=ProductSchema)
+async def get_product_by_sku(sku: str, seller_id: str = Depends(get_seller_id)):
+    doc = await products_collection.find_one({"sku": sku.strip(), "sellerId": seller_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm có SKU này")
+    doc["id"] = str(doc["_id"])
+    return doc
+
+@router.get("/sku-check")
+async def check_sku_unique(sku: str, exclude_id: Optional[str] = None, seller_id: str = Depends(get_seller_id)):
+    query = {"sku": sku.strip(), "sellerId": seller_id}
+    if exclude_id:
+        query["_id"] = {"$ne": ObjectId(exclude_id) if ObjectId.is_valid(exclude_id) else exclude_id}
+    
+    doc = await products_collection.find_one(query)
+    return {"is_unique": doc is None}
+
+@router.post("", response_model=ProductSchema)
+async def create_product(product: ProductSchema, seller_id: str = Depends(get_seller_id)):
+    doc_data = product.dict()
+    doc_data.pop("id", None)
+    doc_data["sellerId"] = seller_id
+    
+    result = await products_collection.insert_one(doc_data)
+    inserted_id = str(result.inserted_id)
+    doc_data["id"] = inserted_id
+    
+    if product.stock > 0:
+        await transactions_collection.insert_one({
+            "userId": seller_id,
+            "productId": inserted_id,
+            "productName": product.name,
+            "type": "import",
+            "quantity": product.stock,
+            "stockAfter": product.stock,
+            "priceAtTime": product.price,
+            "totalValue": product.stock * product.price,
+            "timestamp": datetime.now(timezone.utc),
+            "note": "Nhập kho ban đầu khi thêm sản phẩm mới"
+        })
+        
+    await invalidate_products_cache(seller_id)
+    return doc_data
+
+@router.put("/{product_id}", response_model=ProductSchema)
+async def update_product(product_id: str, product: ProductSchema, seller_id: str = Depends(get_seller_id)):
+    doc_data = product.dict()
+    doc_data.pop("id", None)
+    doc_data["sellerId"] = seller_id
+    
+    result = await products_collection.update_one(
+        {"_id": ObjectId(product_id) if ObjectId.is_valid(product_id) else product_id, "sellerId": seller_id},
+        {"$set": doc_data}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm để cập nhật")
+        
+    await invalidate_products_cache(seller_id)
+    doc_data["id"] = product_id
+    return doc_data
+
+@router.delete("/{product_id}")
+async def delete_product(product_id: str, seller_id: str = Depends(get_seller_id)):
+    result = await products_collection.delete_one(
+        {"_id": ObjectId(product_id) if ObjectId.is_valid(product_id) else product_id, "sellerId": seller_id}
+    )
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm để xóa")
+        
+    await invalidate_products_cache(seller_id)
+    return {"status": "success", "message": "Xóa sản phẩm thành công"}
+
+@router.post("/restock")
+async def restock_product(request: RestockRequest, seller_id: str = Depends(get_seller_id)):
+    pid = request.productId
+    added_qty = request.addedQuantity
+    
+    product = await products_collection.find_one(
+        {"_id": ObjectId(pid) if ObjectId.is_valid(pid) else pid, "sellerId": seller_id}
+    )
+    if not product:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm để nhập kho")
+        
+    current_stock = product.get("stock", 0)
+    new_stock = current_stock + added_qty
+    
+    await products_collection.update_one(
+        {"_id": product["_id"]},
+        {"$set": {"stock": new_stock}}
+    )
+    
+    await transactions_collection.insert_one({
+        "userId": seller_id,
+        "productId": pid,
+        "productName": product.get("name", "Sản phẩm không tên"),
+        "type": "import",
+        "quantity": added_qty,
+        "stockAfter": new_stock,
+        "priceAtTime": product.get("price", 0),
+        "totalValue": added_qty * product.get("price", 0),
+        "timestamp": datetime.now(timezone.utc),
+        "note": "Nhập thêm hàng thủ công"
+    })
+    
+    await invalidate_products_cache(seller_id)
+    return {"status": "success", "new_stock": new_stock}

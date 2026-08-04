@@ -1,6 +1,6 @@
 import os
 from fastapi import APIRouter, HTTPException, Header, status
-from app.payment.adminservice import db
+from app.core.database import users_collection
 from pydantic import BaseModel
 from datetime import datetime
 from dotenv import load_dotenv
@@ -20,7 +20,7 @@ async def sync_ai_profile(
     data: AiProfileData, 
     x_api_key: str = Header(None) 
 ):
-    #  Kiểm tra bảo mật (Chỉ cho phép AI API gọi vào)
+    # Kiểm tra bảo mật
     if not EZBIZ_AI_KEY or x_api_key != EZBIZ_AI_KEY:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, 
@@ -33,19 +33,21 @@ async def sync_ai_profile(
     if not user_id:
         raise HTTPException(status_code=400, detail="User ID không được để trống")
 
-    print(f" Nhận dữ liệu trích xuất cho User: {user_id}")
+    print(f"Nhận dữ liệu trích xuất cho User: {user_id}")
 
     try:
-        # Ghi trực tiếp vào Firestore
-        user_ref = db.collection('users').document(user_id)
-        
-        # Lưu vào field ai_profile, dùng merge=True để không mất các data khác của user
-        user_ref.set({
-            "ai_profile": new_profile_data,
-            "memory_updated_at": datetime.now()
-        }, merge=True)
+        # Ghi trực tiếp vào MongoDB
+        # Sử dụng upsert=True để tạo mới tài liệu nếu chưa tồn tại, hoạt động tương tự merge=True trong Firestore
+        await users_collection.update_one(
+            {"_id": user_id},
+            {"$set": {
+                "ai_profile": new_profile_data,
+                "memory_updated_at": datetime.now()
+            }},
+            upsert=True
+        )
 
-        print(f"Đã lưu thông tin vào Firebase cho user {user_id}")
+        print(f"Đã lưu thông tin vào MongoDB cho user {user_id}")
         
         return {
             "status": "success",
@@ -53,5 +55,5 @@ async def sync_ai_profile(
         }
 
     except Exception as e:
-        print(f"Lỗi Firestore: {str(e)}")
+        print(f"Lỗi MongoDB: {str(e)}")
         raise HTTPException(status_code=500, detail="Lỗi khi ghi vào cơ sở dữ liệu")
