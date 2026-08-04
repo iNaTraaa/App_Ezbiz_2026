@@ -64,3 +64,11 @@ async def sync_apriori():
         print(f"Đã xóa {delete_result.deleted_count} gợi ý lỗi thời khỏi MongoDB.")
 
     print("HOÀN TẤT!")
+
+@router.get("/api/analysis/recommendations/{product_name}")
+async def get_recommendations(product_name: str):
+    clean_name = product_name.replace("/", "-").strip()
+    doc = await product_recommendations_collection.find_one({"_id": clean_name})
+    if not doc:
+        return {"items": []}
+    return {"items": doc.get("items", [])}

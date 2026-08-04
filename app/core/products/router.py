@@ -223,9 +223,9 @@ async def decrease_stock(request: StockUpdateRequest, seller_id: str = Depends(g
         pid = item.productId
         qty = item.quantity
         
-        product = await products_collection.find_one(
-            {"_id": ObjectId(pid) if ObjectId.is_valid(pid) else pid, "sellerId": seller_id}
-        )
+        query = get_id_query(pid)
+        query["sellerId"] = seller_id
+        product = await products_collection.find_one(query)
         if product:
             current_stock = product.get("stock", 0)
             new_stock = max(0, current_stock - qty)
@@ -234,6 +234,20 @@ async def decrease_stock(request: StockUpdateRequest, seller_id: str = Depends(g
                 {"_id": product["_id"]},
                 {"$set": {"stock": new_stock}}
             )
+            
+            # Lưu nhật ký xuất kho bán hàng
+            await transactions_collection.insert_one({
+                "userId": seller_id,
+                "productId": pid,
+                "productName": product.get("name", "Không tên"),
+                "type": "export",
+                "quantity": qty,
+                "stockAfter": new_stock,
+                "priceAtTime": product.get("price", 0.0),
+                "totalValue": qty * product.get("price", 0.0),
+                "timestamp": datetime.now(timezone.utc),
+                "note": "Xuất kho bán hàng"
+            })
             
     await invalidate_products_cache(seller_id)
     return {"status": "success", "message": "Đã trừ kho thành công"}
@@ -245,9 +259,9 @@ async def increase_stock(request: StockUpdateRequest, seller_id: str = Depends(g
         pid = item.productId
         qty = item.quantity
         
-        product = await products_collection.find_one(
-            {"_id": ObjectId(pid) if ObjectId.is_valid(pid) else pid, "sellerId": seller_id}
-        )
+        query = get_id_query(pid)
+        query["sellerId"] = seller_id
+        product = await products_collection.find_one(query)
         if product:
             current_stock = product.get("stock", 0)
             new_stock = current_stock + qty
@@ -256,6 +270,20 @@ async def increase_stock(request: StockUpdateRequest, seller_id: str = Depends(g
                 {"_id": product["_id"]},
                 {"$set": {"stock": new_stock}}
             )
+            
+            # Lưu nhật ký hoàn kho khi hủy đơn
+            await transactions_collection.insert_one({
+                "userId": seller_id,
+                "productId": pid,
+                "productName": product.get("name", "Không tên"),
+                "type": "import",
+                "quantity": qty,
+                "stockAfter": new_stock,
+                "priceAtTime": product.get("price", 0.0),
+                "totalValue": qty * product.get("price", 0.0),
+                "timestamp": datetime.now(timezone.utc),
+                "note": "Hoàn kho do hủy đơn hàng"
+            })
             
     await invalidate_products_cache(seller_id)
     return {"status": "success", "message": "Đã hoàn kho thành công"}

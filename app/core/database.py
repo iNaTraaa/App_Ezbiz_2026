@@ -11,7 +11,7 @@ REDIS_HOST = os.getenv("REDIS_HOST", "localhost")
 REDIS_PORT = int(os.getenv("REDIS_PORT", 6379))
 
 # Khởi tạo clients
-mongo_client = AsyncIOMotorClient(MONGO_URI)
+mongo_client = AsyncIOMotorClient(MONGO_URI, tz_aware=True)
 mongo_db = mongo_client[MONGO_DB_NAME]
 
 redis_client = Redis(

@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Depends, WebSocket, WebSocketDisconnect, BackgroundTasks
 from app.core.database import orders_collection
-from app.core.utils import get_seller_id
+from app.core.utils import get_seller_id, get_id_query
 from app.core.websocket import manager
+from app.analysis.sync_shop_performance import sync_shop_overall_performance
 from pydantic import BaseModel
 from typing import List, Optional
 from datetime import datetime, timezone
@@ -15,6 +16,7 @@ class OrderItemSchema(BaseModel):
     price: float
 
 class OrderSchema(BaseModel):
+    id: Optional[str] = None
     orderCode: str
     customerId: str
     items: List[OrderItemSchema]
@@ -22,6 +24,7 @@ class OrderSchema(BaseModel):
     status: str
     is_printed: bool = False
     payment_method: Optional[str] = "Auto-Generated"
+    createdAt: Optional[datetime] = None
 
 @router.websocket("/ws/orders/{seller_id}")
 async def websocket_orders_endpoint(websocket: WebSocket, seller_id: str):
@@ -40,6 +43,7 @@ async def get_orders(seller_id: str = Depends(get_seller_id)):
     orders = []
     for doc in results:
         doc["id"] = str(doc["_id"])
+        doc.pop("_id", None)
         orders.append(doc)
     return orders
 
@@ -58,3 +62,43 @@ async def create_order(order: OrderSchema, seller_id: str = Depends(get_seller_i
         "orderCode": order.orderCode
     })
     return {"status": "success", "order_id": order_id}
+
+class OrderStatusUpdate(BaseModel):
+    status: str
+
+@router.put("/{order_id}")
+async def update_order_status(order_id: str, data: OrderStatusUpdate, background_tasks: BackgroundTasks, seller_id: str = Depends(get_seller_id)):
+    query = get_id_query(order_id)
+    query["sellerId"] = seller_id
+    result = await orders_collection.update_one(query, {"$set": {"status": data.status}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
+    
+    # Đồng bộ hiệu suất cửa hàng trong background
+    background_tasks.add_task(sync_shop_overall_performance, seller_id)
+    
+    # Gửi tin nhắn qua WebSocket
+    await manager.broadcast_to_seller(seller_id, {
+        "type": "order_updated",
+        "orderId": order_id,
+        "status": data.status
+    })
+    return {"status": "success"}
+
+@router.delete("/{order_id}")
+async def delete_order(order_id: str, background_tasks: BackgroundTasks, seller_id: str = Depends(get_seller_id)):
+    query = get_id_query(order_id)
+    query["sellerId"] = seller_id
+    result = await orders_collection.delete_one(query)
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng để xóa")
+        
+    # Đồng bộ hiệu suất cửa hàng trong background
+    background_tasks.add_task(sync_shop_overall_performance, seller_id)
+    
+    # Gửi tin nhắn qua WebSocket
+    await manager.broadcast_to_seller(seller_id, {
+        "type": "order_deleted",
+        "orderId": order_id
+    })
+    return {"status": "success"}

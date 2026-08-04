@@ -31,6 +31,17 @@ class UserProfileResponse(BaseModel):
     bank_name: Optional[str] = ""
     bank_no: Optional[str] = ""
     bank_owner: Optional[str] = ""
+    momo_no: Optional[str] = ""
+    momo_owner: Optional[str] = ""
+
+class UserProfileUpdateSchema(BaseModel):
+    fullName: Optional[str] = None
+    mst: Optional[str] = None
+    bank_name: Optional[str] = None
+    bank_no: Optional[str] = None
+    bank_owner: Optional[str] = None
+    momo_no: Optional[str] = None
+    momo_owner: Optional[str] = None
 
 @router.get("/check-email")
 async def check_email_exists(email: str):
@@ -134,8 +145,23 @@ async def get_profile(seller_id: str = Depends(get_seller_id)):
         "mst": user.get("mst", ""),
         "bank_name": user.get("bank_name", ""),
         "bank_no": user.get("bank_no", ""),
-        "bank_owner": user.get("bank_owner", "")
+        "bank_owner": user.get("bank_owner", ""),
+        "momo_no": user.get("momo_no", ""),
+        "momo_owner": user.get("momo_owner", "")
     }
+
+@router.put("/profile")
+async def update_profile(data: UserProfileUpdateSchema, seller_id: str = Depends(get_seller_id)):
+    query = get_id_query(seller_id)
+    update_data = {k: v for k, v in data.dict(exclude_unset=True).items() if v is not None}
+    if not update_data:
+        return {"status": "success", "message": "Không có trường nào thay đổi"}
+        
+    result = await users_collection.update_one(query, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
+        
+    return {"status": "success", "message": "Cập nhật hồ sơ thành công"}
 
 class GoogleLoginSchema(BaseModel):
     idToken: str
