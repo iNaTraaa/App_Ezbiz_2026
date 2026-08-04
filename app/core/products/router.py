@@ -25,9 +25,8 @@ class RestockRequest(BaseModel):
     addedQuantity: int
 
 async def invalidate_products_cache(seller_id: str):
-    """
-    Xóa cache sản phẩm của shop khi có thay đổi dữ liệu kho.
-    """
+
+    # Xóa cache sản phẩm của shop khi có thay đổi dữ liệu kho.
     try:
         pattern = f"products:{seller_id}:*"
         keys = await redis_client.keys(pattern)
@@ -37,6 +36,7 @@ async def invalidate_products_cache(seller_id: str):
     except Exception as e:
         print(f"Redis: Lỗi khi xóa cache sản phẩm: {e}")
 
+# Endpoint lấy danh sách sản phẩm
 @router.get("", response_model=List[ProductSchema])
 async def get_products(
     category: Optional[str] = None,
@@ -78,6 +78,7 @@ async def get_products(
         
     return products
 
+# Endpoint lấy danh sách danh mục sản phẩm
 @router.get("/categories", response_model=List[str])
 async def get_product_categories(seller_id: str = Depends(get_seller_id)):
     cursor = products_collection.find({"sellerId": seller_id})
@@ -85,6 +86,7 @@ async def get_product_categories(seller_id: str = Depends(get_seller_id)):
     categories = {doc.get("category", "") for doc in results if doc.get("category")}
     return sorted(list(categories))
 
+# Endpoint lấy thông tin sản phẩm bằng mã SKU
 @router.get("/sku/{sku}", response_model=ProductSchema)
 async def get_product_by_sku(sku: str, seller_id: str = Depends(get_seller_id)):
     doc = await products_collection.find_one({"sku": sku.strip(), "sellerId": seller_id})
@@ -93,6 +95,7 @@ async def get_product_by_sku(sku: str, seller_id: str = Depends(get_seller_id)):
     doc["id"] = str(doc["_id"])
     return doc
 
+# Endpoint kiểm tra SKU có tồn tại không
 @router.get("/sku-check")
 async def check_sku_unique(sku: str, exclude_id: Optional[str] = None, seller_id: str = Depends(get_seller_id)):
     query = {"sku": sku.strip(), "sellerId": seller_id}
@@ -101,7 +104,18 @@ async def check_sku_unique(sku: str, exclude_id: Optional[str] = None, seller_id
     
     doc = await products_collection.find_one(query)
     return {"is_unique": doc is None}
+# Lấy chi tiết sản phẩm
+@router.get("/{product_id}", response_model=ProductSchema)
+async def get_product(product_id: str, seller_id: str = Depends(get_seller_id)):
+    query = get_id_query(product_id)
+    query["sellerId"] = seller_id
+    product = await products_collection.find_one(query)
+    if not product:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
+    product["id"] = str(product["_id"])
+    return product
 
+# Endpoint tạo sản phẩm
 @router.post("", response_model=ProductSchema)
 async def create_product(product: ProductSchema, seller_id: str = Depends(get_seller_id)):
     doc_data = product.dict()
@@ -129,6 +143,7 @@ async def create_product(product: ProductSchema, seller_id: str = Depends(get_se
     await invalidate_products_cache(seller_id)
     return doc_data
 
+# Endpoint cập nhật sản phẩm
 @router.put("/{product_id}", response_model=ProductSchema)
 async def update_product(product_id: str, product: ProductSchema, seller_id: str = Depends(get_seller_id)):
     doc_data = product.dict()
@@ -146,6 +161,7 @@ async def update_product(product_id: str, product: ProductSchema, seller_id: str
     doc_data["id"] = product_id
     return doc_data
 
+# Endpoint xóa sản phẩm
 @router.delete("/{product_id}")
 async def delete_product(product_id: str, seller_id: str = Depends(get_seller_id)):
     result = await products_collection.delete_one(
@@ -157,6 +173,7 @@ async def delete_product(product_id: str, seller_id: str = Depends(get_seller_id
     await invalidate_products_cache(seller_id)
     return {"status": "success", "message": "Xóa sản phẩm thành công"}
 
+# Endpoint nhập kho sản phẩm
 @router.post("/restock")
 async def restock_product(request: RestockRequest, seller_id: str = Depends(get_seller_id)):
     pid = request.productId
@@ -199,6 +216,7 @@ class CartItemSchema(BaseModel):
 class StockUpdateRequest(BaseModel):
     items: List[CartItemSchema]
 
+# Endpoint trừ kho sản phẩm khi bán hàng
 @router.post("/decrease-stock")
 async def decrease_stock(request: StockUpdateRequest, seller_id: str = Depends(get_seller_id)):
     for item in request.items:
@@ -220,6 +238,7 @@ async def decrease_stock(request: StockUpdateRequest, seller_id: str = Depends(g
     await invalidate_products_cache(seller_id)
     return {"status": "success", "message": "Đã trừ kho thành công"}
 
+# Endpoint hoàn sản phẩm về kho
 @router.post("/increase-stock")
 async def increase_stock(request: StockUpdateRequest, seller_id: str = Depends(get_seller_id)):
     for item in request.items:
