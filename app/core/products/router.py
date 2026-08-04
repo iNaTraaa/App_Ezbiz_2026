@@ -191,3 +191,52 @@ async def restock_product(request: RestockRequest, seller_id: str = Depends(get_
     
     await invalidate_products_cache(seller_id)
     return {"status": "success", "new_stock": new_stock}
+
+class CartItemSchema(BaseModel):
+    productId: str
+    quantity: int
+
+class StockUpdateRequest(BaseModel):
+    items: List[CartItemSchema]
+
+@router.post("/decrease-stock")
+async def decrease_stock(request: StockUpdateRequest, seller_id: str = Depends(get_seller_id)):
+    for item in request.items:
+        pid = item.productId
+        qty = item.quantity
+        
+        product = await products_collection.find_one(
+            {"_id": ObjectId(pid) if ObjectId.is_valid(pid) else pid, "sellerId": seller_id}
+        )
+        if product:
+            current_stock = product.get("stock", 0)
+            new_stock = max(0, current_stock - qty)
+            
+            await products_collection.update_one(
+                {"_id": product["_id"]},
+                {"$set": {"stock": new_stock}}
+            )
+            
+    await invalidate_products_cache(seller_id)
+    return {"status": "success", "message": "Đã trừ kho thành công"}
+
+@router.post("/increase-stock")
+async def increase_stock(request: StockUpdateRequest, seller_id: str = Depends(get_seller_id)):
+    for item in request.items:
+        pid = item.productId
+        qty = item.quantity
+        
+        product = await products_collection.find_one(
+            {"_id": ObjectId(pid) if ObjectId.is_valid(pid) else pid, "sellerId": seller_id}
+        )
+        if product:
+            current_stock = product.get("stock", 0)
+            new_stock = current_stock + qty
+            
+            await products_collection.update_one(
+                {"_id": product["_id"]},
+                {"$set": {"stock": new_stock}}
+            )
+            
+    await invalidate_products_cache(seller_id)
+    return {"status": "success", "message": "Đã hoàn kho thành công"}
