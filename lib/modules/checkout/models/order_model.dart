@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 class OrderItem {
   String productId;
@@ -62,8 +61,6 @@ class OrderModel {
           dateStr += 'Z';
         }
         parsedDate = DateTime.parse(dateStr).toLocal();
-      } else if (json['createdAt'] is Timestamp) {
-        parsedDate = (json['createdAt'] as Timestamp).toDate().toLocal();
       }
     }
 

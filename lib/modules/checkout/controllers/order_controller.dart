@@ -103,4 +103,23 @@ class OrderController extends GetxController {
       return null;
     }
   }
+
+  // Tải chi tiết một đơn hàng theo ID và cập nhật vào danh sách
+  Future<OrderModel?> getOrderById(String orderId) async {
+    try {
+      final order = await OrderService.getOrderById(orderId);
+      if (order != null) {
+        final index = _orderList.indexWhere((o) => o.id == orderId);
+        if (index != -1) {
+          _orderList[index] = order;
+        } else {
+          _orderList.add(order);
+        }
+      }
+      return order;
+    } catch (e) {
+      print("Lỗi tải chi tiết đơn hàng theo ID: $e");
+      return null;
+    }
+  }
 }

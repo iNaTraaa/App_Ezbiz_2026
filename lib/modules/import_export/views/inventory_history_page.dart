@@ -22,6 +22,15 @@ class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
   final Color primaryColor = const Color(0xFF2211C2);
   final currencyFormat = NumberFormat('#,###', 'vi_VN');
 
+  late final Stream<List<InventoryTransaction>> _transactionStream;
+  final TransactionController _controller = TransactionController();
+
+  @override
+  void initState() {
+    super.initState();
+    _transactionStream = _controller.transactionHistory;
+  }
+
   // Hàm tính toán khoảng thời gian dựa trên filter
   DateTimeRange _getEffectiveRange() {
     DateTime now = DateTime.now();
@@ -118,7 +127,7 @@ class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
 
           Expanded(
             child: StreamBuilder<List<InventoryTransaction>>(
-              stream: TransactionController().transactionHistory,
+              stream: _transactionStream,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());

@@ -119,7 +119,8 @@ class _PaymentPageState extends State<PaymentPage> {
   // Tự động chuyển trang khi thấy status là 'completed' qua reactive OrderController
   void _listenToOrder(String orderId) {
     _orderSubscription?.cancel();
-    _orderSubscription = Get.find<OrderController>().orders.listen((list) async {
+    _orderSubscription =
+        Get.find<OrderController>().orders.listen((list) async {
       final currentOrder = list.firstWhereOrNull((o) => o.id == orderId);
       if (currentOrder != null && currentOrder.status == 'completed') {
         _orderSubscription?.cancel();
@@ -310,7 +311,8 @@ class _PaymentPageState extends State<PaymentPage> {
         const Center(child: CircularProgressIndicator(color: Colors.white)),
         barrierDismissible: false);
     try {
-      final success = await OrderService.updateOrderStatus(_currentOrderId!, 'completed');
+      final success =
+          await OrderService.updateOrderStatus(_currentOrderId!, 'completed');
       if (success) {
         await Get.find<OrderController>().fetchOrders();
       } else {
@@ -348,7 +350,8 @@ class _PaymentPageState extends State<PaymentPage> {
             if (_currentOrderId != null) {
               try {
                 // Hoàn trả lại kho do người dùng hủy đơn hàng thanh toán
-                await ProductController().increaseStockAfterCancellation(widget.cartItems);
+                await ProductController()
+                    .increaseStockAfterCancellation(widget.cartItems);
 
                 await OrderService.deleteOrder(_currentOrderId!);
                 await Get.find<OrderController>().fetchOrders();
@@ -368,9 +371,11 @@ class _PaymentPageState extends State<PaymentPage> {
             bottom: TabBar(
               indicatorColor: ezBizColor,
               tabs: [
-                if (hasMoMo) const Tab(text: "Ví MoMo", icon: Icon(Icons.wallet)),
+                if (hasMoMo)
+                  const Tab(text: "Ví MoMo", icon: Icon(Icons.wallet)),
                 if (hasBank)
-                  const Tab(text: "Ngân hàng", icon: Icon(Icons.account_balance)),
+                  const Tab(
+                      text: "Ngân hàng", icon: Icon(Icons.account_balance)),
               ],
             ),
           ),

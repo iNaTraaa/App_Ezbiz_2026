@@ -207,7 +207,7 @@ class ProductController extends GetxController {
     return newProduct;
   }
 
-  // TRẢ VỀ LUỒNG SỰ KIỆN (STREAM) TƯƠNG THÍCH VỚI WIDGETS 
+  // TRẢ VỀ LUỒNG SỰ KIỆN (STREAM) TƯƠNG THÍCH VỚI WIDGETS
   // Trả về stream của toàn bộ sản phẩm
   Stream<List<Product>> get products async* {
     yield _productList.toList();

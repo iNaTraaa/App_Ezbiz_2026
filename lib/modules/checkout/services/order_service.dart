@@ -68,7 +68,43 @@ class OrderService {
     return false;
   }
 
-  // Xóa đơn hàng khỏi FastAPI
+  // Lấy chi tiết một đơn hàng theo ID
+  static Future<OrderModel?> getOrderById(String orderId) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/orders/$orderId"),
+        headers: headers,
+      );
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> data = jsonDecode(response.body);
+        return OrderModel.fromJson(data);
+      }
+    } catch (e) {
+      print("Lỗi lấy thông tin đơn hàng theo ID: $e");
+    }
+    return null;
+  }
+
+  // Lấy chi tiết một đơn hàng theo mã đơn hàng
+  static Future<OrderModel?> getOrderByCode(String orderCode) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/orders/code/$orderCode"),
+        headers: headers,
+      );
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> data = jsonDecode(response.body);
+        return OrderModel.fromJson(data);
+      }
+    } catch (e) {
+      print("Lỗi lấy thông tin đơn hàng theo Mã đơn: $e");
+    }
+    return null;
+  }
+
+  // Xóa đơn hàng khỏi
   static Future<bool> deleteOrder(String orderId) async {
     try {
       final headers = await _getHeaders();

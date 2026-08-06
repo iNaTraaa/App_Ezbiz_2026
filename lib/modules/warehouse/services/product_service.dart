@@ -12,16 +12,18 @@ class ProductService {
     final String? jwtToken = prefs.getString('user_token');
     return {
       ...AppConfig.headers,
-      if (jwtToken != null && jwtToken.isNotEmpty) "Authorization": "Bearer $jwtToken"
+      if (jwtToken != null && jwtToken.isNotEmpty)
+        "Authorization": "Bearer $jwtToken"
     };
   }
 
-  // Lấy danh sách tất cả sản phẩm 
-  static Future<List<Product>> getProducts({String? category, String? provider}) async {
+  // Lấy danh sách tất cả sản phẩm
+  static Future<List<Product>> getProducts(
+      {String? category, String? provider}) async {
     try {
       final headers = await _getHeaders();
       String url = "${AppConfig.baseUrl}/api/products";
-      
+
       List<String> queryParams = [];
       if (category != null && category.isNotEmpty) {
         queryParams.add("category=${Uri.encodeComponent(category)}");
@@ -36,7 +38,9 @@ class ProductService {
       final response = await http.get(Uri.parse(url), headers: headers);
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
-        return data.map((json) => Product.fromMap(json, json['id'] ?? '')).toList();
+        return data
+            .map((json) => Product.fromMap(json, json['id'] ?? ''))
+            .toList();
       }
     } catch (e) {
       print("Lỗi lấy danh sách sản phẩm: $e");
@@ -67,7 +71,8 @@ class ProductService {
     try {
       final headers = await _getHeaders();
       final response = await http.get(
-        Uri.parse("${AppConfig.baseUrl}/api/products/sku/${Uri.encodeComponent(sku.trim())}"),
+        Uri.parse(
+            "${AppConfig.baseUrl}/api/products/sku/${Uri.encodeComponent(sku.trim())}"),
         headers: headers,
       );
       if (response.statusCode == 200) {
@@ -84,7 +89,8 @@ class ProductService {
   static Future<bool> checkSkuUnique(String sku, {String? excludeId}) async {
     try {
       final headers = await _getHeaders();
-      String url = "${AppConfig.baseUrl}/api/products/sku-check?sku=${Uri.encodeComponent(sku.trim())}";
+      String url =
+          "${AppConfig.baseUrl}/api/products/sku-check?sku=${Uri.encodeComponent(sku.trim())}";
       if (excludeId != null && excludeId.isNotEmpty) {
         url += "&exclude_id=${Uri.encodeComponent(excludeId)}";
       }
@@ -148,16 +154,15 @@ class ProductService {
   }
 
   // Nhập thêm số lượng hàng tồn kho cho sản phẩm có sẵn
-  static Future<bool> restockProduct(String productId, int addedQuantity) async {
+  static Future<bool> restockProduct(
+      String productId, int addedQuantity) async {
     try {
       final headers = await _getHeaders();
       final response = await http.post(
         Uri.parse("${AppConfig.baseUrl}/api/products/restock"),
         headers: headers,
-        body: jsonEncode({
-          "productId": productId,
-          "addedQuantity": addedQuantity
-        }),
+        body: jsonEncode(
+            {"productId": productId, "addedQuantity": addedQuantity}),
       );
       return response.statusCode == 200;
     } catch (e) {
@@ -171,10 +176,10 @@ class ProductService {
     try {
       final headers = await _getHeaders();
       final bodyData = {
-        "items": cartItems.map((item) => {
-          "productId": item.product.id,
-          "quantity": item.quantity
-        }).toList()
+        "items": cartItems
+            .map((item) =>
+                {"productId": item.product.id, "quantity": item.quantity})
+            .toList()
       };
 
       final response = await http.post(
@@ -194,10 +199,10 @@ class ProductService {
     try {
       final headers = await _getHeaders();
       final bodyData = {
-        "items": cartItems.map((item) => {
-          "productId": item.product.id,
-          "quantity": item.quantity
-        }).toList()
+        "items": cartItems
+            .map((item) =>
+                {"productId": item.product.id, "quantity": item.quantity})
+            .toList()
       };
 
       final response = await http.post(
@@ -212,7 +217,7 @@ class ProductService {
     }
   }
 
-  // Lấy chi tiết sản phẩm theo ID từ FastAPI
+  // Lấy chi tiết sản phẩm theo ID 
   static Future<Product?> getProductById(String id) async {
     try {
       final headers = await _getHeaders();

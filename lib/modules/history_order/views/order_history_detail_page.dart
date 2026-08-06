@@ -1,18 +1,47 @@
 import 'package:ezbiz/core/widgets/pdf_invoice_service.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
+import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 
-class OrderDetailPage extends StatelessWidget {
+class OrderDetailPage extends StatefulWidget {
   final OrderModel order;
 
   const OrderDetailPage({super.key, required this.order});
 
   @override
+  State<OrderDetailPage> createState() => _OrderDetailPageState();
+}
+
+class _OrderDetailPageState extends State<OrderDetailPage> {
+  final historyController = Get.find<OrderHistoryController>();
+  final orderController = Get.find<OrderController>();
+  bool _isFetchingDetails = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchFreshDetails();
+  }
+
+  Future<void> _fetchFreshDetails() async {
+    if (widget.order.id == null) return;
+    setState(() => _isFetchingDetails = true);
+    try {
+      await orderController.getOrderById(widget.order.id!);
+    } catch (e) {
+      print("Lỗi khi tải chi tiết đơn hàng: $e");
+    } finally {
+      if (mounted) {
+        setState(() => _isFetchingDetails = false);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final historyController = Get.find<OrderHistoryController>();
     final dateFormat = DateFormat('dd/MM/yyyy HH:mm');
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
 
@@ -22,8 +51,8 @@ class OrderDetailPage extends StatelessWidget {
         title: Obx(() {
           // Lắng nghe realtime từ controller để tự động cập nhật tiêu đề
           final currentOrder = historyController.orders
-                  .firstWhereOrNull((o) => o.id == order.id) ??
-              order;
+                  .firstWhereOrNull((o) => o.id == widget.order.id) ??
+              widget.order;
           return Text("Chi tiết ${currentOrder.orderCode ?? 'Đơn hàng'}");
         }),
         centerTitle: true,
@@ -32,16 +61,18 @@ class OrderDetailPage extends StatelessWidget {
         foregroundColor: Colors.black,
       ),
       body: Obx(() {
-        // Lấy thông tin đơn hàng realtime từ Firestore listener của controller
+        // Lấy thông tin đơn hàng realtime
         final currentOrder = historyController.orders
-                .firstWhereOrNull((o) => o.id == order.id) ??
-            order;
+                .firstWhereOrNull((o) => o.id == widget.order.id) ??
+            widget.order;
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        return Stack(
+          children: [
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               // Thẻ hiển thị trạng thái đơn hàng
               _buildStatusCard(currentOrder),
               const SizedBox(height: 20),
@@ -147,10 +178,23 @@ class OrderDetailPage extends StatelessWidget {
               )
             ],
           ),
-        );
-      }),
-    );
-  }
+        ),
+        if (_isFetchingDetails)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(
+              color: Color(0xFF2211C2),
+              backgroundColor: Colors.transparent,
+              minHeight: 2,
+            ),
+          ),
+        ],
+      );
+    }),
+  );
+}
 
   Widget _buildSectionTitle(String title) {
     return Padding(
