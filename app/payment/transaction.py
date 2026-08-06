@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request, Depends, BackgroundTasks
 from fastapi.security import APIKeyHeader
-from app.core.database import sepay_transactions_collection, orders_collection, users_collection
+from app.core.database import sepay_transactions_collection, orders_collection, users_collection, redis_client
 from datetime import datetime
 from pydantic import BaseModel, Field
 import re
@@ -349,6 +349,13 @@ async def confirm_payment_from_app(
         )
         print(f"Xác nhận thành công đơn hàng: {clean_code}")
         
+        # Xóa cache đơn hàng của shop trong Redis
+        try:
+            await redis_client.delete(f"orders:{clean_seller}")
+            print(f"Redis: Đã xóa cache đơn hàng cho Shop {clean_seller}")
+        except Exception as cache_err:
+            print(f"Redis: Lỗi xóa cache đơn hàng trong confirm-payment: {cache_err}")
+            
         # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
         background_tasks.add_task(sync_shop_overall_performance, clean_seller)
         

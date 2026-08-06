@@ -33,6 +33,9 @@ async def invalidate_products_cache(seller_id: str):
         if keys:
             await redis_client.delete(*keys)
             print(f"Redis: Đã xóa {len(keys)} key cache sản phẩm của Shop {seller_id}")
+        # Đồng thời xóa cache danh sách giao dịch
+        await redis_client.delete(f"transactions:{seller_id}")
+        print(f"Redis: Đã xóa cache giao dịch kho của Shop {seller_id}")
     except Exception as e:
         print(f"Redis: Lỗi khi xóa cache sản phẩm: {e}")
 
