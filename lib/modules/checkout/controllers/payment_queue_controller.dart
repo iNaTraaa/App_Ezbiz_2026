@@ -53,7 +53,7 @@ class PaymentQueueController extends GetxController {
   }
 
   void _syncFromOrdersList(List<OrderModel> list) {
-    // 1. Cập nhật pendingOrders
+    // Cập nhật pendingOrders
     final pending = list.where((o) => o.status == 'pending_confirmation').toList();
     
     // Đối chiếu để rebuild map giỏ hàng _queueCartItems khi có đơn hàng mới xuất hiện
@@ -81,7 +81,7 @@ class PaymentQueueController extends GetxController {
     pendingOrders.assignAll(pending);
     pendingOrders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-    // 2. Cập nhật completedNotifications (10 đơn hoàn thành gần nhất)
+    // Cập nhật completedNotifications (10 đơn hoàn thành gần nhất)
     final completed = list.where((o) => o.status == 'completed').toList();
     completed.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
