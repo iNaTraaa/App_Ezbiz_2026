@@ -54,8 +54,9 @@ class PaymentQueueController extends GetxController {
 
   void _syncFromOrdersList(List<OrderModel> list) {
     // Cập nhật pendingOrders
-    final pending = list.where((o) => o.status == 'pending_confirmation').toList();
-    
+    final pending =
+        list.where((o) => o.status == 'pending_confirmation').toList();
+
     // Đối chiếu để rebuild map giỏ hàng _queueCartItems khi có đơn hàng mới xuất hiện
     for (var order in pending) {
       final docId = order.id;
@@ -85,17 +86,20 @@ class PaymentQueueController extends GetxController {
     final completed = list.where((o) => o.status == 'completed').toList();
     completed.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-    final oldCompletedCodes = completedNotifications.map((o) => o.orderCode).toSet();
+    final oldCompletedCodes =
+        completedNotifications.map((o) => o.orderCode).toSet();
     final newCompleted = completed.take(10).toList();
 
     completedNotifications.assignAll(newCompleted);
 
     // Phát hiện đơn hàng mới thanh toán thành công để đổ chuông báo
     for (var order in newCompleted) {
-      if (order.orderCode != null && !oldCompletedCodes.contains(order.orderCode)) {
+      if (order.orderCode != null &&
+          !oldCompletedCodes.contains(order.orderCode)) {
         // Chỉ re-trigger nếu đơn hàng này từng nằm trong pendingOrders (nghĩa là vừa mới được thanh toán)
         // Hoặc thời gian tạo rất gần đây (trong vòng 1 phút)
-        final isRecent = DateTime.now().difference(order.createdAt).inMinutes <= 1;
+        final isRecent =
+            DateTime.now().difference(order.createdAt).inMinutes <= 1;
         if (isRecent) {
           _playSuccessAlert(order);
         }
@@ -154,11 +158,13 @@ class PaymentQueueController extends GetxController {
   }
 
   // Hủy đơn hàng và hoàn kho
-  Future<void> cancelOrder(String docId, {bool isAuto = false, String? orderCode}) async {
+  Future<void> cancelOrder(String docId,
+      {bool isAuto = false, String? orderCode}) async {
     try {
       String code = orderCode ?? "";
       if (code.isEmpty) {
-        final orderInPending = pendingOrders.firstWhereOrNull((o) => o.id == docId);
+        final orderInPending =
+            pendingOrders.firstWhereOrNull((o) => o.id == docId);
         if (orderInPending != null) {
           code = orderInPending.orderCode ?? "";
         }
@@ -177,7 +183,8 @@ class PaymentQueueController extends GetxController {
 
         // Thực hiện hoàn kho nếu có sản phẩm
         if (itemsToRefund != null && itemsToRefund.isNotEmpty) {
-          await ProductController().increaseStockAfterCancellation(itemsToRefund);
+          await ProductController()
+              .increaseStockAfterCancellation(itemsToRefund);
         }
 
         Get.snackbar(
@@ -185,7 +192,7 @@ class PaymentQueueController extends GetxController {
           isAuto
               ? "Đơn hàng $code đã tự động hủy do hết hạn thanh toán (30 phút) và đã được hoàn kho."
               : "Đơn hàng $code đã được xóa khỏi hàng đợi thanh toán và đã hoàn kho.",
-          backgroundColor: isAuto ? Colors.grey.shade700 : Colors.orange,
+          backgroundColor: isAuto ? Colors.redAccent : Colors.orange,
           colorText: Colors.white,
         );
       } else {
