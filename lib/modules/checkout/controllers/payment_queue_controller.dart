@@ -29,6 +29,10 @@ class PaymentQueueController extends GetxController {
   // Bộ định thời tự động quét và hủy các đơn hàng chờ quá hạn
   Timer? _autoCancelTimer;
   StreamSubscription? _ordersSubscription;
+  String? activePayingOrderId;
+  
+  // Lưu trữ các ID đơn hàng đã bỏ qua thông báo (tránh lặp lại khi fetchOrders chạy lần 2)
+  final Set<String> _skippedOrderIds = {};
 
   @override
   void onInit() {
@@ -53,6 +57,9 @@ class PaymentQueueController extends GetxController {
   }
 
   void _syncFromOrdersList(List<OrderModel> list) {
+    // Lưu lại danh sách ID đơn hàng chờ thanh toán trước khi cập nhật
+    final oldPendingIds = pendingOrders.map((o) => o.id).toSet();
+
     // Cập nhật pendingOrders
     final pending =
         list.where((o) => o.status == 'pending_confirmation').toList();
@@ -92,10 +99,62 @@ class PaymentQueueController extends GetxController {
 
     completedNotifications.assignAll(newCompleted);
 
+    print(
+        ">>> [PaymentQueueController] --- CHI TIẾT TRẠNG THÁI CÁC TRƯỜNG ---");
+    print(
+        ">>> [PaymentQueueController] 1. unreadNotificationCount: ${unreadNotificationCount.value}");
+    print(
+        ">>> [PaymentQueueController] 2. pendingOrders (Chờ thanh toán: ${pendingOrders.length} đơn):");
+    for (var o in pendingOrders) {
+      print(
+          ">>> [PaymentQueueController]    - Mã đơn: ${o.orderCode} | ID: ${o.id} | Trạng thái: ${o.status} | Tiền: ${o.totalAmount}đ");
+    }
+    print(
+        ">>> [PaymentQueueController] 3. completedNotifications (Thông báo thành công: ${completedNotifications.length} đơn):");
+    for (var o in completedNotifications) {
+      print(
+          ">>> [PaymentQueueController]    - Mã đơn: ${o.orderCode} | ID: ${o.id} | Trạng thái: ${o.status} | Tiền: ${o.totalAmount}đ");
+    }
+    print(
+        ">>> [PaymentQueueController] 4. _queueCartItems (Giỏ hàng lưu tạm: ${_queueCartItems.keys.length} đơn):");
+    _queueCartItems.forEach((key, val) {
+      final itemsStr = val
+          .map((item) => "${item.product.name} (SL:${item.quantity})")
+          .join(", ");
+      print(">>> [PaymentQueueController]    - Đơn ID $key: $itemsStr");
+    });
+    print(
+        ">>> [PaymentQueueController] ---------------------------------------");
+
     // Phát hiện đơn hàng mới thanh toán thành công để đổ chuông báo
     for (var order in newCompleted) {
       if (order.orderCode != null &&
           !oldCompletedCodes.contains(order.orderCode)) {
+        final docId = order.id;
+        if (docId != null) {
+          // Bỏ qua nếu đơn hàng không nằm trong hàng đợi chờ thanh toán trước đó
+          if (!oldPendingIds.contains(docId)) {
+            continue;
+          }
+
+          // Bỏ qua nếu nằm trong danh sách đã bỏ qua trước đó
+          if (_skippedOrderIds.contains(docId)) {
+            print(">>> [PaymentQueueController] Bỏ qua thông báo lặp lại cho đơn ${order.orderCode}");
+            continue;
+          }
+
+          // Bỏ qua nếu đơn hàng đang được thanh toán trực tiếp trên màn hình
+          if (docId == activePayingOrderId) {
+            print(">>> [PaymentQueueController] Bỏ qua thông báo vì đơn ${order.orderCode} đang được thanh toán trực tiếp.");
+            _skippedOrderIds.add(docId);
+            
+            // Tự động dọn dẹp sau 5 phút để tránh phình bộ nhớ
+            Future.delayed(const Duration(minutes: 5), () {
+              _skippedOrderIds.remove(docId);
+            });
+            continue;
+          }
+        }
         // Chỉ re-trigger nếu đơn hàng này từng nằm trong pendingOrders (nghĩa là vừa mới được thanh toán)
         // Hoặc thời gian tạo rất gần đây (trong vòng 1 phút)
         final isRecent =
@@ -173,13 +232,11 @@ class PaymentQueueController extends GetxController {
       final itemsToRefund = _queueCartItems[docId];
 
       // Gọi API cập nhật trạng thái đơn thành cancelled
-      final success = await OrderService.updateOrderStatus(docId, 'cancelled');
+      final success = await Get.find<OrderController>()
+          .updateOrderStatus(docId, 'cancelled');
       if (success) {
         _queueCartItems.remove(docId);
         pendingOrders.removeWhere((o) => o.id == docId);
-
-        // Gọi fetchOrders của OrderController để reload toàn bộ trạng thái đồng bộ
-        await Get.find<OrderController>().fetchOrders();
 
         // Thực hiện hoàn kho nếu có sản phẩm
         if (itemsToRefund != null && itemsToRefund.isNotEmpty) {

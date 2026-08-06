@@ -120,14 +120,18 @@ class OrderService {
   }
 
   // Kết nối tới WebSocket để lắng nghe thay đổi đơn hàng realtime
-  static Future<WebSocket?> connectWebSocket(String sellerId, Function(Map<String, dynamic>) onMessage) async {
+  static Future<WebSocket?> connectWebSocket(
+      String sellerId,
+      Function(Map<String, dynamic>) onMessage, {
+      Function()? onDone,
+  }) async {
     try {
       // Chuyển http:// hoặc https:// thành ws:// hoặc wss://
       String wsUrl = AppConfig.baseUrl.replaceAll("http://", "ws://").replaceAll("https://", "wss://");
       final url = "$wsUrl/api/orders/ws/orders/$sellerId";
       
       print(">>> [WebSocket] Đang kết nối tới: $url");
-      final socket = await WebSocket.connect(url);
+      final socket = await WebSocket.connect(url).timeout(const Duration(seconds: 5));
       
       socket.listen(
         (data) {
@@ -143,6 +147,7 @@ class OrderService {
         },
         onDone: () {
           print(">>> [WebSocket] Kết nối đã đóng.");
+          if (onDone != null) onDone();
         },
       );
       return socket;

@@ -92,9 +92,8 @@ class OrderHistoryController extends GetxController {
   // Cập nhật trạng thái đơn hàng sang 'completed' (Đã thanh toán)
   Future<void> markOrderAsPaid(String docId) async {
     try {
-      final success = await OrderService.updateOrderStatus(docId, 'completed');
+      final success = await Get.find<OrderController>().updateOrderStatus(docId, 'completed');
       if (success) {
-        await Get.find<OrderController>().fetchOrders();
         Get.snackbar(
           "Thành công",
           "Đã cập nhật trạng thái đơn hàng thành Đã thanh toán.",
@@ -117,9 +116,8 @@ class OrderHistoryController extends GetxController {
   // Cập nhật trạng thái đơn hàng sang cancelled
   Future<void> cancelOrder(String docId) async {
     try {
-      final success = await OrderService.updateOrderStatus(docId, 'cancelled');
+      final success = await Get.find<OrderController>().updateOrderStatus(docId, 'cancelled');
       if (success) {
-        await Get.find<OrderController>().fetchOrders();
         Get.snackbar(
           "Thành công",
           "Đã cập nhật trạng thái đơn hàng thành Đã hủy.",

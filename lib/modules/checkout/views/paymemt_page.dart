@@ -47,6 +47,9 @@ class _PaymentPageState extends State<PaymentPage> {
   @override
   void dispose() {
     _orderSubscription?.cancel();
+    if (PaymentQueueController.to.activePayingOrderId == _currentOrderId) {
+      PaymentQueueController.to.activePayingOrderId = null;
+    }
     super.dispose();
   }
 
@@ -95,7 +98,7 @@ class _PaymentPageState extends State<PaymentPage> {
         createdAt: DateTime.now(),
       );
 
-      String? orderId = await OrderController().createOrder(newOrder);
+      String? orderId = await Get.find<OrderController>().createOrder(newOrder);
 
       if (orderId != null) {
         // Trừ kho ngay khi bắt đầu vào trang thanh toán để giữ chỗ hàng
@@ -118,11 +121,38 @@ class _PaymentPageState extends State<PaymentPage> {
 
   // Tự động chuyển trang khi thấy status là 'completed' qua reactive OrderController
   void _listenToOrder(String orderId) {
+    PaymentQueueController.to.activePayingOrderId = orderId;
+    print(">>> [_listenToOrder] Khởi chạy bộ lắng nghe đơn hàng ID: $orderId");
+
+    // Kiểm tra ngay lập tức trạng thái hiện tại trong danh sách
+    final immediateOrder = Get.find<OrderController>()
+        .orders
+        .firstWhereOrNull((o) => o.id == orderId);
+    if (immediateOrder != null && immediateOrder.status == 'completed') {
+      print(
+          ">>> [_listenToOrder] Đơn hàng $orderId đã hoàn thành từ trước. Chuyển hướng ngay!");
+      _orderSubscription?.cancel();
+      setState(() {
+        _canPop = true;
+      });
+      Get.off(
+        () => SuccessPage(order: immediateOrder),
+        transition: Transition.fade,
+        duration: const Duration(milliseconds: 800),
+      );
+      return;
+    }
+
     _orderSubscription?.cancel();
     _orderSubscription =
         Get.find<OrderController>().orders.listen((list) async {
       final currentOrder = list.firstWhereOrNull((o) => o.id == orderId);
+      print(
+          ">>> [_listenToOrder] Nhận cập nhật danh sách đơn hàng. Tìm thấy đơn $orderId có status: ${currentOrder?.status}");
+
       if (currentOrder != null && currentOrder.status == 'completed') {
+        print(
+            ">>> [_listenToOrder] Đơn hàng $orderId đã chuyển sang completed. Chuyển hướng thành công!");
         _orderSubscription?.cancel();
         setState(() {
           _canPop = true;
@@ -311,11 +341,9 @@ class _PaymentPageState extends State<PaymentPage> {
         const Center(child: CircularProgressIndicator(color: Colors.white)),
         barrierDismissible: false);
     try {
-      final success =
-          await OrderService.updateOrderStatus(_currentOrderId!, 'completed');
-      if (success) {
-        await Get.find<OrderController>().fetchOrders();
-      } else {
+      final success = await Get.find<OrderController>()
+          .updateOrderStatus(_currentOrderId!, 'completed');
+      if (!success) {
         throw Exception("API trả về lỗi");
       }
       if (Get.isDialogOpen!) Get.back();
