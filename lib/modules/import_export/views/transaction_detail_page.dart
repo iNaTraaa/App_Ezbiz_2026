@@ -41,10 +41,10 @@ class TransactionDetailPage extends StatelessWidget {
         centerTitle: true,
         actions: [
           // Nút xóa TOÀN BỘ hóa đơn
-          IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-            onPressed: () => _confirmDeleteTransaction(context),
-          ),
+          // IconButton(
+          //   icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+          //   onPressed: () => _confirmDeleteTransaction(context),
+          // ),
           IconButton(
             icon: const Icon(Icons.share_rounded, color: Color(0xFF2211C2)),
             onPressed: () {
@@ -197,7 +197,9 @@ class TransactionDetailPage extends StatelessWidget {
                       ),
                     );
                   }
-                  if (snapshot.hasError || !snapshot.hasData || snapshot.data == null) {
+                  if (snapshot.hasError ||
+                      !snapshot.hasData ||
+                      snapshot.data == null) {
                     return const SizedBox.shrink();
                   }
 
@@ -225,7 +227,8 @@ class TransactionDetailPage extends StatelessWidget {
                               ),
                             ),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
                                 color: order.status == 'completed'
                                     ? Colors.green.shade100
@@ -256,7 +259,8 @@ class TransactionDetailPage extends StatelessWidget {
                         const SizedBox(height: 12),
                         Text(
                           "Khách hàng: ${order.customerId ?? 'Khách lẻ'}",
-                          style: const TextStyle(fontSize: 14, color: Colors.black87),
+                          style: const TextStyle(
+                              fontSize: 14, color: Colors.black87),
                         ),
                         const SizedBox(height: 6),
                         Text(
