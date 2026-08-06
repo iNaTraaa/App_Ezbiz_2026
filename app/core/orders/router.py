@@ -44,6 +44,15 @@ async def websocket_orders_endpoint(websocket: WebSocket, seller_id: str):
     except WebSocketDisconnect:
         manager.disconnect(websocket, seller_id)
 
+def serialize_datetimes(data):
+    if isinstance(data, dict):
+        return {k: serialize_datetimes(v) for k, v in data.items()}
+    elif isinstance(data, list):
+        return [serialize_datetimes(v) for v in data]
+    elif isinstance(data, datetime):
+        return data.isoformat()
+    return data
+
 @router.get("", response_model=List[OrderSchema])
 async def get_orders(seller_id: str = Depends(get_seller_id)):
     cache_key = f"orders:{seller_id}"
@@ -61,9 +70,7 @@ async def get_orders(seller_id: str = Depends(get_seller_id)):
     for doc in results:
         doc["id"] = str(doc["_id"])
         doc.pop("_id", None)
-        if isinstance(doc.get("createdAt"), datetime):
-            doc["createdAt"] = doc["createdAt"].isoformat()
-        orders.append(doc)
+        orders.append(serialize_datetimes(doc))
 
     try:
         await redis_client.set(cache_key, json.dumps(orders), ex=3600)
