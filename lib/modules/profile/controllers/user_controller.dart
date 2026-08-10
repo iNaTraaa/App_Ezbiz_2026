@@ -14,7 +14,7 @@ class UserController {
     };
   }
 
-  // Cập nhật thông tin người dùng lên FastAPI
+  // Cập nhật thông tin người dùng lên
   Future<bool> updateUserInfo(UserModel user) async {
     try {
       print("--- [UserController] Bắt đầu lưu thông tin thanh toán ---");
@@ -34,7 +34,7 @@ class UserController {
     }
   }
 
-  // Lấy thông tin người dùng từ FastAPI
+  // Lấy thông tin người dùng
   Future<UserModel?> getUserInfo(String userId) async {
     try {
       final headers = await _getHeaders();

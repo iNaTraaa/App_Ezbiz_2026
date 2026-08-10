@@ -3,6 +3,7 @@ import 'package:ezbiz/modules/auth/models/user_model.dart';
 import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class UserInfoPage extends StatefulWidget {
   const UserInfoPage({super.key});
@@ -31,6 +32,12 @@ class _UserInfoPageState extends State<UserInfoPage> {
   Future<UserModel?> _loadDataOnce() async {
     try {
       String? uid = Get.find<AuthController>().currentUser.value?.id;
+      
+      if (uid == null) {
+        SharedPreferences prefs = await SharedPreferences.getInstance();
+        uid = prefs.getString('user_id');
+      }
+
       if (uid == null) return null;
 
       // Gọi hàm lấy dữ liệu từ UserController
