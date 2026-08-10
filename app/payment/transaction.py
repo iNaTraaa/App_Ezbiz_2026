@@ -8,8 +8,10 @@ import os
 import secrets
 from bson import ObjectId
 from app.analysis.sync_shop_performance import sync_shop_overall_performance
-
+from app.core.utils import get_seller_id
 router = APIRouter()
+
+
 
 # Khai báo bảo mật APIKeyHeader để Swagger hiển thị
 api_key_header = APIKeyHeader(name="Authorization", auto_error=False)
@@ -310,12 +312,19 @@ async def generate_qr(order_id: str):
 @router.post("/confirm-payment")
 async def confirm_payment_from_app(
     data: PaymentRequest,
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
+    seller_id: str = Depends(get_seller_id)
 ):
     clean_code = data.order_code.strip().upper()
     clean_seller = data.seller_id.strip()
 
-    print(f"--- Đang xử lý: {clean_code} từ Shop: {clean_seller} ---")
+    if seller_id != clean_seller:
+        raise HTTPException(
+            status_code=403,
+            detail="Bạn không có quyền xác nhận thanh toán cho đơn hàng của cửa hàng khác."
+        )
+
+    print(f"--- Đang xử lý: {clean_code} từ Shop: {clean_seller} (Đã xác thực JWT) ---")
 
     # Truy vấn đơn hàng trong MongoDB
     order = await orders_collection.find_one({

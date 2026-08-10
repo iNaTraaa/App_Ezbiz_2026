@@ -3,19 +3,21 @@ from app.core.database import orders_collection, redis_client
 from app.core.utils import get_seller_id, get_id_query
 from app.core.websocket import manager
 import json
+from app.analysis.sync_shop_performance import sync_shop_overall_performance
+from pydantic import BaseModel
+from typing import List, Optional
+from app.core.database import products_collection, transactions_collection
+from app.core.products.router import invalidate_products_cache
+import asyncio
+from datetime import datetime, timezone, timedelta
 
+router = APIRouter(prefix="/api/orders")
 async def invalidate_orders_cache(seller_id: str):
     try:
         await redis_client.delete(f"orders:{seller_id}")
         print(f"Redis: Đã xóa cache đơn hàng cho Shop {seller_id}")
     except Exception as e:
         print(f"Redis: Lỗi xóa cache đơn hàng: {e}")
-from app.analysis.sync_shop_performance import sync_shop_overall_performance
-from pydantic import BaseModel
-from typing import List, Optional
-from datetime import datetime, timezone
-
-router = APIRouter(prefix="/api/orders")
 
 class OrderItemSchema(BaseModel):
     productId: str
@@ -161,3 +163,104 @@ async def get_order_by_code(order_code: str, seller_id: str = Depends(get_seller
     doc["id"] = str(doc["_id"])
     doc.pop("_id", None)
     return doc
+
+async def auto_cancel_expired_orders():
+    """
+    Tác vụ nền chạy định kỳ mỗi 60 giây để tự động hủy các đơn hàng chờ xác nhận
+    (pending_confirmation) quá 30 phút, đồng thời hoàn trả tồn kho và ghi lịch sử.
+    """
+
+    print("Background Task: Khởi động trình tự động hủy đơn hàng quá hạn (30 phút)...")
+    while True:
+        try:
+            # Lấy mốc thời gian quá hạn (30 phút trước)
+            expiration_time = datetime.now(timezone.utc) - timedelta(minutes=30)
+            
+            # Tìm các đơn hàng chưa hoàn thành có trạng thái 'pending_confirmation' và tạo trước expiration_time
+            cursor = orders_collection.find({
+                "status": "pending_confirmation",
+                "createdAt": {"$lt": expiration_time}
+            })
+            expired_orders = await cursor.to_list(length=100)
+            
+            for order in expired_orders:
+                order_id = order["_id"]
+                seller_id = order.get("sellerId")
+                order_code = order.get("orderCode", "")
+                
+                print(f"Background Task: Đang xử lý tự động hủy đơn {order_code} (ID: {order_id})")
+                
+                # Cập nhật trạng thái đơn hàng sang 'cancelled'
+                update_result = await orders_collection.update_one(
+                    {"_id": order_id},
+                    {"$set": {
+                        "status": "cancelled",
+                        "cancelled_at": datetime.now(timezone.utc),
+                        "cancel_reason": "Tự động hủy: Đơn hàng hết hạn thanh toán sau 30 phút."
+                    }}
+                )
+                
+                if update_result.modified_count > 0:
+                    # Hoàn tồn kho sản phẩm (nếu có mặt hàng)
+                    items = order.get("items", [])
+                    if items:
+                        for item in items:
+                            pid = item.get("productId")
+                            qty = item.get("quantity", 0)
+                            if not pid or qty <= 0:
+                                continue
+                            
+                            p_query = get_id_query(pid)
+                            p_query["sellerId"] = seller_id
+                            product = await products_collection.find_one(p_query)
+                            if product:
+                                current_stock = product.get("stock", 0)
+                                new_stock = current_stock + qty
+                                
+                                await products_collection.update_one(
+                                    {"_id": product["_id"]},
+                                    {"$set": {"stock": new_stock}}
+                                )
+                                
+                                # Lưu nhật ký hoàn kho do hủy đơn tự động
+                                await transactions_collection.insert_one({
+                                    "userId": seller_id,
+                                    "productId": pid,
+                                    "productName": product.get("name", "Không tên"),
+                                    "type": "import",
+                                    "quantity": qty,
+                                    "stockAfter": new_stock,
+                                    "priceAtTime": product.get("price", 0.0),
+                                    "totalValue": qty * product.get("price", 0.0),
+                                    "timestamp": datetime.now(timezone.utc),
+                                    "note": f"Hoàn kho tự động: Hủy đơn quá hạn {order_code}"
+                                })
+                        
+                        # Xóa cache sản phẩm của shop
+                        await invalidate_products_cache(seller_id)
+                    
+                    # Xóa cache đơn hàng của shop
+                    await invalidate_orders_cache(seller_id)
+                    
+                    # Đồng bộ hiệu suất cửa hàng
+                    try:
+                        await sync_shop_overall_performance(seller_id)
+                    except Exception as perf_err:
+                        print(f"Lỗi đồng bộ hiệu suất trong auto-cancel: {perf_err}")
+                    
+                    # Gửi thông báo qua WebSocket đến shop của người bán
+                    await manager.broadcast_to_seller(seller_id, {
+                        "type": "order_cancelled",
+                        "orderId": str(order_id),
+                        "orderCode": order_code,
+                        "status": "cancelled",
+                        "is_auto": True
+                    })
+                    
+                    print(f"Background Task: Hủy thành công đơn hàng {order_code} và hoàn kho.")
+                    
+        except Exception as e:
+            print(f"Background Task Error: Lỗi trong auto_cancel_expired_orders: {e}")
+            
+        await asyncio.sleep(60)
+

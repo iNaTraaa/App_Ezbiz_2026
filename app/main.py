@@ -74,6 +74,12 @@ async def check_credit_on_startup():
     # Kiểm tra kết nối MongoDB và Redis
     await check_database_connections()
 
+    # Khởi chạy Background Task tự động hủy đơn quá hạn
+    import asyncio
+    from app.core.orders.router import auto_cancel_expired_orders
+    asyncio.create_task(auto_cancel_expired_orders())
+
+
     headers = {
         "x-api-key": BANK_API_KEY,
         "x-api-secret": BANK_API_SECRET,
