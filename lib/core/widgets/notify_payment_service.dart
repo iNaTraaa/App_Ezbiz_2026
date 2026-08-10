@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // Lớp này dùng để lắng nghe thông báo thanh toán
 class NotificationService {
@@ -94,10 +95,18 @@ class NotificationService {
       final String baseUrl = dotenv.env['baseUrl'] ?? '';
       final String url = '$baseUrl/confirm-payment';
 
+      // Lấy JWT Token đã lưu từ SharedPreferences
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? jwtToken = prefs.getString('user_token');
+
       final response = await http
           .post(
             Uri.parse(url),
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              if (jwtToken != null && jwtToken.isNotEmpty)
+                'Authorization': 'Bearer $jwtToken',
+            },
             body: jsonEncode({
               'order_code': orderCode.trim(),
               'seller_id': sellerId,

@@ -26,8 +26,6 @@ class PaymentQueueController extends GetxController {
   // Bản đồ lưu trữ thông tin giỏ hàng của từng đơn hàng đang chờ (dùng để hoàn kho khi hủy)
   final Map<String, List<CartItem>> _queueCartItems = {};
 
-  // Bộ định thời tự động quét và hủy các đơn hàng chờ quá hạn
-  Timer? _autoCancelTimer;
   StreamSubscription? _ordersSubscription;
   String? activePayingOrderId;
   
@@ -53,12 +51,12 @@ class PaymentQueueController extends GetxController {
 
     // Khởi tạo đồng bộ ban đầu
     _syncFromOrdersList(orderController.orders);
-    _startAutoCancelTimer();
   }
 
   void _syncFromOrdersList(List<OrderModel> list) {
     // Lưu lại danh sách ID đơn hàng chờ thanh toán trước khi cập nhật
     final oldPendingIds = pendingOrders.map((o) => o.id).toSet();
+    final oldPendingMap = {for (var o in pendingOrders) o.id: o};
 
     // Cập nhật pendingOrders
     final pending =
@@ -88,6 +86,23 @@ class PaymentQueueController extends GetxController {
 
     pendingOrders.assignAll(pending);
     pendingOrders.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    // Phát hiện các đơn hàng bị hủy tự động từ server
+    for (var order in list) {
+      if (order.status == 'cancelled' && order.id != null && oldPendingIds.contains(order.id)) {
+        final oldOrder = oldPendingMap[order.id];
+        final code = oldOrder?.orderCode ?? "";
+        _queueCartItems.remove(order.id);
+        
+        Get.snackbar(
+          "Đơn hàng tự động hủy",
+          "Đơn hàng $code đã tự động hủy do hết hạn thanh toán (30 phút) và đã được hoàn kho.",
+          backgroundColor: Colors.redAccent,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 5),
+        );
+      }
+    }
 
     // Cập nhật completedNotifications (10 đơn hoàn thành gần nhất)
     final completed = list.where((o) => o.status == 'completed').toList();
@@ -188,32 +203,9 @@ class PaymentQueueController extends GetxController {
 
   @override
   void onClose() {
-    _autoCancelTimer?.cancel();
     _ordersSubscription?.cancel();
     _audioPlayer.dispose();
     super.onClose();
-  }
-
-  // Khởi chạy bộ định thời tự động hủy đơn hết hạn (30 phút)
-  void _startAutoCancelTimer() {
-    _autoCancelTimer?.cancel();
-    _autoCancelTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
-      _checkAndAutoCancelOrders();
-    });
-  }
-
-  void _checkAndAutoCancelOrders() {
-    final now = DateTime.now();
-    final expiredOrders = pendingOrders.where((order) {
-      final difference = now.difference(order.createdAt);
-      return difference.inMinutes >= 30;
-    }).toList();
-
-    for (var order in expiredOrders) {
-      if (order.id != null) {
-        cancelOrder(order.id!, isAuto: true, orderCode: order.orderCode);
-      }
-    }
   }
 
   // Hủy đơn hàng và hoàn kho
