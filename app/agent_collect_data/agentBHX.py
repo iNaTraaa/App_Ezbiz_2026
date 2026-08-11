@@ -97,7 +97,7 @@ def get_market_prices_batch(product_list):    #Hàm nhận vào một danh sách
 
                 # Gọi Gemini qua API xah.io
                 response = client.chat.completions.create(
-                    model='levuphong2909/gemini-3.5-flash-high', 
+                    model='gemini-2.5-flash-lite', 
                     messages=[
                         {"role": "user", "content": prompt}
                     ],

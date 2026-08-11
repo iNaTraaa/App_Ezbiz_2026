@@ -1,6 +1,5 @@
-from google.cloud import bigquery
 from fastapi import APIRouter, BackgroundTasks, Depends
-from app.core.database import orders_collection, shop_dashboards_collection, shop_charts_collection, redis_client, transactions_collection
+from app.core.database import orders_collection, shop_dashboards_collection, shop_charts_collection, market_prices_collection, redis_client, transactions_collection
 from app.core.utils import get_seller_id
 from datetime import datetime, timedelta, timezone
 import json
@@ -169,23 +168,19 @@ async def trigger_workflow(background_tasks: BackgroundTasks):
 
 async def sync_shop_overall_performance(seller_id: str = None):
     try:
-        # Khởi tạo BigQuery Client
-        bq_client = bigquery.Client()
-
-        # Lấy giá thị trường hiện tại từ BigQuery
-        print("Đang đọc dữ liệu giá thị trường từ BigQuery...")
+        # Lấy giá thị trường hiện tại từ MongoDB
+        print("Đang đọc dữ liệu giá thị trường từ MongoDB...")
         market_prices = {}
         try:
-            market_query = """
-                SELECT original_query AS product_name, price 
-                FROM `hkd-ezbiz.ezbiz_data.market_prices`
-                QUALIFY ROW_NUMBER() OVER(PARTITION BY original_query ORDER BY fetched_at DESC) = 1
-            """
-            for row in bq_client.query(market_query):
-                market_prices[row.product_name] = row.price
-            print(f"Lấy thành công {len(market_prices)} sản phẩm từ BigQuery.")
-        except Exception as bq_err:
-            print(f"Lỗi khi đọc BigQuery (sẽ mặc định không so sánh giá): {str(bq_err)}")
+            cursor_m = market_prices_collection.find()
+            async for doc_m in cursor_m:
+                orig_q = doc_m.get("original_query")
+                price_val = doc_m.get("price")
+                if orig_q and price_val is not None:
+                    market_prices[orig_q] = price_val
+            print(f"Lấy thành công {len(market_prices)} sản phẩm từ MongoDB.")
+        except Exception as db_err:
+            print(f"Lỗi khi đọc giá thị trường từ MongoDB (sẽ mặc định không so sánh giá): {str(db_err)}")
 
         # Lấy đơn hàng hoàn thành từ MongoDB
         print("Đang đọc đơn hàng từ MongoDB...")
