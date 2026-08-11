@@ -3,7 +3,7 @@ from app.core.database import orders_collection, redis_client
 from app.core.utils import get_seller_id, get_id_query
 from app.core.websocket import manager
 import json
-from app.analysis.sync_shop_performance import sync_shop_overall_performance
+
 from pydantic import BaseModel
 from typing import List, Optional
 from app.core.database import products_collection, transactions_collection
@@ -15,9 +15,13 @@ router = APIRouter(prefix="/api/orders")
 async def invalidate_orders_cache(seller_id: str):
     try:
         await redis_client.delete(f"orders:{seller_id}")
-        print(f"Redis: Đã xóa cache đơn hàng cho Shop {seller_id}")
+        await redis_client.delete(f"shop_charts_all:{seller_id}")
+        for filt in ["Hôm nay", "7 ngày", "30 ngày", "Năm nay"]:
+            await redis_client.delete(f"revenue_chart:{seller_id}:{filt}")
+            await redis_client.delete(f"product_ranking:{seller_id}:{filt}")
+        print(f"Redis: Đã xóa cache đơn hàng và báo cáo phân tích cho Shop {seller_id}")
     except Exception as e:
-        print(f"Redis: Lỗi xóa cache đơn hàng: {e}")
+        print(f"Redis: Lỗi xóa cache đơn hàng/phân tích: {e}")
 
 class OrderItemSchema(BaseModel):
     productId: str
@@ -114,6 +118,7 @@ async def update_order_status(order_id: str, data: OrderStatusUpdate, background
     await invalidate_orders_cache(seller_id)
     
     # Đồng bộ hiệu suất cửa hàng trong background
+    from app.analysis.sync_shop_performance import sync_shop_overall_performance
     background_tasks.add_task(sync_shop_overall_performance, seller_id)
     
     # Gửi tin nhắn qua WebSocket
@@ -135,6 +140,7 @@ async def delete_order(order_id: str, background_tasks: BackgroundTasks, seller_
     await invalidate_orders_cache(seller_id)
     
     # Đồng bộ hiệu suất cửa hàng trong background
+    from app.analysis.sync_shop_performance import sync_shop_overall_performance
     background_tasks.add_task(sync_shop_overall_performance, seller_id)
     
     # Gửi tin nhắn qua WebSocket
@@ -244,6 +250,7 @@ async def auto_cancel_expired_orders():
                     
                     # Đồng bộ hiệu suất cửa hàng
                     try:
+                        from app.analysis.sync_shop_performance import sync_shop_overall_performance
                         await sync_shop_overall_performance(seller_id)
                     except Exception as perf_err:
                         print(f"Lỗi đồng bộ hiệu suất trong auto-cancel: {perf_err}")

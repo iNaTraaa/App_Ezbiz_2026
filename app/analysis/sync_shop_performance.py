@@ -1,10 +1,167 @@
 from google.cloud import bigquery
-from fastapi import APIRouter, BackgroundTasks
-from app.core.database import orders_collection, shop_dashboards_collection
+from fastapi import APIRouter, BackgroundTasks, Depends
+from app.core.database import orders_collection, shop_dashboards_collection, shop_charts_collection, redis_client, transactions_collection
+from app.core.utils import get_seller_id
 from datetime import datetime, timedelta, timezone
+import json
 
 router = APIRouter()
 
+@router.get("/analysis/shop-performance")
+async def get_shop_performance(seller_id: str = Depends(get_seller_id)):
+    cache_key = f"shop_performance:{seller_id}"
+    try:
+        cached = await redis_client.get(cache_key)
+        if cached:
+            print(f"Redis: Lấy hiệu suất cửa hàng từ cache cho Shop {seller_id}")
+            return json.loads(cached)
+    except Exception as e:
+        print(f"Redis: Lỗi đọc cache shop_performance: {e}")
+
+    doc = await shop_dashboards_collection.find_one({"_id": seller_id})
+    if not doc:
+        default_data = {
+            "shop_id": seller_id,
+            "doanh_thu_hom_nay": 0,
+            "doanh_thu_tuan_nay": 0,
+            "doanh_thu_thang_nay": 0,
+            "doanh_thu_nam_nay": 0,
+            "san_luong_hom_nay": 0,
+            "san_luong_tuan_nay": 0,
+            "san_luong_thang_nay": 0,
+            "san_luong_nam_nay": 0,
+            "growth_revenue_1d_percent": 0.0,
+            "growth_revenue_7d_percent": 0.0,
+            "growth_revenue_30d_percent": 0.0,
+            "growth_revenue_365d_percent": 0.0,
+            "growth_volume_1d_percent": 0.0,
+            "growth_volume_7d_percent": 0.0,
+            "growth_volume_30d_percent": 0.0,
+            "growth_volume_365d_percent": 0.0,
+            "store_price_vs_market_percent": 0.0
+        }
+        return default_data
+    
+    doc["id"] = str(doc["_id"])
+    doc.pop("_id", None)
+    if isinstance(doc.get("updated_at"), datetime):
+        doc["updated_at"] = doc["updated_at"].isoformat()
+
+    try:
+        await redis_client.set(cache_key, json.dumps(doc), ex=3600)
+        print(f"Redis: Đã ghi cache shop_performance cho Shop {seller_id}")
+    except Exception as e:
+        print(f"Redis: Lỗi ghi cache shop_performance: {e}")
+
+    return doc
+
+# Endpoint biểu đồ doanh thu
+@router.get("/analysis/revenue-chart")
+async def get_revenue_chart(filter: str = "30 ngày", seller_id: str = Depends(get_seller_id)):
+    cache_key = f"revenue_chart:{seller_id}:{filter}"
+    try:
+        cached = await redis_client.get(cache_key)
+        if cached:
+            print(f"Redis: Lấy revenue-chart từ cache: {filter}")
+            return json.loads(cached)
+    except Exception as e:
+        print(f"Redis error: {e}")
+
+    doc = await shop_charts_collection.find_one({"_id": seller_id})
+    if not doc or "revenue_charts" not in doc:
+        results = []
+    else:
+        results = doc["revenue_charts"].get(filter, [])
+
+    try:
+        await redis_client.set(cache_key, json.dumps(results), ex=300)
+    except Exception as e:
+        print(f"Redis error: {e}")
+
+    return results
+
+# Endpoint biểu đồ tồn kho
+@router.get("/analysis/inventory-chart")
+async def get_inventory_chart(filter: str = "30 ngày", seller_id: str = Depends(get_seller_id)):
+    cache_key = f"inventory_chart:{seller_id}:{filter}"
+    try:
+        cached = await redis_client.get(cache_key)
+        if cached:
+            print(f"Redis: Lấy inventory-chart từ cache: {filter}")
+            return json.loads(cached)
+    except Exception as e:
+        print(f"Redis error: {e}")
+
+    doc = await shop_charts_collection.find_one({"_id": seller_id})
+    if not doc or "inventory_charts" not in doc:
+        response_data = {"import": [], "export": []}
+    else:
+        response_data = doc["inventory_charts"].get(filter, {"import": [], "export": []})
+
+    try:
+        await redis_client.set(cache_key, json.dumps(response_data), ex=300)
+    except Exception as e:
+        print(f"Redis error: {e}")
+
+    return response_data
+
+# Endpoint biểu đồ xếp hạng sản phẩm 
+@router.get("/analysis/product-ranking")
+async def get_product_ranking(filter: str = "30 ngày", seller_id: str = Depends(get_seller_id)):
+    cache_key = f"product_ranking:{seller_id}:{filter}"
+    try:
+        cached = await redis_client.get(cache_key)
+        if cached:
+            print(f"Redis: Lấy product-ranking từ cache: {filter}")
+            return json.loads(cached)
+    except Exception as e:
+        print(f"Redis error: {e}")
+
+    doc = await shop_charts_collection.find_one({"_id": seller_id})
+    if not doc or "product_rankings" not in doc:
+        results = []
+    else:
+        results = doc["product_rankings"].get(filter, [])
+
+    try:
+        await redis_client.set(cache_key, json.dumps(results), ex=300)
+    except Exception as e:
+        print(f"Redis error: {e}")
+
+# Endpoint lấy toàn bộ dữ liệu biểu đồ phân tích
+@router.get("/analysis/shop-charts")
+async def get_shop_charts(seller_id: str = Depends(get_seller_id)):
+    cache_key = f"shop_charts_all:{seller_id}"
+    try:
+        cached = await redis_client.get(cache_key)
+        if cached:
+            print(f"Redis: Lấy shop-charts từ cache cho Shop {seller_id}")
+            return json.loads(cached)
+    except Exception as e:
+        print(f"Redis error: {e}")
+
+    doc = await shop_charts_collection.find_one({"_id": seller_id})
+    if not doc:
+        response_data = {
+            "revenue_charts": {},
+            "inventory_charts": {},
+            "product_rankings": {}
+        }
+    else:
+        response_data = {
+            "revenue_charts": doc.get("revenue_charts", {}),
+            "inventory_charts": doc.get("inventory_charts", {}),
+            "product_rankings": doc.get("product_rankings", {})
+        }
+
+    try:
+        await redis_client.set(cache_key, json.dumps(response_data), ex=300)
+    except Exception as e:
+        print(f"Redis error: {e}")
+
+    return response_data
+
+# Endpoint năng xuất cửa hàng 
 @router.post("/analysis/sync-shop-performance")
 async def trigger_workflow(background_tasks: BackgroundTasks):
     background_tasks.add_task(sync_shop_overall_performance)
@@ -50,6 +207,9 @@ async def sync_shop_overall_performance(seller_id: str = None):
             if seller_id_key not in orders_by_seller:
                 orders_by_seller[seller_id_key] = []
             orders_by_seller[seller_id_key].append(doc)
+
+        if seller_id and seller_id not in orders_by_seller:
+            orders_by_seller[seller_id] = []
 
         # Múi giờ Việt Nam GMT+7 để đối chiếu chính xác ngày bán hàng
         tz = timezone(timedelta(hours=7))
@@ -151,6 +311,134 @@ async def sync_shop_overall_performance(seller_id: str = None):
             if equivalent_market_value > 0:
                 store_price_vs_market = round(((actual_shop_revenue - equivalent_market_value) / equivalent_market_value) * 100, 2)
 
+            # Lọc và gom nhóm dữ liệu biểu đồ phân tích trực tiếp dưới Database
+            revenue_charts = {}
+            inventory_charts = {}
+            product_rankings = {}
+            
+            for filt in ["Hôm nay", "7 ngày", "30 ngày", "Năm nay"]:
+                # 1. Biểu đồ doanh thu
+                match_query = {"sellerId": s_id, "status": "completed"}
+                if filt == "Hôm nay":
+                    start_date_rev = datetime(now_local.year, now_local.month, now_local.day, tzinfo=tz)
+                    group_format = "%H:00"
+                elif filt == "7 ngày":
+                    start_date_rev = datetime(now_local.year, now_local.month, now_local.day, tzinfo=tz) - timedelta(days=6)
+                    group_format = "%d/%m"
+                elif filt == "Năm nay":
+                    start_date_rev = datetime(now_local.year, 1, 1, tzinfo=tz)
+                    group_format = "Tháng %m"
+                else:  # "30 ngày"
+                    start_date_rev = datetime(now_local.year, now_local.month, now_local.day, tzinfo=tz) - timedelta(days=29)
+                    group_format = "%d/%m"
+                
+                match_query["createdAt"] = {"$gte": start_date_rev}
+                pipeline_rev = [
+                    {"$match": match_query},
+                    {
+                        "$group": {
+                            "_id": {
+                                "$dateToString": {
+                                    "format": group_format,
+                                    "date": "$createdAt",
+                                    "timezone": "+07:00"
+                                }
+                            },
+                            "revenue": {"$sum": "$totalAmount"}
+                        }
+                    },
+                    {"$project": {"label": "$_id", "value": "$revenue", "_id": 0}},
+                    {"$sort": {"label": 1}}
+                ]
+                cursor_rev = orders_collection.aggregate(pipeline_rev)
+                revenue_charts[filt] = await cursor_rev.to_list(length=1000)
+
+                # 2. Biểu đồ Nhập xuất kho
+                match_query_inv = {"userId": s_id}
+                if filt == "Hôm nay":
+                    start_date_inv = datetime(now_local.year, now_local.month, now_local.day, tzinfo=tz)
+                    group_format_inv = "%H:00"
+                elif filt == "7 ngày":
+                    start_date_inv = datetime(now_local.year, now_local.month, now_local.day, tzinfo=tz) - timedelta(days=6)
+                    group_format_inv = "%d/%m"
+                elif filt == "Năm nay":
+                    start_date_inv = datetime(now_local.year, 1, 1, tzinfo=tz)
+                    group_format_inv = "Tháng %m"
+                else:  # "30 ngày"
+                    start_date_inv = datetime(now_local.year, now_local.month, now_local.day, tzinfo=tz) - timedelta(days=29)
+                    group_format_inv = "%d/%m"
+                    
+                match_query_inv["timestamp"] = {"$gte": start_date_inv}
+                pipeline_inv = [
+                    {"$match": match_query_inv},
+                    {
+                        "$group": {
+                            "_id": {
+                                "label": {
+                                    "$dateToString": {
+                                        "format": group_format_inv,
+                                        "date": "$timestamp",
+                                        "timezone": "+07:00"
+                                    }
+                                },
+                                "type": "$type"
+                            },
+                            "totalValue": {"$sum": "$totalValue"}
+                        }
+                    },
+                    {
+                        "$project": {
+                            "label": "$_id.label",
+                            "type": "$_id.type",
+                            "value": "$totalValue",
+                            "_id": 0
+                        }
+                    },
+                    {"$sort": {"label": 1}}
+                ]
+                cursor_inv = transactions_collection.aggregate(pipeline_inv)
+                results_inv = await cursor_inv.to_list(length=1000)
+                import_list = []
+                export_list = []
+                for item in results_inv:
+                    t_type = item.get("type", "import")
+                    chart_item = {"label": item.get("label"), "value": item.get("value", 0.0)}
+                    if t_type == "import":
+                        import_list.append(chart_item)
+                    else:
+                        export_list.append(chart_item)
+                inventory_charts[filt] = {
+                    "import": import_list,
+                    "export": export_list
+                }
+
+                # 3. Bảng xếp hạng sản phẩm bán chạy nhất
+                pipeline_rank = [
+                    {"$match": match_query},
+                    {"$unwind": "$items"},
+                    {
+                        "$group": {
+                            "_id": "$items.productId",
+                            "productName": {"$first": "$items.productName"},
+                            "totalQty": {"$sum": "$items.quantity"},
+                            "totalRevenue": {"$sum": {"$multiply": ["$items.quantity", "$items.price"]}}
+                        }
+                    },
+                    {
+                        "$project": {
+                            "productId": "$_id",
+                            "productName": 1,
+                            "totalQty": 1,
+                            "totalRevenue": 1,
+                            "_id": 0
+                        }
+                    },
+                    {"$sort": {"totalRevenue": -1}},
+                    {"$limit": 10}
+                ]
+                cursor_rank = orders_collection.aggregate(pipeline_rank)
+                product_rankings[filt] = await cursor_rank.to_list(length=100)
+
             doc_data = {
                 "shop_id": s_id,
                 
@@ -183,12 +471,40 @@ async def sync_shop_overall_performance(seller_id: str = None):
                 "updated_at": datetime.now(timezone.utc)
             }
 
+            charts_data = {
+                "shop_id": s_id,
+                "revenue_charts": revenue_charts,
+                "inventory_charts": inventory_charts,
+                "product_rankings": product_rankings,
+                "updated_at": datetime.now(timezone.utc)
+            }
+
             # Lưu vào MongoDB collection shop_dashboards
             await shop_dashboards_collection.update_one(
                 {"_id": s_id},
                 {"$set": doc_data},
                 upsert=True
             )
+
+            # Lưu vào MongoDB collection shop_charts
+            await shop_charts_collection.update_one(
+                {"_id": s_id},
+                {"$set": charts_data},
+                upsert=True
+            )
+            
+            # Xóa cache Redis của shop tương ứng
+            try:
+                await redis_client.delete(f"shop_performance:{s_id}")
+                await redis_client.delete(f"shop_charts_all:{s_id}")
+                for filt in ["Hôm nay", "7 ngày", "30 ngày", "Năm nay"]:
+                    await redis_client.delete(f"revenue_chart:{s_id}:{filt}")
+                    await redis_client.delete(f"inventory_chart:{s_id}:{filt}")
+                    await redis_client.delete(f"product_ranking:{s_id}:{filt}")
+                print(f"Redis: Đã xóa cache shop_performance và charts cho Shop {s_id}")
+            except Exception as cache_err:
+                print(f"Redis: Lỗi xóa cache shop_performance: {cache_err}")
+                
             total_synced += 1
 
         print(f"Đã cập nhật thành công dữ liệu {total_synced} shop từ MongoDB lên shop_dashboards!")

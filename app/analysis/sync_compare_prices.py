@@ -1,9 +1,40 @@
 from google.cloud import bigquery
-from fastapi import APIRouter, BackgroundTasks
-from app.core.database import orders_collection, product_compare_prices_collection
+from fastapi import APIRouter, BackgroundTasks, Depends
+from app.core.database import orders_collection, product_compare_prices_collection, redis_client
+from app.core.utils import get_seller_id
 from datetime import datetime, timedelta, timezone
+import json
 
 router = APIRouter()
+
+@router.get("/analysis/compare-prices")
+async def get_compare_prices(seller_id: str = Depends(get_seller_id)):
+    cache_key = "compare_prices"
+    try:
+        cached = await redis_client.get(cache_key)
+        if cached:
+            print("Redis: Lấy danh sách so sánh giá từ cache")
+            return json.loads(cached)
+    except Exception as e:
+        print(f"Redis: Lỗi đọc cache compare_prices: {e}")
+
+    cursor = product_compare_prices_collection.find()
+    results = await cursor.to_list(length=10000)
+    items = []
+    for doc in results:
+        doc["id"] = str(doc["_id"])
+        doc.pop("_id", None)
+        if isinstance(doc.get("updated_at"), datetime):
+            doc["updated_at"] = doc["updated_at"].isoformat()
+        items.append(doc)
+
+    try:
+        await redis_client.set(cache_key, json.dumps(items), ex=3600)
+        print("Redis: Đã ghi cache compare_prices")
+    except Exception as e:
+        print(f"Redis: Lỗi ghi cache compare_prices: {e}")
+
+    return items
 
 @router.post("/analysis/sync-compare-prices")
 async def trigger_workflow(background_tasks: BackgroundTasks):
@@ -229,6 +260,13 @@ async def sync_all_pricing_data():
         )
         if delete_result.deleted_count > 0:
             print(f"Đã xóa {delete_result.deleted_count} tài liệu giá cũ không còn phù hợp khỏi MongoDB.")
+
+        # Xóa cache Redis so sánh giá
+        try:
+            await redis_client.delete("compare_prices")
+            print("Redis: Đã xóa cache compare_prices")
+        except Exception as cache_err:
+            print(f"Redis: Lỗi xóa cache compare_prices: {cache_err}")
 
         print("Đã hoàn tất đồng bộ phân tích và so sánh giá.")
         
