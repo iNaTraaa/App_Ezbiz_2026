@@ -2,9 +2,7 @@ import 'package:ezbiz/modules/analysis/views/product_ranking_page.dart';
 import 'package:ezbiz/modules/analysis/views/import_export_chart_page.dart';
 import 'package:ezbiz/modules/analysis/views/revenue_page.dart';
 import 'package:ezbiz/modules/analysis/views/overview_analytics_page.dart';
-import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
-import 'package:ezbiz/modules/import_export/controllers/transaction_controller.dart';
-import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
+import 'package:ezbiz/modules/analysis/controllers/analytics_main_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -16,26 +14,16 @@ class AnalyticsMainPage extends StatefulWidget {
 }
 
 class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
-  String _filter = "Hôm nay";
-
-  // Khởi tạo (Nếu đã có thì lấy (find), nếu chưa có thì nạp (put))
-  late final OrderHistoryController orderController;
+  late final AnalyticsMainController analyticsController;
 
   @override
   void initState() {
     super.initState();
-    if (Get.isRegistered<OrderHistoryController>()) {
-      orderController = Get.find<OrderHistoryController>();
+    if (Get.isRegistered<AnalyticsMainController>()) {
+      analyticsController = Get.find<AnalyticsMainController>();
     } else {
-      orderController = Get.put(OrderHistoryController());
+      analyticsController = Get.put(AnalyticsMainController());
     }
-    // Chạy đồng bộ filter ngay khi khởi tạo
-    _syncOrderFilter(_filter);
-  }
-
-  // Hàm đồng bộ filter sang OrderHistoryController
-  void _syncOrderFilter(String filterName) {
-    orderController.selectedFilter.value = filterName;
   }
 
   @override
@@ -71,34 +59,59 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
           Expanded(
             child: TabBarView(
               children: [
-                // 1. Tổng quan
-                Obx(() => OverviewAnalyticsPage(
-                      orders: orderController.orders.toList(),
-                      filter: _filter,
-                    )),
+                // Tổng quan
+                Obx(() {
+                  return OverviewAnalyticsPage(
+                    orders: analyticsController.revenueOrders.toList(),
+                    filter: analyticsController.selectedFilter.value,
+                    isLoading: analyticsController.isLoading.value,
+                  );
+                }),
 
-                // 2. Dùng cho InventoryTransaction (Dữ liệu Kho)
-                StreamBuilder<List<InventoryTransaction>>(
-                  stream: TransactionController().transactionHistory,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.hasError) {
-                      return const Center(child: Text("Lỗi dữ liệu kho"));
-                    }
+                // Nhập Xuất
+                Obx(() {
+                  if (analyticsController.isLoading.value &&
+                      analyticsController.inventoryTransactions.isEmpty) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF2211C2),
+                      ),
+                    );
+                  }
+                  return ImportExportChartPage(
+                    data: analyticsController.inventoryTransactions.toList(),
+                  );
+                }),
 
-                    final filteredInventory = _applyFilter(snapshot.data ?? []);
-                    return ImportExportChartPage(data: filteredInventory);
-                  },
-                ),
+                // Doanh thu
+                Obx(() {
+                  if (analyticsController.isLoading.value &&
+                      analyticsController.revenueOrders.isEmpty) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF2211C2),
+                      ),
+                    );
+                  }
+                  return RevenuePage(
+                    data: analyticsController.revenueOrders.toList(),
+                  );
+                }),
 
-                // 3. Doanh thu (Dữ liệu Đơn hàng)
-                Obx(() => RevenuePage(data: orderController.filteredOrders)),
-
-                // 4. Sản phẩm (Dữ liệu Đơn hàng )
-                Obx(() =>
-                    ProductRankingPage(data: orderController.filteredOrders)),
+                // Sản phẩm
+                Obx(() {
+                  if (analyticsController.isLoading.value &&
+                      analyticsController.rankedOrders.isEmpty) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF2211C2),
+                      ),
+                    );
+                  }
+                  return ProductRankingPage(
+                    data: analyticsController.rankedOrders.toList(),
+                  );
+                }),
               ],
             ),
           ),
@@ -108,66 +121,35 @@ class _AnalyticsMainPageState extends State<AnalyticsMainPage> {
   }
 
   Widget _buildQuickFilter() {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      color: Colors.white,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: ["Hôm nay", "7 ngày", "30 ngày", "Năm nay"].map((f) {
-          bool isSelected = _filter == f;
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: ChoiceChip(
-              label: Text(f,
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: isSelected ? Colors.white : Colors.black87)),
-              selected: isSelected,
-              selectedColor: const Color(0xFF2211C2),
-              backgroundColor: const Color(0xFFF1F4F8),
-              onSelected: (val) {
-                if (val) {
-                  setState(() {
-                    _filter = f;
-                    _syncOrderFilter(
-                        f); // Cập nhật filter cho Controller đơn hàng
-                  });
-                }
-              },
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  // Logic lọc dành riêng cho nhâp xuất kho hàng
-  List<InventoryTransaction> _applyFilter(List<InventoryTransaction> list) {
-    DateTime now = DateTime.now();
-    DateTime today = DateTime(now.year, now.month, now.day);
-
-    if (_filter == "Hôm nay") {
-      return list
-          .where((t) =>
-              t.timestamp.isAfter(today) || t.timestamp.isAtSameMomentAs(today))
-          .toList();
-    } else if (_filter == "7 ngày") {
-      return list
-          .where((t) => now.difference(t.timestamp).inDays <= 7)
-          .toList();
-    } else if (_filter == "30 ngày") {
-      return list
-          .where((t) => now.difference(t.timestamp).inDays <= 30)
-          .toList();
-    } else if (_filter == "Năm nay") {
-      DateTime yearStart = DateTime(now.year, 1, 1);
-      return list
-          .where((t) =>
-              t.timestamp.isAfter(yearStart) ||
-              t.timestamp.isAtSameMomentAs(yearStart))
-          .toList();
-    }
-
-    return list;
+    return Obx(() {
+      final currentFilter = analyticsController.selectedFilter.value;
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        color: Colors.white,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: ["Hôm nay", "7 ngày", "30 ngày", "Năm nay"].map((f) {
+            bool isSelected = currentFilter == f;
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: ChoiceChip(
+                label: Text(f,
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: isSelected ? Colors.white : Colors.black87)),
+                selected: isSelected,
+                selectedColor: const Color(0xFF2211C2),
+                backgroundColor: const Color(0xFFF1F4F8),
+                onSelected: (val) {
+                  if (val) {
+                    analyticsController.changeFilter(f);
+                  }
+                },
+              ),
+            );
+          }).toList(),
+        ),
+      );
+    });
   }
 }

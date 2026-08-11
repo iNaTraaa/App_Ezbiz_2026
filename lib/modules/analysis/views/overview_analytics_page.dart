@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/core/constants/app_config.dart';
 import 'package:ezbiz/modules/analysis/views/revenue_page.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:ezbiz/modules/analysis/services/analysis_service.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/analysis/models/product_compare_price_model.dart';
 import 'package:ezbiz/modules/analysis/views/all_price_recommendations_page.dart';
 import 'package:ezbiz/modules/analysis/widgets/product_compare_card.dart';
@@ -16,11 +16,13 @@ import 'package:get/get.dart';
 class OverviewAnalyticsPage extends StatefulWidget {
   final List<OrderModel> orders;
   final String filter;
+  final bool? isLoading;
 
   const OverviewAnalyticsPage({
     super.key,
     required this.orders,
     required this.filter,
+    this.isLoading,
   });
 
   @override
@@ -33,10 +35,54 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
   String? _ezbizAdvice;
   bool _isLoadingAdvice = false;
 
+  Map<String, dynamic>? _shopPerformanceData;
+  bool _isLoadingPerformance = true;
+
   @override
   void initState() {
     super.initState();
+    _loadPerformanceData();
     _fetchEzbizAdvice();
+  }
+
+  Future<void> _loadPerformanceData() async {
+    // Đọc dữ liệu từ cache trước
+    final cachedData = await AnalysisService.getShopPerformanceCache();
+    if (cachedData != null && mounted) {
+      setState(() {
+        _shopPerformanceData = cachedData;
+        _isLoadingPerformance = false;
+      });
+    }
+
+    // Tải dữ liệu mới từ API
+    final serverData = await AnalysisService.getShopPerformance();
+    if (serverData != null) {
+      final bool isDifferent = cachedData == null || jsonEncode(cachedData) != jsonEncode(serverData);
+      
+      if (isDifferent) {
+        // Lưu dữ liệu mới vào cache
+        await AnalysisService.saveShopPerformanceCache(serverData);
+        if (mounted) {
+          setState(() {
+            _shopPerformanceData = serverData;
+            _isLoadingPerformance = false;
+          });
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _isLoadingPerformance = false;
+          });
+        }
+      }
+    } else {
+      if (mounted) {
+        setState(() {
+          _isLoadingPerformance = false;
+        });
+      }
+    }
   }
 
   Future<void> _fetchEzbizAdvice() async {
@@ -56,9 +102,11 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['status'] == 'success' && data['advice'] != null) {
-          setState(() {
-            _ezbizAdvice = data['advice'] as String;
-          });
+          if (mounted) {
+            setState(() {
+              _ezbizAdvice = data['advice'] as String;
+            });
+          }
         }
       } else {
         debugPrint("Failed to fetch EZBIZ advice: ${response.statusCode} - ${response.body}");
@@ -125,54 +173,50 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
   @override
   Widget build(BuildContext context) {
     final currencyFormat = NumberFormat.currency(locale: 'vi_VN', symbol: '₫');
-    final String? uid = FirebaseAuth.instance.currentUser?.uid;
+    final String? uid = Get.find<AuthController>().currentUser.value?.id;
 
     if (uid == null) {
       final metrics = _calculateMetrics();
-      return _buildContent(context, metrics, null, currencyFormat);
+      return _buildContent(context, metrics, null, currencyFormat, isLoading: false);
     }
 
-    return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('shop_dashboards')
-          .doc(uid)
-          .snapshots(),
-      builder: (context, snapshot) {
-        final localMetrics = _calculateMetrics();
+    final localMetrics = _calculateMetrics();
 
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          // Render using local calculations to avoid flashing a blank screen
-          return _buildContent(context, localMetrics, null, currencyFormat);
-        }
+    // Xác định xem có cần hiển thị hiệu ứng shimmer loading không
+    final bool showLoading = widget.isLoading ?? (_shopPerformanceData == null && _isLoadingPerformance);
 
-        if (snapshot.hasError || !snapshot.hasData || !snapshot.data!.exists) {
-          return _buildContent(context, localMetrics, null, currencyFormat);
-        }
+    // Nếu chưa có dữ liệu và đang tải -> Hiển thị Shimmer
+    if (_shopPerformanceData == null && showLoading) {
+      return _buildContent(context, localMetrics, null, currencyFormat, isLoading: true);
+    }
 
-        final data = snapshot.data!.data() as Map<String, dynamic>;
-        final metrics = _mapDashboardDataToMetrics(data);
+    // Nếu không có dữ liệu (kể cả sau khi tải xong hoặc lỗi) -> Dùng localMetrics
+    if (_shopPerformanceData == null) {
+      return _buildContent(context, localMetrics, null, currencyFormat, isLoading: false);
+    }
 
-        return _buildContent(context, metrics, data, currencyFormat);
-      },
-    );
+    // Đã có dữ liệu từ cache hoặc server
+    final metrics = _mapDashboardDataToMetrics(_shopPerformanceData!);
+    return _buildContent(context, metrics, _shopPerformanceData, currencyFormat, isLoading: showLoading);
   }
 
   Widget _buildContent(
     BuildContext context,
     Map<String, dynamic> metrics,
     Map<String, dynamic>? rawData,
-    NumberFormat currencyFormat,
-  ) {
+    NumberFormat currencyFormat, {
+    bool isLoading = false,
+  }) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildHealthCard(metrics),
+          _buildHealthCard(metrics, isLoading: isLoading),
           const SizedBox(height: 20),
-          _buildKPISection(metrics, currencyFormat),
+          _buildKPISection(metrics, currencyFormat, isLoading: isLoading),
           const SizedBox(height: 24),
-          _buildComparisonSection(metrics, currencyFormat, rawData),
+          _buildComparisonSection(metrics, currencyFormat, rawData, isLoading: isLoading),
           const SizedBox(height: 24),
           _buildMarketComparison(metrics, currencyFormat, rawData),
           const SizedBox(height: 24),
@@ -236,7 +280,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
     };
   }
 
-  Widget _buildHealthCard(Map<String, dynamic> metrics) {
+  Widget _buildHealthCard(Map<String, dynamic> metrics, {bool isLoading = false}) {
     final double growth = metrics['growthRate'] ?? 0.0;
     String status = "Ổn định";
     Color color = Colors.blue;
@@ -264,14 +308,16 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [color.withOpacity(0.8), color],
+            colors: isLoading
+                ? [Colors.grey.shade300, Colors.grey.shade400]
+                : [color.withOpacity(0.8), color],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: color.withOpacity(0.3),
+              color: isLoading ? Colors.grey.withOpacity(0.2) : color.withOpacity(0.3),
               blurRadius: 10,
               offset: const Offset(0, 5),
             ),
@@ -285,7 +331,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
                 color: Colors.white.withOpacity(0.2),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: Colors.white, size: 30),
+              child: Icon(isLoading ? Icons.hourglass_empty : icon, color: Colors.white, size: 30),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -296,41 +342,49 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
                     "Tình trạng kinh doanh",
                     style: TextStyle(color: Colors.white70, fontSize: 14),
                   ),
-                  Text(
-                    status,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  isLoading
+                      ? const Padding(
+                          padding: EdgeInsets.only(top: 4),
+                          child: ShimmerPlaceholder(width: 120, height: 20, borderRadius: 4),
+                        )
+                      : Text(
+                          status,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                 ],
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  "${growth >= 0 ? '+' : ''}${growth.toStringAsFixed(1)}%",
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+            if (isLoading)
+              const ShimmerPlaceholder(width: 50, height: 20, borderRadius: 4)
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    "${growth >= 0 ? '+' : ''}${growth.toStringAsFixed(1)}%",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const Text(
-                  "so với trước",
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-            ),
+                  const Text(
+                    "so với trước",
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildKPISection(Map<String, dynamic> metrics, NumberFormat format) {
+  Widget _buildKPISection(Map<String, dynamic> metrics, NumberFormat format, {bool isLoading = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -347,6 +401,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
                 format.format(metrics['currentRevenue'] ?? 0.0),
                 Icons.payments_outlined,
                 const Color(0xFF2211C2),
+                isLoading: isLoading,
               ),
             ),
             const SizedBox(width: 12),
@@ -356,6 +411,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
                 "${metrics['currentOrderCount'] ?? 0}",
                 Icons.shopping_bag_outlined,
                 const Color(0xFFFF8C00),
+                isLoading: isLoading,
               ),
             ),
           ],
@@ -364,7 +420,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
     );
   }
 
-  Widget _buildKPICard(String title, String value, IconData icon, Color color) {
+  Widget _buildKPICard(String title, String value, IconData icon, Color color, {bool isLoading = false}) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -389,24 +445,29 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
             style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
           ),
           const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
-              ),
-            ),
-          ),
+          isLoading
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 4),
+                  child: ShimmerPlaceholder(width: 80, height: 16),
+                )
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ),
         ],
       ),
     );
   }
 
   Widget _buildComparisonSection(Map<String, dynamic> metrics,
-      NumberFormat format, Map<String, dynamic>? rawData) {
+      NumberFormat format, Map<String, dynamic>? rawData, {bool isLoading = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -429,6 +490,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
                 (metrics['prevRevenue'] as num?)?.toDouble() ?? 0.0,
                 (metrics['currentRevenue'] as num?)?.toDouble() ?? 0.0,
                 format,
+                isLoading: isLoading,
               ),
               const Divider(height: 32),
               _buildComparisonRow(
@@ -436,6 +498,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
                 (metrics['lastYearRevenue'] as num?)?.toDouble() ?? 0.0,
                 (metrics['currentRevenue'] as num?)?.toDouble() ?? 0.0,
                 format,
+                isLoading: isLoading,
               ),
             ],
           ),
@@ -446,7 +509,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
 
   Widget _buildComparisonRow(
       String label, double prev, double current, NumberFormat format,
-      {double? percentOverride}) {
+      {double? percentOverride, bool isLoading = false}) {
     final double diff = current - prev;
     final double percent = percentOverride ??
         (prev == 0 ? (current > 0 ? 100.0 : 0.0) : (diff / prev) * 100);
@@ -458,13 +521,15 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
           children: [
             Text(label,
                 style: const TextStyle(color: Colors.grey, fontSize: 14)),
-            Text(
-              "${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(1)}%",
-              style: TextStyle(
-                color: percent >= 0 ? Colors.green : Colors.red,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            isLoading
+                ? const ShimmerPlaceholder(width: 40, height: 14)
+                : Text(
+                    "${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(1)}%",
+                    style: TextStyle(
+                      color: percent >= 0 ? Colors.green : Colors.red,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
           ],
         ),
         const SizedBox(height: 8),
@@ -475,13 +540,15 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(format.format(prev),
-                      style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                  isLoading
+                      ? const ShimmerPlaceholder(width: 60, height: 12)
+                      : Text(format.format(prev),
+                          style: const TextStyle(fontSize: 13, color: Colors.grey)),
                   const SizedBox(height: 4),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: LinearProgressIndicator(
-                      value: 1.0,
+                      value: isLoading ? null : 1.0,
                       backgroundColor: Colors.grey.shade200,
                       color: Colors.grey.shade400,
                       minHeight: 8,
@@ -496,18 +563,22 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(format.format(current),
-                      style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2211C2))),
+                  isLoading
+                      ? const ShimmerPlaceholder(width: 80, height: 12)
+                      : Text(format.format(current),
+                          style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF2211C2))),
                   const SizedBox(height: 4),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: LinearProgressIndicator(
-                      value: current >= prev
-                          ? 1.0
-                          : (prev == 0 ? 0.0 : current / prev),
+                      value: isLoading
+                          ? null
+                          : (current >= prev
+                              ? 1.0
+                              : (prev == 0 ? 0.0 : current / prev)),
                       backgroundColor: Colors.grey.shade200,
                       color: const Color(0xFF2211C2),
                       minHeight: 8,
@@ -869,10 +940,8 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeInOut,
           child: _isPriceComparisonExpanded
-              ? StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('product_compare_prices')
-                      .snapshots(),
+              ? FutureBuilder<List<ProductComparePriceModel>>(
+                  future: AnalysisService.getComparePrices(),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(
@@ -883,7 +952,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
                       );
                     }
 
-                    if (snapshot.hasError) {
+                    if (snapshot.hasError || !snapshot.hasData) {
                       return Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -900,12 +969,7 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
                       );
                     }
 
-                    final docs = snapshot.data?.docs ?? [];
-                    final List<ProductComparePriceModel> validProducts = docs
-                        .map((doc) => ProductComparePriceModel.fromMap(
-                              doc.data() as Map<String, dynamic>,
-                              doc.id,
-                            ))
+                    final List<ProductComparePriceModel> validProducts = snapshot.data!
                         .where((p) => p.action.toUpperCase() != 'SET_NEW')
                         .toList();
 
@@ -992,6 +1056,66 @@ class _OverviewAnalyticsPageState extends State<OverviewAnalyticsPage> {
               : const SizedBox.shrink(),
         ),
       ],
+    );
+  }
+}
+
+class ShimmerPlaceholder extends StatefulWidget {
+  final double width;
+  final double height;
+  final double borderRadius;
+
+  const ShimmerPlaceholder({
+    super.key,
+    required this.width,
+    required this.height,
+    this.borderRadius = 8,
+  });
+
+  @override
+  State<ShimmerPlaceholder> createState() => _ShimmerPlaceholderState();
+}
+
+class _ShimmerPlaceholderState extends State<ShimmerPlaceholder>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..repeat(reverse: true);
+    _animation = Tween<double>(begin: 0.35, end: 0.75).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (context, child) {
+        return Opacity(
+          opacity: _animation.value,
+          child: Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(widget.borderRadius),
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:ezbiz/modules/analysis/services/analysis_service.dart';
 import 'package:ezbiz/modules/analysis/models/product_compare_price_model.dart';
 import 'package:ezbiz/modules/analysis/widgets/product_compare_card.dart';
 import 'package:flutter/material.dart';
@@ -108,10 +108,8 @@ class _AllPriceRecommendationsPageState extends State<AllPriceRecommendationsPag
           ),
           // Content List
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('product_compare_prices')
-                  .snapshots(),
+            child: FutureBuilder<List<ProductComparePriceModel>>(
+              future: AnalysisService.getComparePrices(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(
@@ -119,7 +117,7 @@ class _AllPriceRecommendationsPageState extends State<AllPriceRecommendationsPag
                   );
                 }
 
-                if (snapshot.hasError) {
+                if (snapshot.hasError || !snapshot.hasData) {
                   return Center(
                     child: Text(
                       "Không thể tải dữ liệu so sánh giá",
@@ -128,8 +126,8 @@ class _AllPriceRecommendationsPageState extends State<AllPriceRecommendationsPag
                   );
                 }
 
-                final docs = snapshot.data?.docs ?? [];
-                if (docs.isEmpty) {
+                final List<ProductComparePriceModel> allProducts = snapshot.data!;
+                if (allProducts.isEmpty) {
                   return const Center(
                     child: Text(
                       "Không có dữ liệu khuyến nghị giá",
@@ -139,11 +137,7 @@ class _AllPriceRecommendationsPageState extends State<AllPriceRecommendationsPag
                 }
 
                 // Map & Filter products
-                List<ProductComparePriceModel> products = docs
-                    .map((doc) => ProductComparePriceModel.fromMap(
-                          doc.data() as Map<String, dynamic>,
-                          doc.id,
-                        ))
+                List<ProductComparePriceModel> products = allProducts
                     .where((product) {
                       // Filter by action
                       if (_selectedActionFilter != "ALL" &&
