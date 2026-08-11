@@ -36,18 +36,18 @@ async def check_database_connections():
     except Exception as e:
         print(f"Redis: Lỗi kết nối! Chi tiết: {e}")
 
-# Các collections tiện ích để gọi trong code
-users_collection = mongo_db["users"]
+# Các collections 
+users_collection = mongo_db["users"] # Chứa thông tin người dùng
 products_collection = mongo_db["products"]  # Chứa inventory của shop
-orders_collection = mongo_db["orders"]
-transactions_collection = mongo_db["transactions"]
-suppliers_collection = mongo_db["suppliers"]
-chat_sessions_collection = mongo_db["chat_sessions"]
-messages_collection = mongo_db["messages"]
-shop_dashboards_collection = mongo_db["shop_dashboards"]
-shop_charts_collection = mongo_db["shop_charts"]
-market_prices_collection = mongo_db["market_prices"]
-product_compare_prices_collection = mongo_db["product_compare_prices"]
-product_recommendations_collection = mongo_db["product_recommendations"]
-sepay_transactions_collection = mongo_db["sepay_transactions"]
-categories_collection = mongo_db["categories"]
+orders_collection = mongo_db["orders"] # Chứa đơn hàng
+transactions_collection = mongo_db["transactions"] # Chứa các lịch sử nhập xuất kho
+suppliers_collection = mongo_db["suppliers"] # Chứa thông tin nhà cung cấp
+chat_sessions_collection = mongo_db["chat_sessions"] # Chứa phiên chat với AI
+messages_collection = mongo_db["messages"] # Chứa các tin nhắn khi chat với AI
+shop_dashboards_collection = mongo_db["shop_dashboards"] # Chứa các dữ liệu tổng quan của shop
+shop_charts_collection = mongo_db["shop_charts"] # Chứa biểu đồ của shop
+market_prices_collection = mongo_db["market_prices"] # Chứa giá cả thị trường
+product_compare_prices_collection = mongo_db["product_compare_prices"] # Chứa giá cả so sánh sản phẩm
+product_recommendations_collection = mongo_db["product_recommendations"] # Chứa đề xuất sản phẩm
+sepay_transactions_collection = mongo_db["sepay_transactions"] # Chứa các giao dịch của SePay
+categories_collection = mongo_db["categories"] # Chứa các danh mục
