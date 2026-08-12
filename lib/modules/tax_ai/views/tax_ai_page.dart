@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ezbiz/core/constants/app_config.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -63,9 +63,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   bool _isApiDone = false;
   Timer? _typewriterTimer;
 
-  // Kết nối Firebase
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  // Trạng thái phiên người dùng
+  String _userId = '';
 
   // Websocket gửi/nhận dữ liệu AI
   WebSocketChannel? _channel;
@@ -119,6 +118,9 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   }
 
   Future<void> _initChat() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    _userId = prefs.getString('user_id') ?? '';
+
     await _initSpeech();
     await _loadSessionHistory();
     await _loadUserProfile();
@@ -319,25 +321,21 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         body: json.encode({'user_id': userId}),
       )
           .then((response) {
-        debugPrint("Đã gửi tới api stoppppppppp: $userId");
+        debugPrint("Đã gửi tới api stop: $userId");
       }).catchError((err) {
         debugPrint("Lỗi gọi API Stop ngầm: $err");
       });
 
-      // b. Cập nhật Firestore: Ẩn tin nhắn (Soft Delete)
+      // b. Cập nhật ẩn tin nhắn (Soft Delete)
       if (msgId != null) {
-        await _firestore
-            .collection('users')
-            .doc(userId)
-            .collection('chat_sessions')
-            .doc(_currentSessionId)
-            .collection('messages')
-            .doc(msgId)
-            .update({'isHidden': 1});
+        final headers = await _getHeaders();
+        await http.put(
+          Uri.parse("${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId/messages/$msgId/hide"),
+          headers: headers,
+        );
       }
 
-      // c. Reset socket để đảm bảo sạch luồng data cho câu hỏi mới
-      // Lưu ý: Chỉ reconnect nhẹ nhàng
+      // c. Reset socket
       _reconnectWebSocket();
     } catch (e) {
       debugPrint("Lỗi xử lý hủy ngầm: $e");
@@ -454,10 +452,13 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   // Hàm load profile khi gửi tin nhắn
   Future<void> _loadUserProfile() async {
     try {
-      final userId = _getUserId();
-      final doc = await _firestore.collection('users').doc(userId).get();
-      if (doc.exists && doc.data() != null) {
-        final data = doc.data()!;
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/ai-profile"),
+        headers: headers,
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
         if (data.containsKey('ai_profile')) {
           final rawProfile = data['ai_profile'];
           setState(() {
@@ -569,31 +570,36 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     });
   }
 
-  String _getUserId() => _auth.currentUser?.uid ?? '';
+  String _getUserId() => _userId;
 
-  // Hàm load lịch lử đoạn chat
+  Future<Map<String, String>> _getHeaders() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? jwtToken = prefs.getString('user_token');
+    return {
+      ...AppConfig.headers,
+      if (jwtToken != null && jwtToken.isNotEmpty) "Authorization": "Bearer $jwtToken"
+    };
+  }
+
+  // Hàm load lịch sử đoạn chat
   Future<void> _loadSessionHistory() async {
     try {
-      final userId = _getUserId();
-      final snapshot = await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('chat_sessions')
-          .where('status', isEqualTo: 0) // Chỉ lấy session chưa xóa
-          .orderBy('updatedAt', descending: true)
-          .limit(5)
-          .get();
-
-      setState(() {
-        _sessionHistory = snapshot.docs
-            .map((doc) => {
-                  'id': doc.id,
-                  'title': doc.data()['title'] ?? 'Cuộc trò chuyện mới',
-                  'updatedAt': doc.data()['updatedAt'],
-                })
-            .toList();
-        _isLoading = false;
-      });
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/chat/sessions"),
+        headers: headers,
+      );
+      if (response.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(response.body);
+        setState(() {
+          _sessionHistory = list.map((item) => {
+            'id': item['id'],
+            'title': item['title'] ?? 'Cuộc trò chuyện mới',
+            'updatedAt': item['updatedAt'],
+          }).toList();
+          _isLoading = false;
+        });
+      }
 
       if (_sessionHistory.isNotEmpty) {
         // Kiểm tra xem session đang chọn có còn tồn tại trong list mới tải về không
@@ -617,7 +623,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     }
   }
 
-  // Hàm load tin nhắn (Đã fix logic reset)
+  // Hàm load tin nhắn
   Future<void> _loadMessages() async {
     // Reset bộ đệm hiển thị AI để tránh hiển thị rác từ session cũ
     _aiResponseBuffer = '';
@@ -630,96 +636,86 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     });
 
     try {
-      final userId = _getUserId();
-      final snapshot = await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('chat_sessions')
-          .doc(_currentSessionId)
-          .collection('messages')
-          .where('isHidden', isEqualTo: 0) // chỉ lấy tin nhắn đang hiện
-          .orderBy('timestamp', descending: false)
-          .get();
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId/messages"),
+        headers: headers,
+      );
 
-      if (!mounted) return;
+      if (response.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(response.body);
+        if (!mounted) return;
 
-      setState(() {
-        _messages.clear();
-        final loadedMessages = snapshot.docs.map((doc) => {
-              'text': doc.data()['text'],
-              'isUser': doc.data()['isUser'],
-              'time': (doc.data()['timestamp'] as Timestamp)
-                  .toDate()
-                  .toIso8601String(),
-              'status': 'done',
-              'intent': doc.data()['intent']
-            });
+        setState(() {
+          _messages.clear();
+          final loadedMessages = list.map((item) => {
+                'text': item['text'],
+                'isUser': item['isUser'],
+                'time': item['timestamp'],
+                'status': 'done',
+                'intent': item['intent']
+              });
 
-        _messages.addAll(
-            loadedMessages.where((msg) => msg['intent'] != 'ERROR_NOTIFY'));
+          _messages.addAll(
+              loadedMessages.where((msg) => msg['intent'] != 'ERROR_NOTIFY'));
 
-        _showScrollToBottom = false;
-        _isAutoScroll = true;
-        _isLoading = false; // Tắt loading
-      });
-
-      _scrollToBottom();
+          _showScrollToBottom = false;
+          _isAutoScroll = true;
+          _isLoading = false; // Tắt loading
+        });
+        _scrollToBottom();
+      }
     } catch (e) {
       debugPrint("Lỗi tải tin nhắn: $e");
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  // Hàm lưu tin nhắn lên firebase
+  // Hàm lưu tin nhắn lên backend
   Future<String?> _saveMessage(String text, bool isUser) async {
-    final userId = _getUserId();
-    final now = Timestamp.now();
+    try {
+      final headers = await _getHeaders();
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId/messages"),
+        headers: headers,
+        body: jsonEncode({
+          'text': text,
+          'isUser': isUser,
+          'isHidden': 0,
+          'intent': !isUser && _messages.isNotEmpty ? _messages.last['intent'] : null
+        }),
+      );
 
-    final docRef = await _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('chat_sessions')
-        .doc(_currentSessionId)
-        .collection('messages')
-        .add({
-      'text': text,
-      'isUser': isUser,
-      'timestamp': now,
-      'isHidden': 0, // 0: Hiện, 1: Ẩn
-      'intent':
-          !isUser && _messages.isNotEmpty ? _messages.last['intent'] : null
-    });
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        
+        // Đổi tên tiêu đề session tự động dựa trên tin nhắn đầu tiên
+        if (isUser) {
+          int index =
+              _sessionHistory.indexWhere((s) => s['id'] == _currentSessionId);
+          if (index != -1) {
+            if (_sessionHistory[index]['title'] == 'Cuộc trò chuyện mới') {
+              String newTitle =
+                  text.length > 30 ? "${text.substring(0, 30)}..." : text;
 
-    await _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('chat_sessions')
-        .doc(_currentSessionId)
-        .update({'updatedAt': now});
+              await http.put(
+                Uri.parse("${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId?title=${Uri.encodeComponent(newTitle)}"),
+                headers: headers,
+              );
 
-    if (isUser) {
-      int index =
-          _sessionHistory.indexWhere((s) => s['id'] == _currentSessionId);
-      if (index != -1) {
-        if (_sessionHistory[index]['title'] == 'Cuộc trò chuyện mới') {
-          String newTitle =
-              text.length > 30 ? "${text.substring(0, 30)}..." : text;
-
-          await _firestore
-              .collection('users')
-              .doc(userId)
-              .collection('chat_sessions')
-              .doc(_currentSessionId)
-              .update({'title': newTitle});
-
-          setState(() {
-            _sessionHistory[index]['title'] = newTitle;
-          });
+              setState(() {
+                _sessionHistory[index]['title'] = newTitle;
+              });
+            }
+          }
         }
-      }
-    }
 
-    return docRef.id; // Trả về ID
+        return data['message_id'] as String?;
+      }
+    } catch (e) {
+      debugPrint("Lỗi lưu tin nhắn: $e");
+    }
+    return null;
   }
 
   // Hàm tạo session mới
@@ -736,65 +732,62 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       return;
     }
 
-    final userId = _getUserId();
-    final now = Timestamp.now();
+    try {
+      final headers = await _getHeaders();
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/api/chat/sessions"),
+        headers: headers,
+      );
 
-    final doc = await _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('chat_sessions')
-        .add({
-      'title': 'Cuộc trò chuyện mới',
-      'createdAt': now,
-      'updatedAt': now,
-      'status': 0,
-    });
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        _typewriterTimer?.cancel();
+        _hintTimer?.cancel();
+        _aiResponseBuffer = '';
+        _currentUserMessageId = null;
 
-    // Reset các biến state
-    _typewriterTimer?.cancel();
-    _hintTimer?.cancel();
-    _aiResponseBuffer = '';
-    _currentUserMessageId = null;
+        setState(() {
+          _currentSessionId = data['id'];
+          _messages.clear();
+          _showScrollToBottom = false;
+          _currentState = ChatState.idle;
 
-    setState(() {
-      _currentSessionId = doc.id;
-      _messages.clear();
-      _showScrollToBottom = false;
-      _currentState = ChatState.idle;
+          _sessionHistory.insert(0, {
+            'id': data['id'],
+            'title': data['title'],
+            'updatedAt': data['updatedAt'],
+          });
 
-      _sessionHistory.insert(0, {
-        'id': doc.id,
-        'title': 'Cuộc trò chuyện mới',
-        'updatedAt': now,
-      });
-
-      if (_sessionHistory.length > 6) {
-        _sessionHistory.removeLast();
+          if (_sessionHistory.length > 6) {
+            _sessionHistory.removeLast();
+          }
+        });
       }
-    });
+    } catch (e) {
+      debugPrint("Lỗi tạo session mới: $e");
+    }
 
     _closeHistory();
   }
 
-  // Xóa mềm (1: là xóa)
+  // Xóa mềm session
   Future<void> _softDeleteSession(String sessionId) async {
-    final userId = _getUserId();
+    try {
+      final headers = await _getHeaders();
+      final response = await http.delete(
+        Uri.parse("${AppConfig.baseUrl}/api/chat/sessions/$sessionId"),
+        headers: headers,
+      );
 
-    // Cập nhật Firestore
-    await _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('chat_sessions')
-        .doc(sessionId)
-        .update({'status': 1});
-
-    // Xóa khỏi list local để UI phản hồi nhanh
-    setState(() {
-      _sessionHistory.removeWhere((item) => item['id'] == sessionId);
-    });
-
-    // Load lại dữ liệu chuẩn
-    await _loadSessionHistory();
+      if (response.statusCode == 200) {
+        setState(() {
+          _sessionHistory.removeWhere((item) => item['id'] == sessionId);
+        });
+        await _loadSessionHistory();
+      }
+    } catch (e) {
+      debugPrint("Lỗi xóa session: $e");
+    }
   }
 
   // Hàm lấy lấy lịch sử (5 cặp rag)
