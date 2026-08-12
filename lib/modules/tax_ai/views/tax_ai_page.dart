@@ -330,7 +330,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       if (msgId != null) {
         final headers = await _getHeaders();
         await http.put(
-          Uri.parse("${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId/messages/$msgId/hide"),
+          Uri.parse(
+              "${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId/messages/$msgId/hide"),
           headers: headers,
         );
       }
@@ -577,7 +578,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     final String? jwtToken = prefs.getString('user_token');
     return {
       ...AppConfig.headers,
-      if (jwtToken != null && jwtToken.isNotEmpty) "Authorization": "Bearer $jwtToken"
+      if (jwtToken != null && jwtToken.isNotEmpty)
+        "Authorization": "Bearer $jwtToken"
     };
   }
 
@@ -592,11 +594,13 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       if (response.statusCode == 200) {
         final List<dynamic> list = jsonDecode(response.body);
         setState(() {
-          _sessionHistory = list.map((item) => {
-            'id': item['id'],
-            'title': item['title'] ?? 'Cuộc trò chuyện mới',
-            'updatedAt': item['updatedAt'],
-          }).toList();
+          _sessionHistory = list
+              .map((item) => {
+                    'id': item['id'],
+                    'title': item['title'] ?? 'Cuộc trò chuyện mới',
+                    'updatedAt': item['updatedAt'],
+                  })
+              .toList();
           _isLoading = false;
         });
       }
@@ -638,7 +642,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     try {
       final headers = await _getHeaders();
       final response = await http.get(
-        Uri.parse("${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId/messages"),
+        Uri.parse(
+            "${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId/messages"),
         headers: headers,
       );
 
@@ -676,19 +681,21 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     try {
       final headers = await _getHeaders();
       final response = await http.post(
-        Uri.parse("${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId/messages"),
+        Uri.parse(
+            "${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId/messages"),
         headers: headers,
         body: jsonEncode({
           'text': text,
           'isUser': isUser,
           'isHidden': 0,
-          'intent': !isUser && _messages.isNotEmpty ? _messages.last['intent'] : null
+          'intent':
+              !isUser && _messages.isNotEmpty ? _messages.last['intent'] : null
         }),
       );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        
+
         // Đổi tên tiêu đề session tự động dựa trên tin nhắn đầu tiên
         if (isUser) {
           int index =
@@ -699,7 +706,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                   text.length > 30 ? "${text.substring(0, 30)}..." : text;
 
               await http.put(
-                Uri.parse("${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId?title=${Uri.encodeComponent(newTitle)}"),
+                Uri.parse(
+                    "${AppConfig.baseUrl}/api/chat/sessions/$_currentSessionId?title=${Uri.encodeComponent(newTitle)}"),
                 headers: headers,
               );
 
@@ -1259,24 +1267,46 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   String _formatSessionDate(dynamic updatedAt) {
     if (updatedAt == null) return '';
     try {
-      final DateTime date = (updatedAt is Timestamp) ? updatedAt.toDate() : (updatedAt as DateTime);
+      DateTime date;
+      if (updatedAt is String) {
+        date = DateTime.parse(updatedAt).toLocal();
+      } else if (updatedAt is DateTime) {
+        date = updatedAt;
+      } else {
+        date = DateTime.parse(updatedAt.toString()).toLocal();
+      }
       final now = DateTime.now();
       final difference = now.difference(date);
-      
+
       if (difference.inDays == 0 && now.day == date.day) {
         return "Hôm nay, ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}";
-      } else if (difference.inDays == 1 || (difference.inDays == 0 && now.day != date.day)) {
+      } else if (difference.inDays == 1 ||
+          (difference.inDays == 0 && now.day != date.day)) {
         return "Hôm qua, ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}";
       } else if (difference.inDays < 7) {
         String weekdayStr = "";
         switch (date.weekday) {
-          case DateTime.monday: weekdayStr = "Thứ 2"; break;
-          case DateTime.tuesday: weekdayStr = "Thứ 3"; break;
-          case DateTime.wednesday: weekdayStr = "Thứ 4"; break;
-          case DateTime.thursday: weekdayStr = "Thứ 5"; break;
-          case DateTime.friday: weekdayStr = "Thứ 6"; break;
-          case DateTime.saturday: weekdayStr = "Thứ 7"; break;
-          case DateTime.sunday: weekdayStr = "Chủ nhật"; break;
+          case DateTime.monday:
+            weekdayStr = "Thứ 2";
+            break;
+          case DateTime.tuesday:
+            weekdayStr = "Thứ 3";
+            break;
+          case DateTime.wednesday:
+            weekdayStr = "Thứ 4";
+            break;
+          case DateTime.thursday:
+            weekdayStr = "Thứ 5";
+            break;
+          case DateTime.friday:
+            weekdayStr = "Thứ 6";
+            break;
+          case DateTime.saturday:
+            weekdayStr = "Thứ 7";
+            break;
+          case DateTime.sunday:
+            weekdayStr = "Chủ nhật";
+            break;
         }
         return "$weekdayStr, lúc ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}";
       }
@@ -1299,7 +1329,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
               SlideTransition(
                 position: _historySlideAnimation,
                 child: GestureDetector(
-                  onTap: () {}, // Ngăn chặn sự kiện tap lan truyền vào trong menu sidebar
+                  onTap:
+                      () {}, // Ngăn chặn sự kiện tap lan truyền vào trong menu sidebar
                   child: Container(
                     width: MediaQuery.of(context).size.width * 0.8,
                     decoration: const BoxDecoration(
@@ -1400,11 +1431,13 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                                   ),
                                 )
                               : ListView.builder(
-                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 8),
                                   itemCount: _sessionHistory.length,
                                   itemBuilder: (context, index) {
                                     final s = _sessionHistory[index];
-                                    final isSelected = _currentSessionId == s['id'];
+                                    final isSelected =
+                                        _currentSessionId == s['id'];
 
                                     return Dismissible(
                                       key: Key(s['id']),
@@ -1414,9 +1447,11 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                                             horizontal: 12, vertical: 4),
                                         decoration: BoxDecoration(
                                           color: Colors.red.shade50,
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
                                         ),
-                                        padding: const EdgeInsets.only(right: 16),
+                                        padding:
+                                            const EdgeInsets.only(right: 16),
                                         alignment: Alignment.centerRight,
                                         child: Icon(
                                           Icons.delete_outline_rounded,
@@ -1432,18 +1467,22 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                                             horizontal: 12, vertical: 4),
                                         decoration: BoxDecoration(
                                           color: isSelected
-                                              ? Colors.blueAccent.withOpacity(0.08)
+                                              ? Colors.blueAccent
+                                                  .withOpacity(0.08)
                                               : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
                                         ),
                                         child: ListTile(
                                           dense: true,
-                                          contentPadding: const EdgeInsets.symmetric(
-                                              horizontal: 12, vertical: 2),
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                  horizontal: 12, vertical: 2),
                                           leading: Icon(
                                             isSelected
                                                 ? Icons.chat_bubble_rounded
-                                                : Icons.chat_bubble_outline_rounded,
+                                                : Icons
+                                                    .chat_bubble_outline_rounded,
                                             size: 18,
                                             color: isSelected
                                                 ? Colors.blueAccent
@@ -1464,14 +1503,19 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                                           ),
                                           subtitle: s['updatedAt'] != null
                                               ? Padding(
-                                                  padding: const EdgeInsets.only(top: 2),
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                          top: 2),
                                                   child: Text(
-                                                    _formatSessionDate(s['updatedAt']),
+                                                    _formatSessionDate(
+                                                        s['updatedAt']),
                                                     style: TextStyle(
                                                       fontSize: 11,
                                                       color: isSelected
-                                                          ? Colors.blueAccent.withOpacity(0.7)
-                                                          : Colors.grey.shade500,
+                                                          ? Colors.blueAccent
+                                                              .withOpacity(0.7)
+                                                          : Colors
+                                                              .grey.shade500,
                                                     ),
                                                   ),
                                                 )
@@ -1486,7 +1530,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
                                               _cancelRequest();
                                               // Chờ cho state kịp cập nhật
                                               await Future.delayed(
-                                                  const Duration(milliseconds: 50));
+                                                  const Duration(
+                                                      milliseconds: 50));
                                             }
 
                                             // Stop các timer chạy ngầm
