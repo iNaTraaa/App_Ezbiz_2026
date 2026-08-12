@@ -1,8 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/checkout/views/success_page.dart';
 import 'package:notification_listener_service/notification_listener_service.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:get/get.dart';
@@ -82,8 +80,8 @@ class NotificationService {
     // Đánh dấu mã này đang được xử lý ngay lập tức
     _processedCodes.add(orderCode);
 
-    final User? user = FirebaseAuth.instance.currentUser;
-    final String? sellerId = user?.uid;
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? sellerId = prefs.getString('user_id');
 
     if (sellerId == null) {
       print("Không tìm thấy sellerId.");
@@ -134,25 +132,5 @@ class NotificationService {
       print("Lỗi kết nối Backend: $e");
       _processedCodes.remove(orderCode); // Cho phép thử lại khi có mạng
     }
-  }
-
-  static Future<OrderModel?> _getOrderByCode(
-      String orderCode, String sellerId) async {
-    try {
-      final querySnapshot = await FirebaseFirestore.instance
-          .collection('orders')
-          .where('orderCode', isEqualTo: orderCode)
-          .where('sellerId', isEqualTo: sellerId)
-          .limit(1)
-          .get();
-
-      if (querySnapshot.docs.isNotEmpty) {
-        final doc = querySnapshot.docs.first;
-        return OrderModel.fromJson(doc.data(), docId: doc.id);
-      }
-    } catch (e) {
-      print("Lỗi lấy thông tin đơn hàng: $e");
-    }
-    return null;
   }
 }
