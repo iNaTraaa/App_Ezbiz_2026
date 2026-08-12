@@ -23,6 +23,7 @@ from app.core import (
     uploads_router,
     auth_router,
     categories_router,
+    chat_router,
     check_database_connections
 )
 from fastapi.staticfiles import StaticFiles
@@ -55,6 +56,7 @@ app.include_router(orders_router, tags=["Dịch vụ Đơn hàng"])
 app.include_router(transactions_router, tags=["Dịch vụ Giao dịch kho"])
 app.include_router(uploads_router, tags=["Dịch vụ Upload"])
 app.include_router(categories_router, tags=["Dịch vụ Danh mục"])
+app.include_router(chat_router, tags=["Lịch sử Chat Trợ lý Thuế AI"])
 app.include_router(otp_router, tags=["Dịch vụ OTP"])
 app.include_router(transaction_router, tags=["Dịch vụ thông báo"])
 app.include_router(verify_bank_router, tags=["Dịch vụ Ngân hàng"])

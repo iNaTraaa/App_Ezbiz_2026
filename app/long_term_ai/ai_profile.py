@@ -1,6 +1,7 @@
 import os
-from fastapi import APIRouter, HTTPException, Header, status
+from fastapi import APIRouter, HTTPException, Header, status, Depends
 from app.core.database import users_collection
+from app.core.utils import get_seller_id, get_id_query
 from pydantic import BaseModel
 from datetime import datetime
 from dotenv import load_dotenv
@@ -57,3 +58,10 @@ async def sync_ai_profile(
     except Exception as e:
         print(f"Lỗi MongoDB: {str(e)}")
         raise HTTPException(status_code=500, detail="Lỗi khi ghi vào cơ sở dữ liệu")
+
+@router.get("/ai-profile")
+async def get_ai_profile(seller_id: str = Depends(get_seller_id)):
+    user = await users_collection.find_one(get_id_query(seller_id))
+    if not user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thông tin tài khoản")
+    return {"ai_profile": user.get("ai_profile", {})}

@@ -5,4 +5,5 @@ from .transactions.router import router as transactions_router
 from .uploads.router import router as uploads_router
 from .auth.router import router as auth_router
 from .categories.router import router as categories_router
+from .chat.router import router as chat_router
 from .database import check_database_connections
