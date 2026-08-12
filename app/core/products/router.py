@@ -1,6 +1,6 @@
 import json
 from fastapi import APIRouter, HTTPException, Depends
-from app.core.database import products_collection, transactions_collection, redis_client
+from app.core.database import products_collection, transactions_collection, orders_collection, redis_client
 from app.core.utils import get_seller_id, get_id_query
 from datetime import datetime, timezone
 from pydantic import BaseModel
@@ -110,6 +110,70 @@ async def check_sku_unique(sku: str, exclude_id: Optional[str] = None, seller_id
     
     doc = await products_collection.find_one(query)
     return {"is_unique": doc is None}
+
+
+# Endpoint cảnh báo tồn kho thấp (<= 20)
+@router.get("/low-stock", response_model=List[ProductSchema])
+async def get_low_stock_products(seller_id: str = Depends(get_seller_id)):
+    cursor = products_collection.find({"sellerId": seller_id, "stock": {"$lte": 20}})
+    results = await cursor.to_list(length=1000)
+    items = []
+    for doc in results:
+        doc["id"] = str(doc["_id"])
+        doc.pop("_id", None)
+        items.append(doc)
+    return items
+
+
+# Endpoint thống kê sản phẩm bán chậm
+@router.get("/slow-moving")
+async def get_slow_moving_products(seller_id: str = Depends(get_seller_id)):
+    try:
+        # Lấy tất cả sản phẩm của người bán
+        cursor_p = products_collection.find({"sellerId": seller_id})
+        all_products = await cursor_p.to_list(length=1000)
+        
+        product_map = {}
+        for p in all_products:
+            p["id"] = str(p["_id"])
+            p.pop("_id", None)
+            product_map[p["name"]] = p
+
+        # Lấy tất cả đơn hàng đã hoàn thành của người bán
+        cursor_o = orders_collection.find({"sellerId": seller_id, "status": "completed"})
+        all_orders = await cursor_o.to_list(length=10000)
+
+        # Đếm số lượng bán từ đơn completed
+        sales_count = {p["name"]: 0 for p in all_products}
+        for doc in all_orders:
+            items = doc.get("items", [])
+            for item in items:
+                name = item.get("productName", "")
+                qty = item.get("quantity", 0)
+                if name in sales_count:
+                    sales_count[name] += qty
+                elif name:
+                    sales_count[name] = qty
+
+        # Sắp xếp theo số lượng bán (ít nhất lên đầu)
+        sorted_sales = sorted(sales_count.items(), key=lambda x: x[1])
+
+        result = []
+        for name, sales in sorted_sales:
+            p = product_map.get(name)
+            result.append({
+                "product": p,
+                "name": name,
+                "sales": sales,
+                "sku": p["sku"] if p else "N/A",
+                "imageUrl": p["imageUrl"] if p else None
+            })
+        return result
+    except Exception as e:
+        print(f"Lỗi lấy sản phẩm bán chậm: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # Lấy chi tiết sản phẩm
 @router.get("/{product_id}", response_model=ProductSchema)
 async def get_product(product_id: str, seller_id: str = Depends(get_seller_id)):
@@ -293,3 +357,4 @@ async def increase_stock(request: StockUpdateRequest, seller_id: str = Depends(g
             
     await invalidate_products_cache(seller_id)
     return {"status": "success", "message": "Đã hoàn kho thành công"}
+
