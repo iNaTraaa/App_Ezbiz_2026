@@ -23,6 +23,10 @@ class LoginSchema(BaseModel):
     email: EmailStr
     password: str
 
+class ChangePasswordSchema(BaseModel):
+    oldPassword: str
+    newPassword: str
+
 class UserProfileResponse(BaseModel):
     id: str
     fullName: str
@@ -230,3 +234,30 @@ async def google_login(data: GoogleLoginSchema):
             "fullName": user.get("fullName", fullName) if user else fullName
         }
     }
+
+# Endpoint đổi mật khẩu
+@router.post("/change-password")
+async def change_password(data: ChangePasswordSchema, seller_id: str = Depends(get_seller_id)):
+    user = await users_collection.find_one(get_id_query(seller_id))
+    if not user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thông tin tài khoản")
+        
+    password_hash = user.get("password_hash")
+    if not password_hash:
+        raise HTTPException(
+            status_code=400,
+            detail="Tài khoản đăng nhập bằng Google không thể thay đổi mật khẩu."
+        )
+        
+    if not bcrypt.checkpw(data.oldPassword.encode('utf-8'), password_hash.encode('utf-8')):
+        raise HTTPException(status_code=400, detail="Mật khẩu cũ không chính xác.")
+        
+    salt = bcrypt.gensalt()
+    new_hash = bcrypt.hashpw(data.newPassword.encode('utf-8'), salt).decode('utf-8')
+    
+    await users_collection.update_one(
+        {"_id": user["_id"]},
+        {"$set": {"password_hash": new_hash}}
+    )
+    
+    return {"status": "success", "message": "Thay đổi mật khẩu thành công!"}
