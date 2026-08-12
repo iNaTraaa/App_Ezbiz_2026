@@ -1,80 +1,71 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ezbiz/core/constants/app_config.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 class InventoryWarningService {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  Future<Map<String, String>> _getHeaders() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? jwtToken = prefs.getString('user_token');
+    return {
+      ...AppConfig.headers,
+      if (jwtToken != null && jwtToken.isNotEmpty) "Authorization": "Bearer $jwtToken"
+    };
+  }
 
-  // Lấy danh sách sản phẩm tồn kho thấp (≤ 10)
+  // Lấy danh sách sản phẩm tồn kho thấp (≤ 20)
   Future<List<Product>> getLowStockProducts() async {
-    final user = _auth.currentUser;
-    if (user == null) return [];
+    try {
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/products/low-stock"),
+        headers: headers,
+      );
 
-    final snapshot = await _db
-        .collection('users')
-        .doc(user.uid)
-        .collection('inventory')
-        .get();
-
-    return snapshot.docs
-        .map((doc) => Product.fromMap(doc.data(), doc.id))
-        .where((p) => p.stock <= 20)
-        .toList();
+      if (response.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(response.body);
+        return list.map((item) {
+          final id = item['id'] as String;
+          return Product.fromMap(item, id);
+        }).toList();
+      }
+    } catch (e) {
+      print("Lỗi lấy sản phẩm tồn kho thấp: $e");
+    }
+    return [];
   }
 
   // Lấy danh sách sản phẩm bán chậm
   Future<List<Map<String, dynamic>>> getSlowMovingProducts() async {
-    final user = _auth.currentUser;
-    if (user == null) return [];
+    try {
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/products/slow-moving"),
+        headers: headers,
+      );
 
-    // Lấy tất cả sản phẩm
-    final productSnapshot = await _db
-        .collection('users')
-        .doc(user.uid)
-        .collection('inventory')
-        .get();
-
-    final allProducts = productSnapshot.docs
-        .map((doc) => Product.fromMap(doc.data(), doc.id))
-        .toList();
-
-    // Lấy đơn hàng
-    final orderSnapshot = await _db
-        .collection('orders')
-        .where('sellerId', isEqualTo: user.uid)
-        .get();
-
-    // Đếm số lượng bán từ đơn completed
-    Map<String, int> salesCount = {};
-    for (var doc in orderSnapshot.docs) {
-      final data = doc.data();
-      if (data['status'] != 'completed') continue;
-
-      final items = data['items'] as List<dynamic>? ?? [];
-      for (var item in items) {
-        final name = item['productName'] as String? ?? '';
-        final qty = item['quantity'] as int? ?? 0;
-        salesCount[name] = (salesCount[name] ?? 0) + qty;
+      if (response.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(response.body);
+        return list.map((item) {
+          final pMap = item['product'] as Map<String, dynamic>?;
+          Product? product;
+          if (pMap != null) {
+            final id = pMap['id'] as String;
+            product = Product.fromMap(pMap, id);
+          }
+          return {
+            'product': product,
+            'name': item['name'] ?? '',
+            'sales': item['sales'] ?? 0,
+            'sku': item['sku'] ?? 'N/A',
+            'imageUrl': item['imageUrl'],
+          };
+        }).toList();
       }
+    } catch (e) {
+      print("Lỗi lấy sản phẩm bán chậm: $e");
     }
-
-    // Map sản phẩm theo tên
-    Map<String, Product> productMap = {for (var p in allProducts) p.name: p};
-
-    // Sắp xếp theo số lượng bán (ít nhất lên đầu)
-    var sortedEntries = salesCount.entries.toList()
-      ..sort((a, b) => a.value.compareTo(b.value));
-
-    return sortedEntries.map((e) {
-      final p = productMap[e.key];
-      return {
-        'product': p,
-        'name': e.key,
-        'sales': e.value,
-        'sku': p?.sku ?? 'N/A',
-        'imageUrl': p?.imageUrl,
-      };
-    }).toList();
+    return [];
   }
 }
