@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezbiz/modules/auth/views/login.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
@@ -20,6 +21,7 @@ class ProfilePage extends StatelessWidget {
 
     // Xóa tất cả controller để reset dữ liệu
     Get.deleteAll(force: true);
+    Get.put(AuthController(), permanent: true);
 
     // Chuyển hướng về trang Login và xóa sạch lịch sử các trang trước đó
     Get.offAll(() => const LoginPage());

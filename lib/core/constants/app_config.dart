@@ -7,4 +7,7 @@ class AppConfig {
     // "ngrok-skip-browser-warning": "true",
     'Accept': 'application/json',
   };
+
+  static const String googleServerClientId =
+      '407594637726-lg9s4064lus7376tn3kh5kalnj70ju3s.apps.googleusercontent.com';
 }

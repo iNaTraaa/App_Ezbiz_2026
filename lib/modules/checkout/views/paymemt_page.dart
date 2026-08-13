@@ -1,16 +1,15 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/checkout/views/success_page.dart';
-import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
 import 'package:ezbiz/modules/profile/views/payment_settings_page.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
 import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
 import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
+import 'package:ezbiz/modules/checkout/services/order_service.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -37,7 +36,7 @@ class _PaymentPageState extends State<PaymentPage> {
   String? _currentOrderId;
   bool _isLoading = true;
   bool _canPop = false; // Chặn quay lại
-  StreamSubscription<DocumentSnapshot>? _orderSubscription;
+  StreamSubscription? _orderSubscription;
 
   @override
   void initState() {
@@ -48,13 +47,16 @@ class _PaymentPageState extends State<PaymentPage> {
   @override
   void dispose() {
     _orderSubscription?.cancel();
+    if (PaymentQueueController.to.activePayingOrderId == _currentOrderId) {
+      PaymentQueueController.to.activePayingOrderId = null;
+    }
     super.dispose();
   }
 
   // Tạo đơn hàng và bắt đầu lắng nghe trạng thái
   Future<void> _preparePayment() async {
     try {
-      String? uid = FirebaseAuth.instance.currentUser?.uid;
+      String? uid = Get.find<AuthController>().currentUser.value?.id;
       if (uid == null) return;
 
       UserModel? fetchedUser = await UserController().getUserInfo(uid);
@@ -75,7 +77,7 @@ class _PaymentPageState extends State<PaymentPage> {
       String code =
           "EZ$formattedDate${randomSuffix.toString().padLeft(2, '0')}";
 
-      //  Map danh sách sản phẩm sang OrderItem
+      // Map danh sách sản phẩm sang OrderItem
       List<OrderItem> orderItems = widget.cartItems
           .map((item) => OrderItem(
                 productId: item.product.id,
@@ -96,7 +98,7 @@ class _PaymentPageState extends State<PaymentPage> {
         createdAt: DateTime.now(),
       );
 
-      String? orderId = await OrderController().createOrder(newOrder);
+      String? orderId = await Get.find<OrderController>().createOrder(newOrder);
 
       if (orderId != null) {
         // Trừ kho ngay khi bắt đầu vào trang thanh toán để giữ chỗ hàng
@@ -117,74 +119,49 @@ class _PaymentPageState extends State<PaymentPage> {
     }
   }
 
-  // Tự động chuyển trang khi thấy status là 'completed'
+  // Tự động chuyển trang khi thấy status là 'completed' qua reactive OrderController
   void _listenToOrder(String orderId) {
-    _orderSubscription = FirebaseFirestore.instance
-        .collection('orders')
-        .doc(orderId)
-        .snapshots()
-        .listen((snapshot) async {
-      if (snapshot.exists) {
-        final data = snapshot.data() as Map<String, dynamic>;
-        String status = data['status'] ?? '';
+    PaymentQueueController.to.activePayingOrderId = orderId;
+    print(">>> [_listenToOrder] Khởi chạy bộ lắng nghe đơn hàng ID: $orderId");
 
-        if (status == 'completed') {
-          OrderModel completedOrder =
-              OrderModel.fromJson(data, docId: snapshot.id);
+    // Kiểm tra ngay lập tức trạng thái hiện tại trong danh sách
+    final immediateOrder = Get.find<OrderController>()
+        .orders
+        .firstWhereOrNull((o) => o.id == orderId);
+    if (immediateOrder != null && immediateOrder.status == 'completed') {
+      print(
+          ">>> [_listenToOrder] Đơn hàng $orderId đã hoàn thành từ trước. Chuyển hướng ngay!");
+      _orderSubscription?.cancel();
+      setState(() {
+        _canPop = true;
+      });
+      Get.off(
+        () => SuccessPage(order: immediateOrder),
+        transition: Transition.fade,
+        duration: const Duration(milliseconds: 800),
+      );
+      return;
+    }
 
-          try {
-            // Bỏ trừ kho vì đã trừ kho lúc tạo đơn
-            // await ProductController().decreaseStockAfterPayment(widget.cartItems);
+    _orderSubscription?.cancel();
+    _orderSubscription =
+        Get.find<OrderController>().orders.listen((list) async {
+      final currentOrder = list.firstWhereOrNull((o) => o.id == orderId);
+      print(
+          ">>> [_listenToOrder] Nhận cập nhật danh sách đơn hàng. Tìm thấy đơn $orderId có status: ${currentOrder?.status}");
 
-            // Chuẩn bị dữ liệu lịch sử giao dịch
-            String combinedNames =
-                widget.cartItems.map((e) => e.product.name).join(", ");
-            int totalQty =
-                widget.cartItems.fold(0, (sum, item) => sum + item.quantity);
-            int currentStock = widget.cartItems.first.product.stock;
-            int quantitySold = widget.cartItems.first.quantity;
-            InventoryTransaction transactionData = InventoryTransaction(
-              id: completedOrder.orderCode ?? "EZ",
-              productId: widget.cartItems.isNotEmpty
-                  ? widget.cartItems.first.product.id
-                  : "MULTI",
-              productName: combinedNames,
-              type: "export",
-              quantity: totalQty,
-              priceAtTime:
-                  completedOrder.totalAmount / (totalQty > 0 ? totalQty : 1),
-              totalValue: completedOrder.totalAmount,
-              timestamp: DateTime.now(),
-              note: "Bán hàng thành công - Mã đơn: ${completedOrder.orderCode}",
-              stockAfter: currentStock - quantitySold,
-            );
-
-            // Lưu lịch sử giao dịch
-            String? uid = FirebaseAuth.instance.currentUser?.uid;
-            if (uid != null) {
-              await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(uid)
-                  .collection('transactions')
-                  .add(transactionData.toMap());
-            }
-
-            // Chuyển sang trang Success
-            setState(() {
-              _canPop = true;
-            });
-            Get.off(
-              () => SuccessPage(order: completedOrder),
-              transition: Transition.fade,
-              duration: const Duration(milliseconds: 800),
-            );
-          } catch (e) {
-            debugPrint("Lỗi khi xử lý sau thanh toán: $e");
-            Get.snackbar("Cảnh báo",
-                "Thanh toán thành công nhưng cập nhật dữ liệu gặp lỗi.",
-                backgroundColor: Colors.redAccent);
-          }
-        }
+      if (currentOrder != null && currentOrder.status == 'completed') {
+        print(
+            ">>> [_listenToOrder] Đơn hàng $orderId đã chuyển sang completed. Chuyển hướng thành công!");
+        _orderSubscription?.cancel();
+        setState(() {
+          _canPop = true;
+        });
+        Get.off(
+          () => SuccessPage(order: currentOrder),
+          transition: Transition.fade,
+          duration: const Duration(milliseconds: 800),
+        );
       }
     });
   }
@@ -364,10 +341,11 @@ class _PaymentPageState extends State<PaymentPage> {
         const Center(child: CircularProgressIndicator(color: Colors.white)),
         barrierDismissible: false);
     try {
-      await FirebaseFirestore.instance
-          .collection('orders')
-          .doc(_currentOrderId)
-          .update({'status': 'completed'});
+      final success = await Get.find<OrderController>()
+          .updateOrderStatus(_currentOrderId!, 'completed');
+      if (!success) {
+        throw Exception("API trả về lỗi");
+      }
       if (Get.isDialogOpen!) Get.back();
     } catch (e) {
       if (Get.isDialogOpen!) Get.back();
@@ -400,12 +378,11 @@ class _PaymentPageState extends State<PaymentPage> {
             if (_currentOrderId != null) {
               try {
                 // Hoàn trả lại kho do người dùng hủy đơn hàng thanh toán
-                await ProductController().increaseStockAfterCancellation(widget.cartItems);
+                await ProductController()
+                    .increaseStockAfterCancellation(widget.cartItems);
 
-                await FirebaseFirestore.instance
-                    .collection('orders')
-                    .doc(_currentOrderId)
-                    .delete();
+                await OrderService.deleteOrder(_currentOrderId!);
+                await Get.find<OrderController>().fetchOrders();
               } catch (e) {
                 print("Lỗi khi xóa đơn hàng nháp: $e");
               }
@@ -422,9 +399,11 @@ class _PaymentPageState extends State<PaymentPage> {
             bottom: TabBar(
               indicatorColor: ezBizColor,
               tabs: [
-                if (hasMoMo) const Tab(text: "Ví MoMo", icon: Icon(Icons.wallet)),
+                if (hasMoMo)
+                  const Tab(text: "Ví MoMo", icon: Icon(Icons.wallet)),
                 if (hasBank)
-                  const Tab(text: "Ngân hàng", icon: Icon(Icons.account_balance)),
+                  const Tab(
+                      text: "Ngân hàng", icon: Icon(Icons.account_balance)),
               ],
             ),
           ),
@@ -519,35 +498,6 @@ class _PaymentPageState extends State<PaymentPage> {
           backgroundColor: Colors.redAccent, colorText: Colors.white);
       return;
     }
-
-    // Ánh xạ giỏ hàng hiện tại sang danh sách OrderItem để truyền cho Controller hàng đợi
-    List<OrderItem> orderItems = widget.cartItems
-        .map((item) => OrderItem(
-              productId: item.product.id,
-              productName: item.product.name,
-              quantity: item.quantity,
-              price: item.product.price,
-            ))
-        .toList();
-
-    // Tạo đối tượng OrderModel lưu trữ đầy đủ thông tin để theo dõi dưới nền
-    OrderModel currentOrder = OrderModel(
-      id: _currentOrderId,
-      orderCode: _currentOrderCode,
-      customerId: "Khách Hàng: ${Random().nextInt(1000)}",
-      sellerId: FirebaseAuth.instance.currentUser?.uid ?? user!.id,
-      items: orderItems,
-      totalAmount: totalAmount,
-      status: 'pending_confirmation',
-      createdAt: DateTime.now(),
-    );
-
-    // Đẩy đơn hàng hiện tại vào Controller hàng đợi thanh toán dưới nền
-    PaymentQueueController.to.addOrderToQueue(
-      currentOrder,
-      _currentOrderId!,
-      widget.cartItems,
-    );
 
     // Kích hoạt callback để xóa sạch giỏ hàng ở màn hình quét CheckoutPage
     widget.onNewOrder?.call();

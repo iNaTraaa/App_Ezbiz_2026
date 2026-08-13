@@ -1,8 +1,9 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
 import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class UserInfoPage extends StatefulWidget {
   const UserInfoPage({super.key});
@@ -30,7 +31,13 @@ class _UserInfoPageState extends State<UserInfoPage> {
   // Hàm giúp tách biệt việc gán dữ liệu cục bộ
   Future<UserModel?> _loadDataOnce() async {
     try {
-      String? uid = FirebaseAuth.instance.currentUser?.uid;
+      String? uid = Get.find<AuthController>().currentUser.value?.id;
+      
+      if (uid == null) {
+        SharedPreferences prefs = await SharedPreferences.getInstance();
+        uid = prefs.getString('user_id');
+      }
+
       if (uid == null) return null;
 
       // Gọi hàm lấy dữ liệu từ UserController
@@ -92,8 +99,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
         builder: (context, snapshot) {
           // Trạng thái đang tải 
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return Center(
-                child: CircularProgressIndicator(color: primaryColor));
+            return _buildShimmerLoading();
           }
 
           // Trạng thái có lỗi hoặc không tìm thấy User
@@ -217,6 +223,125 @@ class _UserInfoPageState extends State<UserInfoPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildShimmerLoading() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          Column(
+            children: [
+              const ShimmerPlaceholder(
+                width: 110,
+                height: 110,
+                borderRadius: 55,
+              ),
+              const SizedBox(height: 15),
+              const ShimmerPlaceholder(
+                width: 150,
+                height: 20,
+                borderRadius: 4,
+              ),
+            ],
+          ),
+          const SizedBox(height: 35),
+          _buildShimmerField(),
+          _buildShimmerField(),
+          _buildShimmerField(),
+          const SizedBox(height: 40),
+          const ShimmerPlaceholder(
+            width: double.infinity,
+            height: 58,
+            borderRadius: 18,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildShimmerField() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 4, bottom: 8),
+            child: ShimmerPlaceholder(
+              width: 80,
+              height: 14,
+              borderRadius: 4,
+            ),
+          ),
+          const ShimmerPlaceholder(
+            width: double.infinity,
+            height: 58,
+            borderRadius: 18,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ShimmerPlaceholder extends StatefulWidget {
+  final double width;
+  final double height;
+  final double borderRadius;
+
+  const ShimmerPlaceholder({
+    super.key,
+    required this.width,
+    required this.height,
+    this.borderRadius = 8,
+  });
+
+  @override
+  State<ShimmerPlaceholder> createState() => _ShimmerPlaceholderState();
+}
+
+class _ShimmerPlaceholderState extends State<ShimmerPlaceholder>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..repeat(reverse: true);
+    _animation = Tween<double>(begin: 0.35, end: 0.75).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (context, child) {
+        return Opacity(
+          opacity: _animation.value,
+          child: Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(widget.borderRadius),
+            ),
+          ),
+        );
+      },
     );
   }
 }

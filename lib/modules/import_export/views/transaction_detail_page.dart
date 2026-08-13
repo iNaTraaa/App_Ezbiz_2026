@@ -1,12 +1,14 @@
 import 'package:ezbiz/core/widgets/pdf_invoice_service.dart';
 import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
 import 'package:ezbiz/modules/import_export/controllers/transaction_controller.dart';
+import 'package:ezbiz/modules/checkout/services/order_service.dart';
+import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 
 class TransactionDetailPage extends StatelessWidget {
-  // [CẬP NHẬT] Đổi từ 1 giao dịch sang 1 danh sách (1 Phiếu Hóa Đơn)
+  // Đổi từ 1 giao dịch sang 1 danh sách (1 Phiếu Hóa Đơn)
   final List<InventoryTransaction> invoiceGroup;
 
   const TransactionDetailPage({super.key, required this.invoiceGroup});
@@ -39,15 +41,14 @@ class TransactionDetailPage extends StatelessWidget {
         centerTitle: true,
         actions: [
           // Nút xóa TOÀN BỘ hóa đơn
-          IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-            onPressed: () => _confirmDeleteTransaction(context),
-          ),
+          // IconButton(
+          //   icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+          //   onPressed: () => _confirmDeleteTransaction(context),
+          // ),
           IconButton(
             icon: const Icon(Icons.share_rounded, color: Color(0xFF2211C2)),
             onPressed: () {
-              // LƯU Ý: Tạm thời truyền firstItem để không báo lỗi.
-              // Bạn cần vào file PdfInvoiceService sửa lại để nó nhận vào List<InventoryTransaction> nhé!
+              // Tạm thời truyền firstItem để không báo lỗi.
               PdfInvoiceService.createAndShareInvoice(invoiceGroup);
             },
           ),
@@ -179,6 +180,103 @@ class TransactionDetailPage extends StatelessWidget {
                   ],
                 ),
               ),
+            if (firstItem.orderId != null && firstItem.orderId!.isNotEmpty) ...[
+              const SizedBox(height: 25),
+              FutureBuilder<OrderModel?>(
+                future: OrderService.getOrderById(firstItem.orderId!),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(25),
+                      ),
+                      child: const Center(
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
+                  }
+                  if (snapshot.hasError ||
+                      !snapshot.hasData ||
+                      snapshot.data == null) {
+                    return const SizedBox.shrink();
+                  }
+
+                  final order = snapshot.data!;
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F8FF),
+                      borderRadius: BorderRadius.circular(25),
+                      border: Border.all(color: Colors.blue.shade100),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              "Đơn hàng: ${order.orderCode}",
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                color: Colors.blue.shade900,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: order.status == 'completed'
+                                    ? Colors.green.shade100
+                                    : (order.status == 'cancelled'
+                                        ? Colors.red.shade100
+                                        : Colors.orange.shade100),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                order.status == 'completed'
+                                    ? "Thành công"
+                                    : (order.status == 'cancelled'
+                                        ? "Đã hủy"
+                                        : "Chờ thanh toán"),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: order.status == 'completed'
+                                      ? Colors.green.shade800
+                                      : (order.status == 'cancelled'
+                                          ? Colors.red.shade800
+                                          : Colors.orange.shade800),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          "Khách hàng: ${order.customerId ?? 'Khách lẻ'}",
+                          style: const TextStyle(
+                              fontSize: 14, color: Colors.black87),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          "Tổng tiền: ${NumberFormat('#,###').format(order.totalAmount)} VNĐ",
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
           ],
         ),
       ),

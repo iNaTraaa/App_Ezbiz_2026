@@ -71,7 +71,7 @@ class _AllProductsPageState extends State<AllProductsPage> {
       ),
       // Lắng nghe realtime danh sách sản phẩm từ Firestore
       body: StreamBuilder<List<Product>>(
-        stream: ProductController().products,
+        stream: Get.find<ProductController>().products,
         builder: (context, snapshot) {
           // Hiển thị loading khi đang tải
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -264,9 +264,14 @@ class _AllProductsPageState extends State<AllProductsPage> {
           ElevatedButton(
             onPressed: () async {
               Get.back();
-              await ProductController().deleteProduct(product.id);
-              Get.snackbar("Thành công", "Đã xóa sản phẩm",
-                  backgroundColor: Colors.green, colorText: Colors.white);
+              final success = await Get.find<ProductController>().deleteProduct(product.id);
+              if (success) {
+                Get.snackbar("Thành công", "Đã xóa sản phẩm",
+                    backgroundColor: Colors.green, colorText: Colors.white);
+              } else {
+                Get.snackbar("Thất bại", "Không thể xóa sản phẩm. Vui lòng kiểm tra lại.",
+                    backgroundColor: Colors.redAccent, colorText: Colors.white);
+              }
             },
             style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.redAccent,

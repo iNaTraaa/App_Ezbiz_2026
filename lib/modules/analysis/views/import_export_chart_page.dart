@@ -3,7 +3,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'package:get/get.dart';
 import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
-import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
+import 'package:ezbiz/modules/analysis/controllers/analytics_main_controller.dart';
 
 class ImportExportChartPage extends StatefulWidget {
   final List<InventoryTransaction> data;
@@ -18,7 +18,7 @@ class _ImportExportChartPageState extends State<ImportExportChartPage> {
   final Color importColor = Colors.orangeAccent;
   final Color exportColor = const Color(0xFF2211C2);
 
-  final OrderHistoryController orderController = Get.find<OrderHistoryController>();
+  final AnalyticsMainController analyticsController = Get.find<AnalyticsMainController>();
 
   final _compactFormat = NumberFormat.compact(locale: 'vi_VN');
   final _fullCurrencyFormat = NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
@@ -26,7 +26,7 @@ class _ImportExportChartPageState extends State<ImportExportChartPage> {
   @override
   Widget build(BuildContext context) {
     // Đọc trạng thái bộ lọc một cách an toàn
-    String filterValue = orderController.selectedFilter.value.toLowerCase().trim();
+    String filterValue = analyticsController.selectedFilter.value.toLowerCase().trim();
     bool isYearly = filterValue.contains('năm');
     bool is30Days = filterValue.contains('30') || filterValue.contains('tháng');
 

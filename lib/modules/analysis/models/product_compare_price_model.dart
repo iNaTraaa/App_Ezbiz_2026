@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 class ProductComparePriceModel {
   final String id;
@@ -28,10 +27,10 @@ class ProductComparePriceModel {
   factory ProductComparePriceModel.fromMap(Map<String, dynamic> map, String docId) {
     DateTime? updatedDate;
     if (map['updated_at'] != null) {
-      if (map['updated_at'] is Timestamp) {
-        updatedDate = (map['updated_at'] as Timestamp).toDate();
-      } else if (map['updated_at'] is String) {
+      if (map['updated_at'] is String) {
         updatedDate = DateTime.tryParse(map['updated_at'] as String);
+      } else if (map['updated_at'] is DateTime) {
+        updatedDate = map['updated_at'] as DateTime;
       }
     }
 

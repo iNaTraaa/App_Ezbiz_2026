@@ -1,81 +1,127 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:get/get.dart';
 import 'package:ezbiz/modules/category/models/category_model.dart';
+import 'package:ezbiz/modules/category/services/category_service.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 
-// Lớp này dùng để quản lý danh mục sản phẩm
-// Bao gồm: thêm, sửa, xóa danh mục và đếm số sản phẩm trong mỗi danh mục
-class CategoryController {
-  // Đối tượng Firestore để truy cập database
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+class CategoryController extends GetxController {
+  static final RxList<Category> _categoryList = <Category>[].obs;
+  static final RxMap<String, int> _categoryCounts = <String, int>{}.obs;
+  static final RxBool _isLoading = true.obs;
 
-  // Đối tượng Firebase Auth để lấy thông tin người dùng hiện tại
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  // Ngăn gọi api vô tận hay trùng lặp 
+  static bool _isCurrentlyFetching = false;
 
-  // Lấy collection "inventory" (kho hàng) của người dùng
-  CollectionReference get _productCollection {
-    final User? user = _auth.currentUser;
-    if (user == null) {
-      throw Exception("Người dùng chưa đăng nhập!");
+  final AuthController _authController = Get.find<AuthController>();
+
+  CategoryController() {
+    // Nếu danh mục trống và chưa có tiến trình tải nào thì thực hiện tải dữ liệu
+    if (_categoryList.isEmpty && !_isCurrentlyFetching) {
+      fetchCategories();
     }
-    return _db.collection('users').doc(user.uid).collection('inventory');
   }
 
-  // Lấy collection "categories" (danh mục) của người dùng
-  CollectionReference get _categoryCollection {
-    final User? user = _auth.currentUser;
-    if (user == null) throw Exception("Người dùng chưa đăng nhập");
-    return _db.collection('users').doc(user.uid).collection('categories');
+  @override
+  void onInit() {
+    super.onInit();
+
+    // Tự động tải lại/xóa danh mục khi người dùng thay đổi trạng thái đăng nhập
+    ever(_authController.currentUser, (user) {
+      if (user != null) {
+        fetchCategories();
+      } else {
+        _categoryList.clear();
+        _categoryCounts.clear();
+        _isLoading.value = true;
+      }
+    });
+
+    if (_authController.currentUser.value != null) {
+      fetchCategories();
+    }
+  }
+
+  // Tải danh mục và thống kê số lượng
+  Future<void> fetchCategories() async {
+    if (_isCurrentlyFetching) return;
+
+    try {
+      _isCurrentlyFetching = true;
+      _isLoading.value = true;
+      _categoryList
+          .clear(); // Xóa sạch dữ liệu cũ tránh hiển thị dữ liệu của acc trước
+      _categoryCounts.clear();
+      final list = await CategoryService.getCategories();
+      _categoryList.assignAll(list);
+
+      final counts = await CategoryService.getCategoryCounts();
+      _categoryCounts.assignAll(counts);
+    } catch (e) {
+      print("Lỗi tải danh mục: $e");
+    } finally {
+      _isLoading.value = false;
+      _isCurrentlyFetching = false;
+    }
   }
 
   // Thêm danh mục mới
   Future<void> addCategory(String name) async {
-    await _categoryCollection.add({'name': name});
+    try {
+      final success = await CategoryService.addCategory(name);
+      if (success) {
+        await fetchCategories();
+      }
+    } catch (e) {
+      print("Lỗi khi thêm danh mục: $e");
+    }
   }
 
   // Cập nhật thông tin danh mục
   Future<void> updateCategory(Category category) async {
-    await _categoryCollection.doc(category.id).update(category.toMap());
+    try {
+      final success = await CategoryService.updateCategory(category);
+      if (success) {
+        await fetchCategories();
+      }
+    } catch (e) {
+      print("Lỗi khi cập nhật danh mục: $e");
+    }
   }
 
   // Xóa danh mục
   Future<void> deleteCategory(String id) async {
-    await _categoryCollection.doc(id).delete();
-  }
-
-  // Lấy danh sách tất cả danh mục
-  // Trả về Stream để tự động cập nhật khi có thay đổi
-  Stream<List<Category>> get categories {
-    return _categoryCollection.snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) {
-        return Category.fromMap(doc.data() as Map<String, dynamic>, doc.id);
-      }).toList();
-    });
-  }
-
-  // Đếm số lượng sản phẩm trong từng danh mục
-  // Trả về Map với key là tên danh mục, value là số lượng sản phẩm
-  Stream<Map<String, int>> get categoryCounts {
-    return _productCollection.snapshots().map((snapshot) {
-      Map<String, int> counts = {};
-      for (var doc in snapshot.docs) {
-        var data = doc.data() as Map<String, dynamic>;
-        String category = data['category'] ?? '';
-        counts[category] = (counts[category] ?? 0) + 1;
+    try {
+      final success = await CategoryService.deleteCategory(id);
+      if (success) {
+        await fetchCategories();
       }
-      return counts;
-    });
+    } catch (e) {
+      print("Lỗi khi xóa danh mục: $e");
+    }
   }
 
-  // Lấy danh sách tên các danh mục đã tạo
-  Stream<List<String>> getExistingCategories() {
-    final User? user = _auth.currentUser;
-    return _db
-        .collection('users')
-        .doc(user!.uid)
-        .collection('categories')
-        .snapshots()
-        .map((snapshot) {
-      return snapshot.docs.map((doc) => doc.data()['name'] as String).toList();
-    });
+  // Trả về Stream danh sách danh mục tương thích với StreamBuilder của UI cũ
+  Stream<List<Category>> get categories async* {
+    yield _categoryList.toList();
+    yield* _categoryList.stream;
+  }
+
+  // Trả về Stream bản đồ đếm sản phẩm trong mỗi danh mục
+  Stream<Map<String, int>> get categoryCounts async* {
+    yield Map<String, int>.from(_categoryCounts);
+    yield* _categoryCounts.stream;
+  }
+
+  // Lấy danh sách tên các danh mục hiện tại
+  Stream<List<String>> getExistingCategories() async* {
+    yield _categoryList.map((c) => c.name).toList();
+    yield* _categoryList.stream.map((list) => list.map((c) => c.name).toList());
+  }
+
+  // Theo dõi trạng thái tải dữ liệu
+  RxBool get isLoading => _isLoading;
+
+  // Cho phép ép buộc làm mới dữ liệu từ bên ngoài (pull-to-refresh)
+  Future<void> forceRefresh() async {
+    await fetchCategories();
   }
 }

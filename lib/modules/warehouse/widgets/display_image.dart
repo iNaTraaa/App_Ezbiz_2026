@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:ezbiz/core/constants/app_config.dart';
 
 class DisplayImage extends StatelessWidget {
   final String? imageUrl;
@@ -30,10 +30,15 @@ class DisplayImage extends StatelessWidget {
     }
 
     try {
+      String resolvedUrl = imageUrl!;
+      if (resolvedUrl.startsWith('/static/')) {
+        resolvedUrl = "${AppConfig.baseUrl}$resolvedUrl";
+      }
+
       // Link url (Bắt đầu bằng http)
-      if (imageUrl!.startsWith('http')) {
+      if (resolvedUrl.startsWith('http')) {
         return Image.network(
-          imageUrl!,
+          resolvedUrl,
           width: width,
           height: height,
           fit: fit,
@@ -50,14 +55,15 @@ class DisplayImage extends StatelessWidget {
       }
 
       // Chuỗi BASE64 (Dữ liệu Firestore)
-      return Image.memory(
-        base64Decode(imageUrl!),
-        width: width,
-        height: height,
-        fit: fit,
-        // Hiển thị icon lỗi nếu chuỗi Base64 bị hỏng
-        errorBuilder: (context, error, stackTrace) => _buildErrorWidget(),
-      );
+      // return Image.memory(
+      //   base64Decode(imageUrl!),
+      //   width: width,
+      //   height: height,
+      //   fit: fit,
+      //   // Hiển thị icon lỗi nếu chuỗi Base64 bị hỏng
+      //   errorBuilder: (context, error, stackTrace) => _buildErrorWidget(),
+      // );
+      return _buildErrorWidget();
     } catch (e) {
       // Bắt lỗi giải mã chuỗi Base64
       return _buildErrorWidget();

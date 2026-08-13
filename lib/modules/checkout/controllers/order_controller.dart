@@ -1,136 +1,238 @@
 import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ezbiz/modules/checkout/models/cart_model.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:io';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
+import 'package:ezbiz/modules/checkout/services/order_service.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:get/get.dart';
 
-// Lớp này dùng để tạo đơn hàng khi thanh toán
-// Lưu đơn hàng vào collection 'orders' trên Firestore
 class OrderController extends GetxController {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final AuthController _authController = Get.find<AuthController>();
 
-  // Biến này dùng để truyền sang trang bán chạy (Reactive List)
-  RxList<OrderModel> orders = <OrderModel>[].obs;
+  static final RxList<OrderModel> _orderList = <OrderModel>[].obs;
+  static final RxBool _isLoading = true.obs;
 
-  // Biến quản lý luồng dữ liệu để hủy khi cần
-  StreamSubscription? _orderSubscription;
+  static bool _isCurrentlyFetching = false;
+  static WebSocket? _webSocket;
+  static bool _isReconnecting = false;
+
+  OrderController() {
+    if (_orderList.isEmpty && !_isCurrentlyFetching) {
+      fetchOrders();
+    }
+  }
 
   @override
   void onInit() {
     super.onInit();
-    // [LOGIC MỚI] Lắng nghe trạng thái đăng nhập
-    _auth.authStateChanges().listen((User? user) {
+    
+    // Tự động load/clear và kết nối WebSocket khi đăng nhập/đăng xuất
+    ever(_authController.currentUser, (user) {
       if (user != null) {
-        // Nếu đã đăng nhập -> Bắt đầu lấy dữ liệu theo UID của user đó
-        _bindOrderStream(user.uid);
+        fetchOrders();
+        _connectWS(user.id ?? '');
       } else {
-        // Nếu đăng xuất -> Xóa dữ liệu và hủy luồng
-        orders.clear();
-        _orderSubscription?.cancel();
+        _orderList.clear();
+        _isLoading.value = true;
+        _disconnectWS();
       }
     });
+
+    if (_authController.currentUser.value != null) {
+      fetchOrders();
+      _connectWS(_authController.currentUser.value!.id ?? '');
+    }
   }
 
-  // [ĐÃ SỬA] Hàm nhận vào uid (String) để lấy đúng đơn hàng
-  void _bindOrderStream(String uid) {
-    // Hủy stream cũ nếu có để tránh rò rỉ bộ nhớ
-    _orderSubscription?.cancel();
+  @override
+  void onClose() {
+    _disconnectWS();
+    super.onClose();
+  }
 
-    // Tạo luồng dữ liệu (Stream)
-    Stream<List<OrderModel>> stream = _firestore
-        .collection('orders')
-        .where('sellerId', isEqualTo: uid) // Chỉ lấy đơn của shop mình
-        // .orderBy('createdAt', descending: true) // Bỏ comment nếu muốn sắp xếp
-        .snapshots()
-        .map((query) {
-      List<OrderModel> retVal = [];
-      for (var element in query.docs) {
-        try {
-          retVal.add(OrderModel.fromJson(element.data()));
-        } catch (e) {
-          print("OrderController: Lỗi parse đơn hàng ${element.id}: $e");
+  // Tương thích ngược với các views truy vấn biến thường
+  RxList<OrderModel> get orders => _orderList;
+  RxBool get isLoading => _isLoading;
+
+  // Tải danh sách đơn hàng từ server
+  Future<void> fetchOrders() async {
+    if (_isCurrentlyFetching) return;
+    try {
+      _isCurrentlyFetching = true;
+      _isLoading.value = true;
+      final data = await OrderService.getOrders();
+      
+      // Tránh race condition: nếu local đã completed/cancelled mà server trả về pending_confirmation (do trễ DB), giữ lại trạng thái local.
+      for (var i = 0; i < data.length; i++) {
+        final newOrder = data[i];
+        final localOrder = _orderList.firstWhereOrNull((o) => o.id == newOrder.id);
+        if (localOrder != null) {
+          if ((localOrder.status == 'completed' || localOrder.status == 'cancelled') &&
+              newOrder.status == 'pending_confirmation') {
+            newOrder.status = localOrder.status;
+          }
         }
       }
-      return retVal;
-    });
-
-    // Gắn luồng dữ liệu vào biến 'orders'
-    orders.bindStream(stream);
+      
+      _orderList.assignAll(data);
+    } catch (e) {
+      print("Lỗi tải đơn hàng: $e");
+    } finally {
+      _isLoading.value = false;
+      _isCurrentlyFetching = false;
+    }
   }
 
-  // -----------------------------------------------------------------------
-  // CÁC HÀM XỬ LÝ THANH TOÁN
-  // -----------------------------------------------------------------------
+  // Kết nối WebSocket để cập nhật danh sách đơn hàng realtime
+  void _connectWS(String sellerId) async {
+    if (sellerId.isEmpty) return;
+    _disconnectWS();
+    
+    _webSocket = await OrderService.connectWebSocket(
+      sellerId,
+      (message) {
+        print(">>> [OrderController] WebSocket nhận tin nhắn: $message");
+        _handleIncomingWSMessage(message);
+      },
+      onDone: () {
+        print(">>> [OrderController] WebSocket đã ngắt kết nối. Tiến hành kết nối lại...");
+        _reconnectWS(sellerId);
+      },
+    );
+  }
+
+  // Tự động kết nối lại định kỳ mỗi 5 giây cho đến khi thành công
+  void _reconnectWS(String sellerId) async {
+    if (sellerId.isEmpty || _isReconnecting) return;
+    _isReconnecting = true;
+    _webSocket = null;
+
+    while (_webSocket == null && _isReconnecting) {
+      print(">>> [OrderController] Đang thử kết nối lại WebSocket sau 5 giây...");
+      await Future.delayed(const Duration(seconds: 5));
+      
+      // Nếu user đã đăng xuất hoặc logout trong quá trình reconnect thì dừng
+      if (_authController.currentUser.value == null) {
+        _isReconnecting = false;
+        break;
+      }
+
+      _webSocket = await OrderService.connectWebSocket(
+        sellerId,
+        (message) {
+          print(">>> [OrderController] WebSocket nhận tin nhắn: $message");
+          _handleIncomingWSMessage(message);
+        },
+        onDone: () {
+          print(">>> [OrderController] WebSocket bị ngắt khi đang thử kết nối lại. Tiếp tục reconnect...");
+          _reconnectWS(sellerId);
+        },
+      );
+    }
+    _isReconnecting = false;
+  }
+
+  // Xử lý tin nhắn WebSocket nhận được
+  void _handleIncomingWSMessage(Map<String, dynamic> message) {
+    try {
+      final orderId = message['orderId'] ?? message['order_id'];
+      final status = message['status'];
+      if (orderId != null && status != null) {
+        final index = _orderList.indexWhere((o) => o.id == orderId);
+        if (index != -1) {
+          final oldOrder = _orderList[index];
+          _orderList[index] = OrderModel(
+            id: oldOrder.id,
+            orderCode: oldOrder.orderCode,
+            customerId: oldOrder.customerId,
+            sellerId: oldOrder.sellerId,
+            items: oldOrder.items,
+            totalAmount: oldOrder.totalAmount,
+            status: status,
+            isPrinted: oldOrder.isPrinted,
+            createdAt: oldOrder.createdAt,
+          );
+          _orderList.refresh();
+          print(">>> [OrderController] Cập nhật nhanh trạng thái đơn $orderId thành $status");
+        }
+      }
+    } catch (e) {
+      print(">>> [OrderController] Lỗi cập nhật nhanh từ WS: $e");
+    }
+    fetchOrders();
+  }
+
+  void _disconnectWS() {
+    _isReconnecting = false;
+    _webSocket?.close();
+    _webSocket = null;
+  }
 
   // Tạo đơn hàng mới
   Future<String?> createOrder(OrderModel order) async {
     try {
-      String? currentUid = FirebaseAuth.instance.currentUser?.uid;
-      print("[OrderController] Creating order for seller: $currentUid");
-
-      Map<String, dynamic> data = order.toJson();
-
-      if (data['sellerId'] == null || data['sellerId'].toString().isEmpty) {
-        data['sellerId'] = currentUid;
+      final currentUid = _authController.currentUser.value?.id;
+      if (order.sellerId == null || order.sellerId!.isEmpty) {
+        order.sellerId = currentUid;
       }
-
-      DocumentReference docRef =
-          await _firestore.collection('orders').add(data);
-
-      print("[OrderController] Order created with ID: ${docRef.id}");
-      return docRef.id;
+      
+      final orderId = await OrderService.createOrder(order);
+      if (orderId != null) {
+        await fetchOrders(); // Reload lại danh sách sau khi tạo
+      }
+      return orderId;
     } catch (e) {
-      print("[OrderController] Error creating order: $e");
+      print("Lỗi tạo đơn hàng: $e");
       return null;
     }
   }
 
-  // [ĐÃ FIX LỖI TRANSACTION] Hàm trừ kho an toàn (Read before Write)
-  // Bạn nên dùng hàm này thay cho hàm cũ để tránh lỗi crash app khi thanh toán
-  Future<void> decreaseStock(List<CartItem> cartItems) async {
+  // Tải chi tiết một đơn hàng theo ID và cập nhật vào danh sách
+  Future<OrderModel?> getOrderById(String orderId) async {
     try {
-      await _firestore.runTransaction((transaction) async {
-        // BƯỚC 1: Đọc tất cả dữ liệu trước
-        List<DocumentSnapshot> snapshots = [];
-        List<DocumentReference> refs = [];
-
-        for (var item in cartItems) {
-          // Lưu ý: Đảm bảo path collection đúng là 'users -> uid -> inventory' nếu bạn lưu theo user
-          // Hoặc 'products' nếu lưu chung. Ở đây tôi dùng logic chung 'products' theo code cũ của bạn
-          // Nếu bạn dùng 'users/uid/inventory' hãy sửa lại path nhé.
-          DocumentReference docRef =
-              _firestore.collection('products').doc(item.product.id);
-
-          DocumentSnapshot snapshot = await transaction.get(docRef);
-          snapshots.add(snapshot);
-          refs.add(docRef);
+      final order = await OrderService.getOrderById(orderId);
+      if (order != null) {
+        final index = _orderList.indexWhere((o) => o.id == orderId);
+        if (index != -1) {
+          _orderList[index] = order;
+        } else {
+          _orderList.add(order);
         }
-
-        // BƯỚC 2: Ghi dữ liệu sau
-        for (int i = 0; i < cartItems.length; i++) {
-          var item = cartItems[i];
-          var snapshot = snapshots[i];
-          var docRef = refs[i];
-
-          if (snapshot.exists) {
-            var data = snapshot.data() as Map<String, dynamic>;
-            int currentStock = data['stock'] ?? 0;
-            int newStock = currentStock - item.quantity;
-
-            // Chống âm kho
-            if (newStock < 0) newStock = 0;
-
-            transaction.update(docRef, {
-              'stock': newStock,
-            });
-          }
-        }
-      });
+      }
+      return order;
     } catch (e) {
-      print("Lỗi trừ kho: $e");
-      throw e;
+      print("Lỗi tải chi tiết đơn hàng theo ID: $e");
+      return null;
+    }
+  }
+
+  // Cập nhật trạng thái đơn hàng trên cả server và local
+  Future<bool> updateOrderStatus(String orderId, String status) async {
+    try {
+      final success = await OrderService.updateOrderStatus(orderId, status);
+      if (success) {
+        final index = _orderList.indexWhere((o) => o.id == orderId);
+        if (index != -1) {
+          final oldOrder = _orderList[index];
+          _orderList[index] = OrderModel(
+            id: oldOrder.id,
+            orderCode: oldOrder.orderCode,
+            customerId: oldOrder.customerId,
+            sellerId: oldOrder.sellerId,
+            items: oldOrder.items,
+            totalAmount: oldOrder.totalAmount,
+            status: status,
+            isPrinted: oldOrder.isPrinted,
+            createdAt: oldOrder.createdAt,
+          );
+          _orderList.refresh();
+          print(">>> [OrderController] Cập nhật nhanh trạng thái đơn $orderId thành $status qua updateOrderStatus");
+        }
+        await fetchOrders();
+      }
+      return success;
+    } catch (e) {
+      print("Lỗi cập nhật trạng thái đơn hàng trong controller: $e");
+      return false;
     }
   }
 }

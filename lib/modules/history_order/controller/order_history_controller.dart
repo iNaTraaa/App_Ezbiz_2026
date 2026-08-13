@@ -1,22 +1,14 @@
 import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
+import 'package:ezbiz/modules/checkout/services/order_service.dart';
+import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
 
 class OrderHistoryController extends GetxController {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-
-  // Lưu subscription để hủy khi logout
-  StreamSubscription<QuerySnapshot>? _ordersSubscription;
-
-  // Danh sách đơn hàng gốc từ Firebase
-  var orders = <OrderModel>[].obs;
-
-  // Trạng thái tải dữ liệu
-  var isLoading = true.obs;
+  // Lấy danh sách đơn hàng và trạng thái tải từ OrderController dùng chung
+  RxList<OrderModel> get orders => Get.find<OrderController>().orders;
+  RxBool get isLoading => Get.find<OrderController>().isLoading;
 
   // Bộ lọc hiện tại
   var selectedFilter = 'Tất cả'.obs;
@@ -25,107 +17,15 @@ class OrderHistoryController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    listenToOrders();
-  }
-
-  @override
-  void onClose() {
-    // Hủy listener khi controller bị xóa
-    _ordersSubscription?.cancel();
-    super.onClose();
+    // Đảm bảo OrderController được khởi tạo
+    if (!Get.isRegistered<OrderController>()) {
+      Get.put(OrderController(), permanent: true);
+    }
   }
 
   /// Gọi hàm này sau khi đăng nhập thành công để reload dữ liệu
   void reloadAfterLogin() {
-    // Hủy listener cũ nếu có
-    _ordersSubscription?.cancel();
-    // Xóa dữ liệu cũ
-    orders.clear();
-    // Lắng nghe lại với user mới
-    listenToOrders();
-  }
-
-  // Lắng nghe dữ liệu Realtime từ Firestore (Giữ nguyên tên hàm)
-  void listenToOrders() {
-    String? currentUid = _auth.currentUser?.uid;
-    if (currentUid == null) {
-      isLoading.value = false;
-      return;
-    }
-
-    isLoading.value = true;
-
-    // Lắng nghe dữ liệu Realtime từ Firestore
-    _ordersSubscription = _firestore
-        .collection('orders')
-        .where('sellerId', isEqualTo: currentUid)
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .listen((snapshot) {
-      
-      // 1. Cập nhật danh sách đơn hàng cho UI
-      orders.value = snapshot.docs.map((doc) {
-        return OrderModel.fromJson(
-          doc.data(),
-          docId: doc.id,
-        );
-      }).toList();
-
-      // 2. Tự động lưu "Kết quả phân tích"
-      _autoSaveAnalysis(currentUid);
-      
-      isLoading.value = false;
-    }, onError: (error) {
-      isLoading.value = false;
-    });
-  }
-
-  /// Tích hợp lưu trữ kết quả phân tích: CHỈ TÍNH ĐƠN 'completed'
-  Future<void> _autoSaveAnalysis(String uid) async {
-    if (orders.isEmpty) return;
-
-    try {
-      double totalRevenue = 0;
-      Map<String, double> monthlyRevenue = {};
-      Map<String, int> productRanking = {}; 
-      int completedOrdersCount = 0; // Biến đếm đơn thành công
-
-      for (var order in orders) {
-        // RÀNG BUỘC: Chỉ tính các đơn hàng đã hoàn thành
-        if (order.status == 'completed') {
-          completedOrdersCount++;
-          totalRevenue += order.totalAmount;
-          
-          // Doanh thu tháng
-          String monthKey = "${order.createdAt.year}_${order.createdAt.month.toString().padLeft(2, '0')}";
-          monthlyRevenue[monthKey] = (monthlyRevenue[monthKey] ?? 0) + order.totalAmount;
-
-          // Sản phẩm bán chạy
-          for (var item in order.items) {
-            String pid = item.productId;
-            productRanking[pid] = (productRanking[pid] ?? 0) + item.quantity;
-          }
-        }
-      }
-
-      // Sắp xếp Top 10
-      var sortedProducts = productRanking.entries.toList()
-        ..sort((a, b) => b.value.compareTo(a.value));
-      var topProducts = Map.fromEntries(sortedProducts.take(10));
-
-      // LƯU VÀO FIRESTORE
-      await _firestore.collection('analysis_summaries').doc(uid).set({
-        'totalRevenue': totalRevenue,
-        'totalOrders': completedOrdersCount, // Đã sửa: Chỉ tính đơn thành công
-        'monthlyRevenue': monthlyRevenue,
-        'topProducts': topProducts,
-        'lastUpdate': FieldValue.serverTimestamp(),
-        'lastOrderTime': orders.first.createdAt, 
-      }, SetOptions(merge: true));
-      
-    } catch (e) {
-      print("Lỗi lưu kết quả phân tích: $e");
-    }
+    Get.find<OrderController>().fetchOrders();
   }
 
   //  Getter lọc danh sách đơn hàng
@@ -192,15 +92,17 @@ class OrderHistoryController extends GetxController {
   // Cập nhật trạng thái đơn hàng sang 'completed' (Đã thanh toán)
   Future<void> markOrderAsPaid(String docId) async {
     try {
-      await _firestore.collection('orders').doc(docId).update({
-        'status': 'completed',
-      });
-      Get.snackbar(
-        "Thành công",
-        "Đã cập nhật trạng thái đơn hàng thành Đã thanh toán.",
-        backgroundColor: Colors.green,
-        colorText: Colors.white,
-      );
+      final success = await Get.find<OrderController>().updateOrderStatus(docId, 'completed');
+      if (success) {
+        Get.snackbar(
+          "Thành công",
+          "Đã cập nhật trạng thái đơn hàng thành Đã thanh toán.",
+          backgroundColor: Colors.green,
+          colorText: Colors.white,
+        );
+      } else {
+        throw Exception("API trả về lỗi");
+      }
     } catch (e) {
       Get.snackbar(
         "Lỗi",
@@ -214,15 +116,17 @@ class OrderHistoryController extends GetxController {
   // Cập nhật trạng thái đơn hàng sang cancelled
   Future<void> cancelOrder(String docId) async {
     try {
-      await _firestore.collection('orders').doc(docId).update({
-        'status': 'cancelled',
-      });
-      Get.snackbar(
-        "Thành công",
-        "Đã cập nhật trạng thái đơn hàng thành Đã hủy.",
-        backgroundColor: Colors.orange,
-        colorText: Colors.white,
-      );
+      final success = await Get.find<OrderController>().updateOrderStatus(docId, 'cancelled');
+      if (success) {
+        Get.snackbar(
+          "Thành công",
+          "Đã cập nhật trạng thái đơn hàng thành Đã hủy.",
+          backgroundColor: Colors.orange,
+          colorText: Colors.white,
+        );
+      } else {
+        throw Exception("API trả về lỗi");
+      }
     } catch (e) {
       Get.snackbar(
         "Lỗi",
@@ -233,16 +137,21 @@ class OrderHistoryController extends GetxController {
     }
   }
 
-  // Xóa đơn hàng vĩnh viễn khỏi Firestore
+  // Xóa đơn hàng vĩnh viễn khỏi FastAPI
   Future<void> deleteOrder(String docId) async {
     try {
-      await _firestore.collection('orders').doc(docId).delete();
-      Get.snackbar(
-        "Thành công",
-        "Đã xóa đơn hàng vĩnh viễn khỏi hệ thống.",
-        backgroundColor: Colors.blue,
-        colorText: Colors.white,
-      );
+      final success = await OrderService.deleteOrder(docId);
+      if (success) {
+        await Get.find<OrderController>().fetchOrders();
+        Get.snackbar(
+          "Thành công",
+          "Đã xóa đơn hàng vĩnh viễn khỏi hệ thống.",
+          backgroundColor: Colors.blue,
+          colorText: Colors.white,
+        );
+      } else {
+        throw Exception("API trả về lỗi");
+      }
     } catch (e) {
       Get.snackbar(
         "Lỗi",

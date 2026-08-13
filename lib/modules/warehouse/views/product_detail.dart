@@ -1,3 +1,4 @@
+import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/warehouse/views/edit_product.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
@@ -27,9 +28,20 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     super.initState();
     // Gán sản phẩm ban đầu từ widget
     _currentProduct = widget.product;
+    _refreshProductDetails();
   }
 
-  // Hàm định dạng tiền tệ VNĐ (ví dụ: 100.000₫)
+  Future<void> _refreshProductDetails() async {
+    final freshProduct =
+        await Get.find<ProductController>().getProductById(_currentProduct.id);
+    if (freshProduct != null && mounted) {
+      setState(() {
+        _currentProduct = freshProduct;
+      });
+    }
+  }
+
+  // Hàm định dạng tiền tệ VNĐ
   String _formatCurrency(double amount) {
     return NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(amount);
   }

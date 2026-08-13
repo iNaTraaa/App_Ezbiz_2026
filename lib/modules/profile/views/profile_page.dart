@@ -7,7 +7,6 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'payment_settings_page.dart';
 import 'change_password_page.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:ezbiz/core/widgets/notify_payment_service.dart';
 
 // Trang cá nhân
@@ -38,6 +37,7 @@ class ProfilePage extends StatelessWidget {
 
       // Xóa tất cả controller để reset dữ liệu
       Get.deleteAll(force: true);
+      Get.put(AuthController(), permanent: true);
 
       // Giả lập delay ngắn để trải nghiệm mượt mà hơn
       await Future.delayed(const Duration(milliseconds: 500));
@@ -227,21 +227,16 @@ class ProfilePage extends StatelessWidget {
                     requestIfNotGranted: true);
               },
             ),
-            Builder(
-              builder: (context) {
-                final user = FirebaseAuth.instance.currentUser;
-                final isEmailUser =
-                    user?.providerData.any((p) => p.providerId == 'password') ??
-                        false;
-                if (!isEmailUser) return const SizedBox.shrink();
-                return _buildMenuTile(
-                  icon: Icons.verified_user,
-                  title: "Đổi mật khẩu",
-                  subtitle: "Thay đổi mật khẩu tài khoản",
-                  onTap: () => Get.to(() => const ChangePasswordPage()),
-                );
-              },
-            ),
+            Obx(() {
+              final isGoogle = authController.isGoogleLogin.value;
+              if (isGoogle) return const SizedBox.shrink();
+              return _buildMenuTile(
+                icon: Icons.verified_user,
+                title: "Đổi mật khẩu",
+                subtitle: "Thay đổi mật khẩu tài khoản",
+                onTap: () => Get.to(() => const ChangePasswordPage()),
+              );
+            }),
 
             const SizedBox(height: 40),
             // Sử dụng hàm xác nhận khi nhấn nút

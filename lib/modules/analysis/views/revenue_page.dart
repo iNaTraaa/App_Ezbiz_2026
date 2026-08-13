@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
-import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
+import 'package:ezbiz/modules/analysis/controllers/analytics_main_controller.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -16,17 +16,17 @@ class RevenuePage extends StatefulWidget {
 
 class _RevenuePageState extends State<RevenuePage> {
   // Lấy hoặc tạo mới controller
-  late final OrderHistoryController controller;
+  late final AnalyticsMainController controller;
 
   int touchedIndex = -1;
 
   @override
   void initState() {
     super.initState();
-    if (Get.isRegistered<OrderHistoryController>()) {
-      controller = Get.find<OrderHistoryController>();
+    if (Get.isRegistered<AnalyticsMainController>()) {
+      controller = Get.find<AnalyticsMainController>();
     } else {
-      controller = Get.put(OrderHistoryController());
+      controller = Get.put(AnalyticsMainController());
     }
   }
 
@@ -37,10 +37,7 @@ class _RevenuePageState extends State<RevenuePage> {
   Widget build(BuildContext context) {
     // Sử dụng Obx để tự động cập nhật khi dữ liệu trong controller thay đổi
     return Obx(() {
-      final List<OrderModel> currentOrders =
-          controller.filteredOrders.isNotEmpty
-              ? controller.filteredOrders
-              : widget.data;
+      final List<OrderModel> currentOrders = widget.data;
 
       final List<OrderModel> completedOrders =
           currentOrders.where((o) => o.status == 'completed').toList();
