@@ -81,6 +81,7 @@ class FnbOrderResponse(BaseModel):
     payment_details: Optional[dict] = None
 
 
+# Endpoint lấy danh sách đơn F&B của shop (có cache Redis)
 @router.get("", response_model=List[FnbOrderResponse])
 async def list_fnb_orders(seller_id: str = Depends(get_seller_id)):
     cache_key = f"fnb_orders:{seller_id}"
@@ -103,6 +104,7 @@ async def list_fnb_orders(seller_id: str = Depends(get_seller_id)):
     return orders
 
 
+# Endpoint lấy chi tiết đơn F&B theo id
 @router.get("/{order_id}", response_model=FnbOrderResponse)
 async def get_fnb_order_by_id(order_id: str, seller_id: str = Depends(get_seller_id)):
     query = get_id_query(order_id)
@@ -113,6 +115,7 @@ async def get_fnb_order_by_id(order_id: str, seller_id: str = Depends(get_seller
     return _serialize(doc)
 
 
+# Endpoint lấy chi tiết đơn F&B theo mã đơn
 @router.get("/code/{order_code}", response_model=FnbOrderResponse)
 async def get_fnb_order_by_code(order_code: str, seller_id: str = Depends(get_seller_id)):
     doc = await fnb_orders_collection.find_one({
@@ -124,6 +127,7 @@ async def get_fnb_order_by_code(order_code: str, seller_id: str = Depends(get_se
     return _serialize(doc)
 
 
+# Endpoint tạo đơn F&B mới
 @router.post("", response_model=FnbOrderResponse)
 async def create_fnb_order(data: FnbOrderCreateSchema, seller_id: str = Depends(get_seller_id)):
     # Tính lại totalAmount server-side, không tin tưởng client
@@ -162,7 +166,7 @@ async def create_fnb_order(data: FnbOrderCreateSchema, seller_id: str = Depends(
 
     return _serialize(doc)
 
-
+# Endpoint cập nhật trạng thái đơn F&B
 @router.put("/{order_id}", response_model=FnbOrderResponse)
 async def update_fnb_order_status(
     order_id: str,
@@ -198,7 +202,7 @@ async def update_fnb_order_status(
     doc = await fnb_orders_collection.find_one(query)
     return _serialize(doc)
 
-
+# Endpoint xóa đơn F&B
 @router.delete("/{order_id}")
 async def delete_fnb_order(order_id: str, seller_id: str = Depends(get_seller_id)):
     query = get_id_query(order_id)
