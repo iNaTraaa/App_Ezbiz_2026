@@ -5,7 +5,7 @@ from app.core.database import users_collection, redis_client
 from app.core.utils import get_seller_id, get_id_query
 from pydantic import BaseModel, EmailStr
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Optional, Literal
 import bcrypt
 import jwt
 
@@ -13,11 +13,15 @@ router = APIRouter(prefix="/api/auth")
 
 SECRET_KEY = os.getenv("JWT_SECRET", "ezbiz_super_secret_key_123")
 
+BusinessType = Literal["grocery", "fnb"]
+VALID_BUSINESS_TYPES = ("grocery", "fnb")
+
 class RegisterSchema(BaseModel):
     fullName: str
     email: EmailStr
     password: str
     mst: Optional[str] = ""
+    activeBusinessType: Optional[BusinessType] = "grocery"
 
 class LoginSchema(BaseModel):
     email: EmailStr
@@ -26,6 +30,9 @@ class LoginSchema(BaseModel):
 class ChangePasswordSchema(BaseModel):
     oldPassword: str
     newPassword: str
+
+class BusinessTypeUpdateSchema(BaseModel):
+    activeBusinessType: BusinessType
 
 class UserProfileResponse(BaseModel):
     id: str
@@ -37,6 +44,7 @@ class UserProfileResponse(BaseModel):
     bank_owner: Optional[str] = ""
     momo_no: Optional[str] = ""
     momo_owner: Optional[str] = ""
+    activeBusinessType: str = "grocery"
 
 class UserProfileUpdateSchema(BaseModel):
     fullName: Optional[str] = None
@@ -84,6 +92,7 @@ async def register(data: RegisterSchema):
         "bank_name": "",
         "bank_no": "",
         "bank_owner": "",
+        "activeBusinessType": data.activeBusinessType or "grocery",
         "createdAt": datetime.now(timezone.utc),
         "lastLogin": datetime.now(timezone.utc)
     }
@@ -132,7 +141,8 @@ async def login(data: LoginSchema):
         "user": {
             "id": str(user["_id"]),
             "email": user["email"],
-            "fullName": user.get("fullName", "")
+            "fullName": user.get("fullName", ""),
+            "activeBusinessType": user.get("activeBusinessType", "grocery")
         }
     }
 
@@ -151,7 +161,8 @@ async def get_profile(seller_id: str = Depends(get_seller_id)):
         "bank_no": user.get("bank_no", ""),
         "bank_owner": user.get("bank_owner", ""),
         "momo_no": user.get("momo_no", ""),
-        "momo_owner": user.get("momo_owner", "")
+        "momo_owner": user.get("momo_owner", ""),
+        "activeBusinessType": user.get("activeBusinessType", "grocery")
     }
 
 @router.put("/profile")
@@ -201,6 +212,7 @@ async def google_login(data: GoogleLoginSchema):
             "bank_name": "",
             "bank_no": "",
             "bank_owner": "",
+            "activeBusinessType": "grocery",
             "createdAt": datetime.now(timezone.utc),
             "lastLogin": datetime.now(timezone.utc),
             "google_id": google_user.get("sub")
@@ -231,8 +243,32 @@ async def google_login(data: GoogleLoginSchema):
         "user": {
             "id": user_id,
             "email": email_clean,
-            "fullName": user.get("fullName", fullName) if user else fullName
+            "fullName": user.get("fullName", fullName) if user else fullName,
+            "activeBusinessType": (user.get("activeBusinessType", "grocery") if user else "grocery")
         }
+    }
+
+# Endpoint chuyển đổi mô hình kinh doanh (grocery <-> fnb)
+@router.put("/business-type")
+async def switch_business_type(
+    data: BusinessTypeUpdateSchema,
+    seller_id: str = Depends(get_seller_id)
+):
+    if data.activeBusinessType not in VALID_BUSINESS_TYPES:
+        raise HTTPException(status_code=400, detail="Mô hình kinh doanh không hợp lệ.")
+
+    query = get_id_query(seller_id)
+    result = await users_collection.update_one(
+        query,
+        {"$set": {"activeBusinessType": data.activeBusinessType}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
+
+    return {
+        "status": "success",
+        "message": f"Đã chuyển sang mô hình {data.activeBusinessType}.",
+        "activeBusinessType": data.activeBusinessType
     }
 
 # Endpoint đổi mật khẩu

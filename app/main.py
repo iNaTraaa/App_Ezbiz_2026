@@ -26,6 +26,8 @@ from app.core import (
     chat_router,
     check_database_connections
 )
+from app.core.fnb.food_items.router import router as fnb_food_items_router
+from app.core.fnb.orders.router import router as fnb_orders_router
 from fastapi.staticfiles import StaticFiles
 
 load_dotenv() 
@@ -69,6 +71,8 @@ app.include_router(sync_compare_prices, tags=["So sánh giá"])
 app.include_router(predict_cpi_router, tags=["Dự đoán chỉ số thị trường CPI"])
 app.include_router(sync_shop_performance, tags=["Đo hiệu suất cửa hàng"])
 app.include_router(orders_to_seller_id_router, tags=["Lấy đơn hàng theo ID người bán"])
+app.include_router(fnb_food_items_router, tags=["F&B - Thực đơn"])
+app.include_router(fnb_orders_router, tags=["F&B - Đơn hàng"])
 
 #Kiểm tra credit
 @app.on_event("startup")
@@ -80,6 +84,10 @@ async def check_credit_on_startup():
     import asyncio
     from app.core.orders.router import auto_cancel_expired_orders
     asyncio.create_task(auto_cancel_expired_orders())
+
+    # Khởi chạy Background Task tự động hủy fnb_orders quá hạn
+    from app.core.fnb.background import auto_cancel_expired_fnb_orders
+    asyncio.create_task(auto_cancel_expired_fnb_orders())
 
 
     headers = {

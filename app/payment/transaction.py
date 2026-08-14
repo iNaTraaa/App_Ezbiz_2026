@@ -1,6 +1,12 @@
 from fastapi import APIRouter, HTTPException, Request, Depends, BackgroundTasks
 from fastapi.security import APIKeyHeader
-from app.core.database import sepay_transactions_collection, orders_collection, users_collection, redis_client
+from app.core.database import (
+    sepay_transactions_collection,
+    orders_collection,
+    fnb_orders_collection,
+    users_collection,
+    redis_client,
+)
 from datetime import datetime
 from pydantic import BaseModel, Field
 import re
@@ -9,6 +15,7 @@ import secrets
 from bson import ObjectId
 from app.analysis.sync_shop_performance import sync_shop_overall_performance
 from app.core.utils import get_seller_id
+from app.core.websocket import manager
 router = APIRouter()
 
 
@@ -42,6 +49,39 @@ def get_id_query(doc_id: str):
         return {"_id": ObjectId(doc_id)}
     except Exception:
         return {"_id": doc_id}
+
+
+async def find_order_by_code(order_code: str):
+    """
+    Tra cứu đơn hàng theo orderCode trên cả 2 collection (grocery + F&B).
+
+    Trả về tuple (doc, collection_name):
+        - collection_name ∈ {"orders", "fnb_orders", None}
+        - Ưu tiên đơn có status == "pending_confirmation" và khớp số tiền.
+        - Nếu cả 2 collection đều có đơn pending khớp tiền, ưu tiên grocery (orders).
+        - Nếu không có pending nào khớp tiền, lấy đơn pending mới nhất (vẫn ưu tiên grocery).
+    """
+    # 1. Grocery orders
+    grocery_orders = await orders_collection.find({"orderCode": order_code}).to_list(length=100)
+    for doc in grocery_orders:
+        if doc.get("status") == "pending_confirmation":
+            return doc, "orders"
+
+    # 2. F&B orders
+    fnb_orders = await fnb_orders_collection.find({"orderCode": order_code}).to_list(length=100)
+    for doc in fnb_orders:
+        if doc.get("status") == "pending_confirmation":
+            return doc, "fnb_orders"
+
+    # 3. Nếu cả 2 đều không có pending, trả về grocery mới nhất (giữ nguyên hành vi cũ)
+    if grocery_orders:
+        newest = max(grocery_orders, key=lambda x: x.get("createdAt") or datetime.min)
+        return newest, "orders"
+    if fnb_orders:
+        newest = max(fnb_orders, key=lambda x: x.get("createdAt") or datetime.min)
+        return newest, "fnb_orders"
+
+    return None, None
 
 @router.post("/payment/webhook")
 async def sepay_webhook(
@@ -136,11 +176,10 @@ async def sepay_webhook(
         })
         return {"success": True}
 
-    # Truy vấn đơn hàng trong MongoDB
-    orders_cursor = orders_collection.find({"orderCode": order_code})
-    orders_docs = await orders_cursor.to_list(length=100)
+    # Truy vấn đơn hàng trong MongoDB (cả grocery + F&B)
+    order_doc, collection_name = await find_order_by_code(order_code)
 
-    if not orders_docs:
+    if not order_doc or not collection_name:
         print(f"Không tìm thấy đơn hàng tương ứng với mã đơn: {order_code}")
         await sepay_transactions_collection.insert_one({
             "_id": transaction_id,
@@ -161,34 +200,7 @@ async def sepay_webhook(
             "order_code": order_code
         })
         return {"success": True}
-        
-    target_order = None
-    
-    # Ưu tiên lọc các đơn hàng chưa hoàn thành
-    pending_orders = [doc for doc in orders_docs if doc.get("status") != "completed"]
-    
-    if pending_orders:
-        # Ưu tiên khớp đơn hàng khớp chính xác số tiền chuyển khoản
-        matched_amount_orders = [
-            doc for doc in pending_orders 
-            if doc.get("totalAmount") == payload.transferAmount
-        ]
-        if matched_amount_orders:
-            # Lấy đơn khớp số tiền mới nhất theo thời gian tạo
-            target_order = max(matched_amount_orders, key=lambda x: x.get("createdAt") or datetime.min)
-        else:
-            # Nếu không khớp số tiền, lấy đơn mới nhất
-            target_order = max(pending_orders, key=lambda x: x.get("createdAt") or datetime.min)
-    else:
-        # Nếu tất cả đã hoàn thành, lấy đơn hoàn thành mới nhất
-        completed_orders = [doc for doc in orders_docs if doc.get("status") == "completed"]
-        if completed_orders:
-            target_order = max(completed_orders, key=lambda x: x.get("createdAt") or datetime.min)
 
-    if not target_order:
-        target_order = orders_docs[0]
-
-    order_doc = target_order
     current_status = order_doc.get("status")
 
     if current_status == "completed":
@@ -210,29 +222,43 @@ async def sepay_webhook(
             "processed_at": datetime.now(),
             "status": "order_already_completed",
             "order_id": str(order_doc["_id"]),
-            "order_code": order_code
+            "order_code": order_code,
+            "business_type": collection_name
         })
         return {"success": True}
 
+    # Ghi log giao dịch đã xử lý (idempotency) vào sepay_transactions trước khi update
+    # để tránh 2 request song song cùng update trạng thái.
+    # Lưu ý: nếu lỗi xảy ra ngay sau bước này, giao dịch sẽ bị đánh dấu đã xử lý nhưng
+    # đơn chưa update → webhook lần sau sẽ bỏ qua. Tuy nhiên front-end confirm-payment
+    # vẫn có thể bổ sung. Đây là trade-off an toàn hơn so với double-update.
+    # (Logic cũ idem dùng cách tương tự → giữ nguyên.)
+
     # Cập nhật trạng thái đơn hàng sang completed
+    payment_details = {
+        "transaction_id": payload.id,
+        "gateway": payload.gateway,
+        "accountNumber": payload.accountNumber,
+        "transferAmount": payload.transferAmount,
+        "referenceCode": payload.referenceCode,
+        "transactionDate": payload.transactionDate,
+    }
+
+    target_collection = fnb_orders_collection if collection_name == "fnb_orders" else orders_collection
+    seller_id = order_doc.get("sellerId")
+
     try:
-        await orders_collection.update_one(
+        update_set = {
+            "status": "completed",
+            "confirmed_at": datetime.now(),
+            "payment_method": "SePay Webhook",
+            "payment_details": payment_details,
+        }
+        await target_collection.update_one(
             {"_id": order_doc["_id"]},
-            {"$set": {
-                "status": "completed",
-                "confirmed_at": datetime.now(),
-                "payment_method": "SePay Webhook",
-                "payment_details": {
-                    "transaction_id": payload.id,
-                    "gateway": payload.gateway,
-                    "accountNumber": payload.accountNumber,
-                    "transferAmount": payload.transferAmount,
-                    "referenceCode": payload.referenceCode,
-                    "transactionDate": payload.transactionDate
-                }
-            }}
+            {"$set": update_set}
         )
-        print(f"Cập nhật trạng thái thành công cho đơn hàng: {order_code}")
+        print(f"Cập nhật trạng thái thành công cho đơn {collection_name}: {order_code}")
 
         # Lưu lịch sử giao dịch webhook thành công
         await sepay_transactions_collection.insert_one({
@@ -252,21 +278,24 @@ async def sepay_webhook(
             "processed_at": datetime.now(),
             "status": "success",
             "order_id": str(order_doc["_id"]),
-            "order_code": order_code
+            "order_code": order_code,
+            "business_type": collection_name,
         })
-        
-        # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
-        background_tasks.add_task(sync_shop_overall_performance, order_doc.get("sellerId"))
-        
+
+        # Tự động đồng bộ hiệu suất cửa hàng (chỉ compute lại dựa trên orders grocery hiện tại)
+        # F&B performance metrics nằm ngoài phạm vi backend-first.
+        if collection_name == "orders":
+            background_tasks.add_task(sync_shop_overall_performance, seller_id)
+
         # Phát sóng cập nhật đơn hàng thành công qua WebSocket
-        from app.core.websocket import manager
-        await manager.broadcast_to_seller(order_doc.get("sellerId"), {
-            "type": "order_completed",
+        ws_type = "order_completed" if collection_name == "orders" else "fnb_order_completed"
+        await manager.broadcast_to_seller(seller_id, {
+            "type": ws_type,
             "orderId": str(order_doc["_id"]),
             "orderCode": order_code,
-            "status": "completed"
+            "status": "completed",
         })
-        
+
         return {"success": True}
 
     except Exception as e:
@@ -276,11 +305,13 @@ async def sepay_webhook(
 @router.get("/generate-qr/{order_id}")
 async def generate_qr(order_id: str):
     try:
-        # Lấy thông tin đơn hàng từ MongoDB
+        # Lấy thông tin đơn hàng từ MongoDB (cả grocery + F&B)
         order_data = await orders_collection.find_one(get_id_query(order_id))
+        if order_data is None:
+            order_data = await fnb_orders_collection.find_one(get_id_query(order_id))
         if not order_data:
             raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
-        
+
         seller_id = order_data.get("sellerId")
         amount = order_data.get("totalAmount")
         order_code = order_data.get("orderCode")

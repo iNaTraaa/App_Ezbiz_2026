@@ -51,3 +51,5 @@ product_compare_prices_collection = mongo_db["product_compare_prices"] # Chứa 
 product_recommendations_collection = mongo_db["product_recommendations"] # Chứa đề xuất sản phẩm
 sepay_transactions_collection = mongo_db["sepay_transactions"] # Chứa các giao dịch của SePay
 categories_collection = mongo_db["categories"] # Chứa các danh mục
+food_items_collection = mongo_db["food_items"] # Chứa thực đơn món ăn (F&B)
+fnb_orders_collection = mongo_db["fnb_orders"] # Chứa đơn gọi món (F&B)
