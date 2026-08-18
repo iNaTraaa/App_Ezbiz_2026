@@ -53,3 +53,4 @@ sepay_transactions_collection = mongo_db["sepay_transactions"] # Chứa các gia
 categories_collection = mongo_db["categories"] # Chứa các danh mục
 food_items_collection = mongo_db["food_items"] # Chứa thực đơn món ăn (F&B)
 fnb_orders_collection = mongo_db["fnb_orders"] # Chứa đơn gọi món (F&B)
+fnb_categories_collection = mongo_db["fnb_categories"] # Chứa các danh mục món ăn (F&B)

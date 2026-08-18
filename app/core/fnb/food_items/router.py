@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from datetime import datetime, timezone  
 from bson import ObjectId 
 
-from app.core.database import food_items_collection, redis_client 
+from app.core.database import food_items_collection, fnb_categories_collection, redis_client 
 from app.core.utils import get_seller_id, get_id_query  
 
 # Router riêng cho module "món ăn" thuộc nhóm F&B 
@@ -28,6 +28,9 @@ async def invalidate_fnb_food_items_cache(seller_id: str):
             print(f"Redis: Đã xoá {len(keys)} key cache food_items của Shop {seller_id}")
         # Xoá thêm cache danh sách category vì có thể danh mục cũng đã thay đổi
         await redis_client.delete(f"fnb_food_items_categories:{seller_id}")
+        await redis_client.delete(f"fnb_food_items_by_category:{seller_id}")
+        await redis_client.delete(f"fnb_categories:{seller_id}")
+        await redis_client.delete(f"fnb_categories_counts:{seller_id}")
     except Exception as e:
         # Cache là phụ, nếu lỗi Redis vẫn cho request chạy tiếp, chỉ log lại
         print(f"Redis: Lỗi khi xoá cache food_items: {e}")
@@ -69,6 +72,15 @@ class FoodItemResponse(FoodItemBase):
 # Body riêng cho API bật/tắt bán nhanh - chỉ cần trạng thái cần thay đổi
 class AvailabilityPatch(BaseModel):
     isAvailable: bool
+
+
+class FnbCategoryCreate(BaseModel):
+    name: str
+
+
+class CategoryWithItemsResponse(BaseModel):
+    category: str
+    items: List[FoodItemResponse]
 
 
 # Hàm tiện ích: chuyển document MongoDB sang dạng dict sạch sẽ để trả qua Pydantic/FastAPI
@@ -122,7 +134,7 @@ async def list_food_items(
     return items
 
 
-# API trả về danh sách các category duy nhất đang được dùng bởi món của shop (để hiển thị bộ lọc)
+# API trả về danh sách các category duy nhất đang được dùng hoặc đã được tạo bởi shop
 @router.get("/categories", response_model=List[str])
 async def list_food_item_categories(seller_id: str = Depends(get_seller_id)):
     cache_key = f"fnb_food_items_categories:{seller_id}"
@@ -134,10 +146,18 @@ async def list_food_item_categories(seller_id: str = Depends(get_seller_id)):
     except Exception as e:
         print(f"Redis: Lỗi đọc cache categories: {e}")
 
-    # Lấy tất cả món của shop rồi rút ra category duy nhất (set sẽ tự loại trùng)
-    cursor = food_items_collection.find({"sellerId": seller_id})
-    results = await cursor.to_list(length=1000)
-    cats = {doc.get("category", "") for doc in results if doc.get("category")}
+    # Lấy categories được tạo thủ công trong fnb_categories
+    created_cursor = fnb_categories_collection.find({"sellerId": seller_id})
+    created_results = await created_cursor.to_list(length=1000)
+    cats = {doc.get("name", "").strip() for doc in created_results if doc.get("name")}
+
+    # Lấy categories từ các món ăn hiện có (để tương thích ngược)
+    food_cursor = food_items_collection.find({"sellerId": seller_id})
+    food_results = await food_cursor.to_list(length=1000)
+    for doc in food_results:
+        cat = doc.get("category", "")
+        if cat:
+            cats.add(cat.strip())
 
     out = sorted(list(cats))  # Sắp xếp để frontend hiển thị ổn định
     # Ghi cache 1 giờ cho các lần gọi sau
@@ -145,6 +165,97 @@ async def list_food_item_categories(seller_id: str = Depends(get_seller_id)):
         await redis_client.set(cache_key, json.dumps(out), ex=3600)
     except Exception as e:
         print(f"Redis: Lỗi ghi cache categories: {e}")
+    return out
+
+
+# API tạo danh mục món ăn mới cho shop hiện tại
+@router.post("/categories")
+async def create_fnb_category(
+    data: FnbCategoryCreate,
+    seller_id: str = Depends(get_seller_id)
+):
+    name_clean = data.name.strip()
+    if not name_clean:
+        raise HTTPException(status_code=400, detail="Tên danh mục không được để trống")
+    
+    # Kiểm tra xem danh mục đã tồn tại chưa
+    exist = await fnb_categories_collection.find_one({"name": name_clean, "sellerId": seller_id})
+    if exist:
+        raise HTTPException(status_code=400, detail="Danh mục này đã tồn tại")
+        
+    doc = {
+        "name": name_clean,
+        "sellerId": seller_id,
+        "createdAt": datetime.now(timezone.utc)
+    }
+    result = await fnb_categories_collection.insert_one(doc)
+    
+    # Xoá cache categories của shop để hiển thị danh mục mới
+    try:
+        await redis_client.delete(f"fnb_food_items_categories:{seller_id}")
+        await redis_client.delete(f"fnb_food_items_by_category:{seller_id}")
+    except Exception as e:
+        print(f"Redis: Lỗi xoá cache categories: {e}")
+        
+    return {"id": str(result.inserted_id), "name": name_clean}
+
+
+# API lấy chi tiết món ăn phân nhóm theo danh mục
+@router.get("/categories/detail", response_model=List[CategoryWithItemsResponse])
+async def list_food_items_grouped_by_category(seller_id: str = Depends(get_seller_id)):
+    cache_key = f"fnb_food_items_by_category:{seller_id}"
+    
+    # Đọc cache trước
+    try:
+        cached = await redis_client.get(cache_key)
+        if cached:
+            return json.loads(cached)
+    except Exception as e:
+        print(f"Redis: Lỗi đọc cache fnb_food_items_by_category: {e}")
+
+    # Lấy toàn bộ danh mục được tạo thủ công của shop
+    created_cursor = fnb_categories_collection.find({"sellerId": seller_id})
+    created_results = await created_cursor.to_list(length=1000)
+    categories = [doc.get("name", "").strip() for doc in created_results if doc.get("name")]
+    
+    # Lấy toàn bộ món ăn của shop
+    food_cursor = food_items_collection.find({"sellerId": seller_id})
+    food_results = await food_cursor.to_list(length=1000)
+    
+    # Nhóm các món ăn theo danh mục
+    category_map = {}
+    
+    # Khởi tạo danh mục đã đăng ký trước để giữ nguyên thứ tự hoặc có danh mục trống
+    for cat in categories:
+        category_map[cat] = []
+        
+    # Cho các món ăn vào nhóm tương ứng
+    for doc in food_results:
+        item = _serialize(doc)
+        cat = item.get("category", "").strip()
+        if not cat:
+            cat = "Chưa phân loại"  # Gộp các món không có danh mục
+        if cat not in category_map:
+            category_map[cat] = []
+        category_map[cat].append(item)
+        
+    # Tạo danh sách kết quả
+    out = []
+    for cat, items in category_map.items():
+        out.append({
+            "category": cat,
+            "items": items
+        })
+        
+    # Sắp xếp kết quả: đẩy "Chưa phân loại" xuống cuối nếu có, còn lại xếp theo bảng chữ cái
+    out.sort(key=lambda x: (x["category"] == "Chưa phân loại", x["category"]))
+    
+    # Ghi cache 1 giờ
+    try:
+        await redis_client.set(cache_key, json.dumps(out, default=str), ex=3600)
+    except Exception as e:
+        print(f"Redis: Lỗi ghi cache fnb_food_items_by_category: {e}")
+        
     return out
 
 
