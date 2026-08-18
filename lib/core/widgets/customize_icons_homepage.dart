@@ -14,6 +14,7 @@ import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/fnb/checkout/views/fnb_checkout_page.dart';
 import 'package:ezbiz/modules/fnb/history/views/fnb_order_history_page.dart';
 import 'package:ezbiz/modules/fnb/menu/views/food_items_page.dart';
+import 'package:ezbiz/modules/fnb/menu/views/fnb_category_list_page.dart';
 
 // Lớp Model định nghĩa dữ liệu cho mỗi mục Menu chức năng
 class MenuItemData {
@@ -132,6 +133,14 @@ class HomeMenuController extends GetxController {
       icon: Icons.assignment_turned_in_outlined,
       color: Colors.blue,
       onTap: () => Get.to(() => const FnbOrderHistoryPage()),
+      supportedTypes: ['fnb'],
+    ),
+    MenuItemData(
+      id: "danh_muc_fnb",
+      title: "Danh mục\nmón ăn",
+      icon: Icons.restaurant_outlined,
+      color: Colors.blue,
+      onTap: () => Get.to(() => const FnbCategoryListPage()),
       supportedTypes: ['fnb'],
     ),
   ];
