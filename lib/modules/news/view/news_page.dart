@@ -76,7 +76,7 @@ class NewsPage extends StatelessWidget {
             ),
           ),
 
-          // 2. DANH SÁCH TIN TỨC (Dùng Expanded để chiếm phần còn lại)
+          //  DANH SÁCH TIN TỨC (Dùng Expanded để chiếm phần còn lại)
           Expanded(
             child: Obx(() {
               if (controller.isLoading.value) {

@@ -6,6 +6,7 @@ class UserModel {
   String? email;
   String? mst;
   String? aiProfile;
+  String? businessType;
   String? momoNo;
   String? momoOwner;
   String? bankName;
@@ -19,6 +20,7 @@ class UserModel {
     this.email,
     this.mst,
     this.aiProfile,
+    this.businessType,
     this.momoNo,
     this.momoOwner,
     this.bankName,
@@ -33,9 +35,13 @@ class UserModel {
       email: json['email'],
       mst: json['mst'],
       aiProfile: json['ai_profile'] is Map
-          ? jsonEncode(
-              json['ai_profile']) 
+          ? jsonEncode(json['ai_profile'])
           : json['ai_profile'],
+      businessType: json['business_type'] ??
+          json['businessType'] ??
+          json['business_model'] ??
+          json['businessModel'] ??
+          json['activeBusinessType'],
       momoNo: json['momo_no'],
       momoOwner: json['momo_owner'],
       bankName: json['bank_name'],
@@ -50,6 +56,8 @@ class UserModel {
       'email': email,
       'mst': mst,
       'ai_profile': aiProfile,
+      'business_type': businessType,
+      'activeBusinessType': businessType,
       'momo_no': momoNo,
       'momo_owner': momoOwner,
       'bank_name': bankName,
@@ -66,6 +74,11 @@ class UserModel {
       fullName: data['fullName'] ?? '',
       mst: data['mst'] ?? '',
       aiProfile: data['ai_profile'],
+      businessType: data['business_type'] ??
+          data['businessType'] ??
+          data['business_model'] ??
+          data['businessModel'] ??
+          data['activeBusinessType'],
       momoNo: data['momo_no'],
       momoOwner: data['momo_owner'],
       bankName: data['bank_name'],

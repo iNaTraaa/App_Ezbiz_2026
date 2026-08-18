@@ -196,6 +196,7 @@ class ProfilePage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
 
+            _buildBusinessModelToggle(context),
             _buildMenuTile(
               icon: Icons.person,
               title: "Thông tin người dùng",
@@ -246,6 +247,150 @@ class ProfilePage extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _buildBusinessModelToggle(BuildContext context) {
+    return Obx(() {
+      final user = authController.currentUser.value;
+      final currentType = user?.businessType ?? '';
+      final isFnb = currentType.toLowerCase() == 'fnb';
+
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: primaryColor.withOpacity(0.1),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isFnb ? Icons.restaurant_menu : Icons.storefront,
+              color: primaryColor,
+              size: 24,
+            ),
+          ),
+          title: const Text(
+            "Mô hình kinh doanh",
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
+          subtitle: Text(
+            'Hiện tại: ' + (isFnb ? "FnB (Ẩm thực)" : "Tạp hóa (Bán lẻ)"),
+            style: TextStyle(
+              fontSize: 13,
+              color: isFnb ? Colors.orange[800] : Colors.grey,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          trailing: ElevatedButton(
+            onPressed: () {
+              _showSwitchBusinessModelDialog(context, isFnb);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primaryColor,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: const Text(
+              "Chuyển đổi",
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  void _showSwitchBusinessModelDialog(BuildContext context, bool currentIsFnb) {
+    String targetModel = currentIsFnb ? "Tạp hóa" : "FnB";
+
+    Get.dialog(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text("Xác nhận"),
+        content: Text(
+            "Bạn có muốn chuyển đổi sang mô hình kinh doanh $targetModel không?"),
+        actions: [
+          TextButton(
+            child: const Text("Hủy"),
+            onPressed: () => Get.back(),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primaryColor,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () {
+              Get.back();
+              _handleSwitchBusinessModel(currentIsFnb ? "Grocery" : "FnB");
+            },
+            child:
+                const Text("Chuyển đổi", style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _handleSwitchBusinessModel(String targetType) async {
+    try {
+      Get.dialog(
+        const Center(child: CircularProgressIndicator(color: Colors.white)),
+        barrierDismissible: false,
+      );
+
+      final success = await authController.changeBusinessType(targetType);
+
+      Get.back(); // Đóng loading dialog
+
+      if (success) {
+        Get.snackbar(
+          "Thành công",
+          "Đã chuyển sang mô hình ${targetType == 'FnB' ? 'FnB (Ẩm thực)' : 'Tạp hóa (Bán lẻ)'}",
+          backgroundColor: Colors.green,
+          colorText: Colors.white,
+          snackPosition: SnackPosition.TOP,
+        );
+      } else {
+        Get.snackbar(
+          "Thất bại",
+          "Không thể chuyển mô hình. Vui lòng thử lại sau.",
+          backgroundColor: Colors.redAccent,
+          colorText: Colors.white,
+          snackPosition: SnackPosition.TOP,
+        );
+      }
+    } catch (e) {
+      Get.back();
+      Get.snackbar(
+        "Lỗi",
+        "Có lỗi xảy ra: $e",
+        backgroundColor: Colors.redAccent,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.TOP,
+      );
+    }
   }
 
   Widget _buildHeader() {
