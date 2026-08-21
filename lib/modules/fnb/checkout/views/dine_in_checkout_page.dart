@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:ezbiz/modules/fnb/menu/controllers/food_item_controller.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
+import 'package:ezbiz/modules/fnb/checkout/views/order_confirmation_page.dart';
 
 class DineInCheckoutPage extends StatefulWidget {
   const DineInCheckoutPage({super.key});
@@ -13,15 +14,11 @@ class DineInCheckoutPage extends StatefulWidget {
 
 class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
   final FoodItemController controller = Get.put(FoodItemController());
-  
+
   final Color primaryColor = const Color(0xFF2211C2);
   final Color lightBgColor = const Color(0xFFF8F9FD);
-  
-  // Trạng thái điều hướng cục bộ: "table_selection" hoặc "menu_ordering"
-  final RxString _viewState = "table_selection".obs;
-  final RxString _selectedCategory = "Tất cả".obs;
 
-  final List<String> _mockTables = List.generate(12, (index) => "Bàn ${index + 1}");
+  final RxString _selectedCategory = "Tất cả".obs;
 
   @override
   void initState() {
@@ -64,7 +61,6 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                   ),
                 ),
                 const SizedBox(height: 20),
-
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Row(
@@ -72,7 +68,8 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                     children: [
                       const Text(
                         "Chi tiết đơn hàng",
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.bold),
                       ),
                       TextButton.icon(
                         onPressed: () {
@@ -86,23 +83,26 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                             margin: const EdgeInsets.all(15),
                           );
                         },
-                        icon: const Icon(Icons.delete_sweep, color: Colors.redAccent, size: 20),
-                        label: const Text("Xóa sạch", style: TextStyle(color: Colors.redAccent)),
+                        icon: const Icon(Icons.delete_sweep,
+                            color: Colors.redAccent, size: 20),
+                        label: const Text("Xóa sạch",
+                            style: TextStyle(color: Colors.redAccent)),
                       ),
                     ],
                   ),
                 ),
                 const Divider(height: 24),
-
                 Expanded(
                   child: cartList.isEmpty
                       ? Center(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.shopping_basket_outlined, size: 70, color: Colors.grey[300]),
+                              Icon(Icons.shopping_basket_outlined,
+                                  size: 70, color: Colors.grey[300]),
                               const SizedBox(height: 16),
-                              Text("Giỏ hàng của bạn đang trống", style: TextStyle(color: Colors.grey[500])),
+                              Text("Giỏ hàng của bạn đang trống",
+                                  style: TextStyle(color: Colors.grey[500])),
                             ],
                           ),
                         )
@@ -120,7 +120,8 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                               decoration: BoxDecoration(
                                 color: Colors.grey[50],
                                 borderRadius: BorderRadius.circular(15),
-                                border: Border.all(color: Colors.black.withOpacity(0.02)),
+                                border: Border.all(
+                                    color: Colors.black.withOpacity(0.02)),
                               ),
                               child: Row(
                                 children: [
@@ -135,18 +136,23 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                                   const SizedBox(width: 16),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           item.name,
-                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
                                           _formatCurrency(item.price),
-                                          style: TextStyle(color: Colors.orange[800], fontSize: 13),
+                                          style: TextStyle(
+                                              color: Colors.orange[800],
+                                              fontSize: 13),
                                         ),
                                       ],
                                     ),
@@ -154,16 +160,23 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                                   Row(
                                     children: [
                                       IconButton(
-                                        icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent),
-                                        onPressed: () => controller.removeFromCart(item),
+                                        icon: const Icon(
+                                            Icons.remove_circle_outline,
+                                            color: Colors.redAccent),
+                                        onPressed: () =>
+                                            controller.removeFromCart(item),
                                       ),
                                       Text(
                                         "$qty",
-                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                        style: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold),
                                       ),
                                       IconButton(
-                                        icon: Icon(Icons.add_circle_outline, color: primaryColor),
-                                        onPressed: () => controller.addToCart(item),
+                                        icon: Icon(Icons.add_circle_outline,
+                                            color: primaryColor),
+                                        onPressed: () =>
+                                            controller.addToCart(item),
                                       ),
                                     ],
                                   ),
@@ -173,7 +186,6 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                           },
                         ),
                 ),
-
                 Container(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
                   decoration: BoxDecoration(
@@ -191,10 +203,15 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text("Tổng số tiền", style: TextStyle(fontSize: 15, color: Colors.grey)),
+                          const Text("Tổng số tiền",
+                              style:
+                                  TextStyle(fontSize: 15, color: Colors.grey)),
                           Text(
                             _formatCurrency(controller.totalCartAmount),
-                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: primaryColor),
+                            style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: primaryColor),
                           ),
                         ],
                       ),
@@ -205,7 +222,8 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: primaryColor,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(15)),
                           ),
                           onPressed: cartList.isEmpty
                               ? null
@@ -215,7 +233,10 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                                 },
                           child: const Text(
                             "XÁC NHẬN ĐƠN HÀNG",
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16),
                           ),
                         ),
                       ),
@@ -230,190 +251,9 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
     );
   }
 
-  // Hộp thoại xác nhận gọi món
+  // Điều hướng đến trang xác nhận gọi món
   void _confirmAndCheckout() {
-    final table = controller.selectedTable.value;
-    final total = controller.totalCartAmount;
-    final cartList = controller.selectedFoodItems;
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text("Xác nhận thông tin", style: TextStyle(fontWeight: FontWeight.bold)),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text("Hình thức: Ăn tại chỗ", style: const TextStyle(fontWeight: FontWeight.w500)),
-              Text("Vị trí: $table", style: const TextStyle(fontWeight: FontWeight.w500)),
-              const SizedBox(height: 12),
-              const Divider(),
-              const SizedBox(height: 8),
-              const Text("Chi tiết các món ăn:", style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              ...cartList.map((entry) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(child: Text("${entry.key.name} x${entry.value}")),
-                        Text(_formatCurrency(entry.key.price * entry.value)),
-                      ],
-                    ),
-                  )),
-              const SizedBox(height: 8),
-              const Divider(),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text("Tổng thanh toán:", style: TextStyle(fontWeight: FontWeight.bold)),
-                  Text(
-                    _formatCurrency(total),
-                    style: TextStyle(fontWeight: FontWeight.bold, color: primaryColor, fontSize: 16),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Hủy"),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primaryColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () {
-              Navigator.pop(context);
-              controller.clearCart();
-              
-              Get.snackbar(
-                "Thành công",
-                "Đơn gọi món tại $table đã được ghi nhận thành công!",
-                backgroundColor: Colors.green,
-                colorText: Colors.white,
-                margin: const EdgeInsets.all(15),
-              );
-
-              _viewState.value = "table_selection";
-            },
-            child: const Text("Xác nhận", style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // --- GIAO DIỆN 1: CHỌN SƠ ĐỒ BÀN ---
-  Widget _buildTableSelectionScreen() {
-    return Column(
-      children: [
-        Container(
-          color: Colors.white,
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                "Sơ đồ bàn phục vụ",
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                "Vui lòng chọn một bàn để ghi nhận danh sách gọi món",
-                style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-              ),
-            ],
-          ),
-        ),
-        const Divider(height: 1, color: Color(0xFFECEFF1)),
-
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.all(20),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              childAspectRatio: 1.0,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-            ),
-            itemCount: _mockTables.length,
-            itemBuilder: (context, index) {
-              final tableName = _mockTables[index];
-              
-              return Obx(() {
-                final itemsCount = controller.getCartItemCountForTable(tableName);
-                final hasOrder = itemsCount > 0;
-                final totalAmount = controller.getCartTotalAmountForTable(tableName);
-
-                return GestureDetector(
-                  onTap: () {
-                    controller.selectedTable.value = tableName;
-                    _viewState.value = "menu_ordering";
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    decoration: BoxDecoration(
-                      color: hasOrder ? primaryColor.withOpacity(0.08) : Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: hasOrder ? primaryColor : Colors.grey.shade200,
-                        width: hasOrder ? 2.0 : 1.0,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.02),
-                          blurRadius: 4,
-                          offset: const Offset(0, 2),
-                        )
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.table_restaurant_rounded,
-                          color: hasOrder ? primaryColor : Colors.grey[600],
-                          size: 32,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          tableName,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: hasOrder ? primaryColor : Colors.black87,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          hasOrder ? "$itemsCount món • ${_formatCurrency(totalAmount)}" : "Bàn trống",
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: hasOrder ? primaryColor.withOpacity(0.8) : Colors.green[700],
-                            fontWeight: hasOrder ? FontWeight.bold : FontWeight.normal,
-                          ),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              });
-            },
-          ),
-        ),
-      ],
-    );
+    Get.to(() => const OrderConfirmationPage());
   }
 
   // --- GIAO DIỆN 2: THỰC ĐƠN ĐẶT MÓN THEO BÀN ---
@@ -440,20 +280,28 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 150),
                             margin: const EdgeInsets.only(right: 10),
-                            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 22, vertical: 10),
                             decoration: BoxDecoration(
-                              color: isSelected ? primaryColor.withOpacity(0.08) : Colors.white,
+                              color: isSelected
+                                  ? primaryColor.withOpacity(0.08)
+                                  : Colors.white,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: isSelected ? primaryColor : Colors.grey.shade300,
+                                color: isSelected
+                                    ? primaryColor
+                                    : Colors.grey.shade300,
                                 width: isSelected ? 1.8 : 1.0,
                               ),
                             ),
                             child: Text(
                               cat,
                               style: TextStyle(
-                                color: isSelected ? primaryColor : Colors.black87,
-                                fontWeight: isSelected ? FontWeight.w900 : FontWeight.w500,
+                                color:
+                                    isSelected ? primaryColor : Colors.black87,
+                                fontWeight: isSelected
+                                    ? FontWeight.w900
+                                    : FontWeight.w500,
                                 fontSize: 14,
                               ),
                             ),
@@ -488,9 +336,11 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.restaurant_menu_rounded, size: 60, color: Colors.grey[300]),
+                        Icon(Icons.restaurant_menu_rounded,
+                            size: 60, color: Colors.grey[300]),
                         const SizedBox(height: 16),
-                        Text("Không có món ăn nào trong danh mục", style: TextStyle(color: Colors.grey[500])),
+                        Text("Không có món ăn nào trong danh mục",
+                            style: TextStyle(color: Colors.grey[500])),
                       ],
                     ),
                   );
@@ -547,7 +397,9 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                                       ),
                                       child: ColorFiltered(
                                         colorFilter: ColorFilter.mode(
-                                          isAvailable ? Colors.transparent : Colors.grey,
+                                          isAvailable
+                                              ? Colors.transparent
+                                              : Colors.grey,
                                           BlendMode.saturation,
                                         ),
                                         child: DisplayImage(
@@ -562,42 +414,56 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                                 Padding(
                                   padding: const EdgeInsets.all(12.0),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         item.name,
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 15,
-                                          color: isAvailable ? Colors.black87 : Colors.grey,
-                                          decoration: isAvailable ? TextDecoration.none : TextDecoration.lineThrough,
+                                          color: isAvailable
+                                              ? Colors.black87
+                                              : Colors.grey,
+                                          decoration: isAvailable
+                                              ? TextDecoration.none
+                                              : TextDecoration.lineThrough,
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       const SizedBox(height: 6),
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
                                           Text(
                                             _formatCurrency(item.price),
                                             style: TextStyle(
-                                              color: isAvailable ? Colors.black54 : Colors.grey,
+                                              color: isAvailable
+                                                  ? Colors.black54
+                                                  : Colors.grey,
                                               fontSize: 13,
                                               fontWeight: FontWeight.w500,
-                                              decoration: isAvailable ? TextDecoration.none : TextDecoration.lineThrough,
+                                              decoration: isAvailable
+                                                  ? TextDecoration.none
+                                                  : TextDecoration.lineThrough,
                                             ),
                                           ),
                                           if (isAvailable)
                                             GestureDetector(
-                                              onTap: () => controller.addToCart(item),
+                                              onTap: () =>
+                                                  controller.addToCart(item),
                                               child: Container(
-                                                padding: const EdgeInsets.all(6),
+                                                padding:
+                                                    const EdgeInsets.all(6),
                                                 decoration: BoxDecoration(
                                                   color: primaryColor,
                                                   shape: BoxShape.circle,
                                                 ),
-                                                child: const Icon(Icons.add, color: Colors.white, size: 18),
+                                                child: const Icon(Icons.add,
+                                                    color: Colors.white,
+                                                    size: 18),
                                               ),
                                             ),
                                         ],
@@ -607,7 +473,6 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                                 ),
                               ],
                             ),
-
                             if (!isAvailable)
                               Positioned.fill(
                                 child: Container(
@@ -618,13 +483,17 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                                   child: Align(
                                     alignment: Alignment.bottomCenter,
                                     child: Padding(
-                                      padding: const EdgeInsets.only(bottom: 40.0),
+                                      padding:
+                                          const EdgeInsets.only(bottom: 40.0),
                                       child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
                                         decoration: BoxDecoration(
                                           color: Colors.white.withOpacity(0.9),
-                                          borderRadius: BorderRadius.circular(4),
-                                          border: Border.all(color: Colors.grey.shade300),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                          border: Border.all(
+                                              color: Colors.grey.shade300),
                                         ),
                                         child: const Text(
                                           "HẾT MÓN",
@@ -639,13 +508,13 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                                   ),
                                 ),
                               ),
-
                             if (qty > 0)
                               Positioned(
                                 top: 8,
                                 right: 8,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
                                     color: primaryColor,
                                     borderRadius: BorderRadius.circular(10),
@@ -709,8 +578,11 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
-                        "Current Order",
-                        style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.w500),
+                        "Đặt món",
+                        style: TextStyle(
+                            color: Colors.grey,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500),
                       ),
                       const SizedBox(height: 3),
                       Text(
@@ -728,14 +600,18 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryColor,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         elevation: 0,
                       ),
                       onPressed: () => _showCartBottomSheet(context),
                       child: const Text(
                         "View Order",
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14),
                       ),
                     ),
                   ),
@@ -751,53 +627,38 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      final viewState = _viewState.value;
       final selectedTable = controller.selectedTable.value;
-
-      String title = viewState == "table_selection" ? "Chọn bàn phục vụ" : "Đặt món - $selectedTable";
 
       return Scaffold(
         backgroundColor: lightBgColor,
         appBar: AppBar(
           title: Text(
-            title,
-            style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 18),
+            "Đặt món - Bàn số $selectedTable",
+            style: const TextStyle(
+                color: Colors.black, fontWeight: FontWeight.bold, fontSize: 18),
           ),
           backgroundColor: Colors.white,
           elevation: 0.5,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black, size: 20),
-            onPressed: () {
-              if (viewState == "menu_ordering") {
-                _viewState.value = "table_selection";
-              } else {
-                Get.back();
-              }
-            },
+            icon: const Icon(Icons.arrow_back_ios_new,
+                color: Colors.black, size: 20),
+            onPressed: () => Get.back(),
           ),
           actions: [
-            if (viewState == "menu_ordering")
-              IconButton(
-                icon: const Icon(Icons.refresh_rounded, color: Colors.black),
-                onPressed: () {
-                  controller.clearCart();
-                  Get.snackbar("Làm mới", "Đã đặt lại giỏ hàng của $selectedTable",
-                      backgroundColor: Colors.grey[800], colorText: Colors.white);
-                },
-              )
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded, color: Colors.black),
+              onPressed: () {
+                controller.clearCart();
+                Get.snackbar(
+                    "Làm mới", "Đã đặt lại giỏ hàng của $selectedTable",
+                    backgroundColor: Colors.grey[800], colorText: Colors.white);
+              },
+            )
           ],
         ),
         body: SafeArea(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            transitionBuilder: (Widget child, Animation<double> animation) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-            child: viewState == "table_selection"
-                ? _buildTableSelectionScreen()
-                : _buildMenuOrderingScreen(context),
-          ),
+          child: _buildMenuOrderingScreen(context),
         ),
       );
     });

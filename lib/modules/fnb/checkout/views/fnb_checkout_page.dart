@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:ezbiz/modules/fnb/checkout/views/dine_in_checkout_page.dart';
+import 'package:ezbiz/modules/fnb/table/views/dine_in_table_page.dart';
 import 'package:ezbiz/modules/fnb/checkout/views/take_away_checkout_page.dart';
 
 class FnbCheckoutPage extends StatelessWidget {
@@ -48,7 +48,7 @@ class FnbCheckoutPage extends StatelessWidget {
               // Lựa chọn 1: Ăn tại chỗ (Dine-in)
               GestureDetector(
                 onTap: () {
-                  Get.to(() => const DineInCheckoutPage());
+                  Get.to(() => const DineInTablePage());
                 },
                 child: Container(
                   width: double.infinity,

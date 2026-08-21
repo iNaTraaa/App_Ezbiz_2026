@@ -30,6 +30,17 @@ class FoodItemController extends GetxController {
     ever(selectedCategory, (_) => loadData());
     ever(searchQuery, (_) => loadData());
 
+    // Tự động khởi tạo giỏ hàng cho bàn khi chọn bàn mới để tránh thay đổi state trong build phase
+    ever(selectedTable, (String table) {
+      if (!tableCarts.containsKey(table)) {
+        tableCarts[table] = <String, int>{}.obs;
+      }
+    });
+
+    if (!tableCarts.containsKey(selectedTable.value)) {
+      tableCarts[selectedTable.value] = <String, int>{}.obs;
+    }
+
     // Gọi tải dữ liệu lần đầu, lấy cả danh sách categories và món ăn
     loadData(loadCats: true);
   }

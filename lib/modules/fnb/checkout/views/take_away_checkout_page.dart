@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:ezbiz/modules/fnb/menu/controllers/food_item_controller.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
+import 'package:ezbiz/modules/fnb/checkout/views/order_confirmation_page.dart';
 
 class TakeAwayCheckoutPage extends StatefulWidget {
   const TakeAwayCheckoutPage({super.key});
@@ -227,83 +228,9 @@ class _TakeAwayCheckoutPageState extends State<TakeAwayCheckoutPage> {
     );
   }
 
-  // Hộp thoại xác nhận gọi món
+  // Điều hướng đến trang xác nhận gọi món
   void _confirmAndCheckout() {
-    final total = controller.totalCartAmount;
-    final cartList = controller.selectedFoodItems;
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text("Xác nhận thông tin", style: TextStyle(fontWeight: FontWeight.bold)),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text("Hình thức: Mang đi", style: const TextStyle(fontWeight: FontWeight.w500)),
-              const SizedBox(height: 12),
-              const Divider(),
-              const SizedBox(height: 8),
-              const Text("Chi tiết các món ăn:", style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              ...cartList.map((entry) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(child: Text("${entry.key.name} x${entry.value}")),
-                        Text(_formatCurrency(entry.key.price * entry.value)),
-                      ],
-                    ),
-                  )),
-              const SizedBox(height: 8),
-              const Divider(),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text("Tổng thanh toán:", style: TextStyle(fontWeight: FontWeight.bold)),
-                  Text(
-                    _formatCurrency(total),
-                    style: TextStyle(fontWeight: FontWeight.bold, color: primaryColor, fontSize: 16),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Hủy"),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primaryColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () {
-              Navigator.pop(context);
-              controller.clearCart();
-              
-              Get.snackbar(
-                "Thành công",
-                "Đơn mang đi đã được ghi nhận thành công!",
-                backgroundColor: Colors.green,
-                colorText: Colors.white,
-                margin: const EdgeInsets.all(15),
-              );
-
-              // Quay về màn hình chọn loại hình phục vụ
-              Get.back();
-            },
-            child: const Text("Xác nhận", style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
+    Get.to(() => const OrderConfirmationPage());
   }
 
   @override
@@ -625,7 +552,7 @@ class _TakeAwayCheckoutPageState extends State<TakeAwayCheckoutPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Text(
-                            "Current Order",
+                            "Đặt món",
                             style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.w500),
                           ),
                           const SizedBox(height: 3),
