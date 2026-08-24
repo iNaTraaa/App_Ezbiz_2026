@@ -29,6 +29,7 @@ from app.core import (
 from app.core.fnb.food_items.router import router as fnb_food_items_router
 from app.core.fnb.orders.router import router as fnb_orders_router
 from app.core.fnb.categories.router import router as fnb_categories_router
+from app.core.fnb.tables.router import router as fnb_tables_router
 from fastapi.staticfiles import StaticFiles
 
 load_dotenv() 
@@ -75,6 +76,7 @@ app.include_router(orders_to_seller_id_router, tags=["Lấy đơn hàng theo ID 
 app.include_router(fnb_food_items_router, tags=["F&B - Thực đơn"])
 app.include_router(fnb_orders_router, tags=["F&B - Đơn hàng"])
 app.include_router(fnb_categories_router, tags=["F&B - Danh mục"])
+app.include_router(fnb_tables_router, tags=["F&B - Sơ đồ bàn"])
 
 #Kiểm tra credit
 @app.on_event("startup")

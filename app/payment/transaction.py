@@ -4,9 +4,11 @@ from app.core.database import (
     sepay_transactions_collection,
     orders_collection,
     fnb_orders_collection,
+    fnb_tables_collection,
     users_collection,
     redis_client,
 )
+from app.core.fnb.tables.router import invalidate_fnb_tables_cache
 from datetime import datetime
 from pydantic import BaseModel, Field
 import re
@@ -260,6 +262,24 @@ async def sepay_webhook(
         )
         print(f"Cập nhật trạng thái thành công cho đơn {collection_name}: {order_code}")
 
+        # Nếu là đơn F&B, giải phóng bàn tương ứng
+        if collection_name == "fnb_orders":
+            try:
+                await fnb_tables_collection.update_one(
+                    {"activeOrderId": order_doc["_id"]},
+                    {"$set": {
+                        "status": 0,
+                        "activeOrderId": None,
+                        "updatedAt": datetime.now()
+                    }}
+                )
+                await invalidate_fnb_tables_cache(seller_id)
+                # Phát sóng cập nhật sơ đồ bàn
+                await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+                print(f"Đã tự động giải phóng bàn cho đơn F&B: {order_code}")
+            except Exception as table_err:
+                print(f"Lỗi khi giải phóng bàn trong webhook: {table_err}")
+
         # Lưu lịch sử giao dịch webhook thành công
         await sepay_transactions_collection.insert_one({
             "_id": transaction_id,
@@ -357,11 +377,19 @@ async def confirm_payment_from_app(
 
     print(f"--- Đang xử lý: {clean_code} từ Shop: {clean_seller} (Đã xác thực JWT) ---")
 
-    # Truy vấn đơn hàng trong MongoDB
+    # Truy vấn đơn hàng trong MongoDB (thử cả tạp hoá và F&B)
     order = await orders_collection.find_one({
         "orderCode": clean_code,
         "sellerId": clean_seller
     })
+    collection_name = "orders"
+
+    if not order:
+        order = await fnb_orders_collection.find_one({
+            "orderCode": clean_code,
+            "sellerId": clean_seller
+        })
+        collection_name = "fnb_orders"
 
     if not order:
         print(f"Không tìm thấy đơn hàng: {clean_code} của Shop {clean_seller}")
@@ -374,12 +402,13 @@ async def confirm_payment_from_app(
         return {
             "status": "already_confirmed", 
             "message": f"Đơn hàng {clean_code} đã hoàn thành thanh toán.",
-            "data": serialize_value(order) if "serialize_value" in globals() else str(order)
+            "data": str(order)
         }
 
     # Cập nhật trạng thái đơn hàng trong MongoDB
     try:
-        await orders_collection.update_one(
+        target_collection = fnb_orders_collection if collection_name == "fnb_orders" else orders_collection
+        await target_collection.update_one(
             {"_id": order["_id"]},
             {"$set": {
                 "status": "completed",
@@ -387,26 +416,52 @@ async def confirm_payment_from_app(
                 "payment_method": "Auto-Verified"
             }}
         )
-        print(f"Xác nhận thành công đơn hàng: {clean_code}")
+        print(f"Xác nhận thành công đơn hàng {collection_name}: {clean_code}")
         
         # Xóa cache đơn hàng của shop trong Redis
-        try:
-            await redis_client.delete(f"orders:{clean_seller}")
-            print(f"Redis: Đã xóa cache đơn hàng cho Shop {clean_seller}")
-        except Exception as cache_err:
-            print(f"Redis: Lỗi xóa cache đơn hàng trong confirm-payment: {cache_err}")
-            
-        # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
-        background_tasks.add_task(sync_shop_overall_performance, clean_seller)
+        if collection_name == "fnb_orders":
+            try:
+                await redis_client.delete(f"fnb_orders:{clean_seller}")
+                print(f"Redis: Đã xóa cache fnb_orders cho Shop {clean_seller}")
+            except Exception as cache_err:
+                print(f"Redis: Lỗi xóa cache fnb_orders trong confirm-payment: {cache_err}")
+
+            # Giải phóng bàn tương ứng
+            try:
+                await fnb_tables_collection.update_one(
+                    {"activeOrderId": order["_id"]},
+                    {"$set": {
+                        "status": 0,
+                        "activeOrderId": None,
+                        "updatedAt": datetime.now()
+                    }}
+                )
+                await invalidate_fnb_tables_cache(clean_seller)
+                print(f"Đã giải phóng bàn cho đơn F&B thủ công: {clean_code}")
+            except Exception as table_err:
+                print(f"Lỗi khi giải phóng bàn ăn trong confirm-payment: {table_err}")
+        else:
+            try:
+                await redis_client.delete(f"orders:{clean_seller}")
+                print(f"Redis: Đã xóa cache đơn hàng cho Shop {clean_seller}")
+            except Exception as cache_err:
+                print(f"Redis: Lỗi xóa cache đơn hàng trong confirm-payment: {cache_err}")
+                
+            # Tự động đồng bộ hiệu suất cửa hàng sau khi có đơn thanh toán thành công
+            background_tasks.add_task(sync_shop_overall_performance, clean_seller)
         
         # Phát sóng cập nhật đơn hàng thành công qua WebSocket
-        from app.core.websocket import manager
+        ws_type = "order_completed" if collection_name == "orders" else "fnb_order_completed"
         await manager.broadcast_to_seller(clean_seller, {
-            "type": "order_completed",
+            "type": ws_type,
             "orderId": str(order["_id"]),
             "orderCode": clean_code,
             "status": "completed"
         })
+
+        # Nếu là F&B, phát sóng cập nhật sơ đồ bàn
+        if collection_name == "fnb_orders":
+            await manager.broadcast_to_seller(clean_seller, {"type": "fnb_tables_updated"})
         
         return {
             "status": "success", 

@@ -6,9 +6,11 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 
-from app.core.database import fnb_orders_collection, redis_client
+from bson import ObjectId
+from app.core.database import fnb_orders_collection, fnb_tables_collection, redis_client
 from app.core.utils import get_seller_id, get_id_query
 from app.core.websocket import manager
+from app.core.fnb.tables.router import invalidate_fnb_tables_cache
 
 router = APIRouter(prefix="/api/fnb/orders")
 
@@ -140,31 +142,116 @@ async def create_fnb_order(data: FnbOrderCreateSchema, seller_id: str = Depends(
         total_amount += line["price"] * line["quantity"]
         serializable_items.append(line)
 
-    order_code = await generate_fnb_order_code()
+    table_name = data.tableNo.strip()
+    existing_table = None
+    existing_order = None
 
-    doc = {
-        "orderCode": order_code,
-        "sellerId": seller_id,
-        "customerId": (data.customerId or "").strip(),
-        "tableNo": data.tableNo.strip(),
-        "items": serializable_items,
-        "notes": (data.notes or "").strip(),
-        "totalAmount": total_amount,
-        "status": "pending_confirmation",
-        "createdAt": datetime.now(timezone.utc),
-    }
+    if table_name:
+        # Tìm bàn tương ứng
+        existing_table = await fnb_tables_collection.find_one({"name": table_name, "sellerId": seller_id})
+        if existing_table and existing_table.get("status") == 1 and existing_table.get("activeOrderId"):
+            # Nếu bàn bận và có đơn hàng hoạt động, tìm đơn hàng đó
+            active_order_id = existing_table.get("activeOrderId")
+            try:
+                existing_order = await fnb_orders_collection.find_one({
+                    "_id": ObjectId(active_order_id),
+                    "sellerId": seller_id,
+                    "status": "pending_confirmation" # Chỉ gộp vào đơn chưa thanh toán/hoàn thành
+                })
+            except Exception as e:
+                print(f"Lỗi tìm đơn hàng hoạt động của bàn: {e}")
 
-    result = await fnb_orders_collection.insert_one(doc)
-    doc["_id"] = result.inserted_id
-    await invalidate_fnb_orders_cache(seller_id)
+    if existing_order:
+        # GỘP MÓN VÀO ĐƠN HÀNG ĐANG HOẠT ĐỘNG
+        merged_items = list(existing_order.get("items", []))
+        for new_item in serializable_items:
+            food_id = new_item.get("foodItemId")
+            note = new_item.get("note", "").strip()
+            
+            found = False
+            for ext_item in merged_items:
+                if ext_item.get("foodItemId") == food_id and ext_item.get("note", "").strip() == note:
+                    ext_item["quantity"] = ext_item.get("quantity", 0) + new_item.get("quantity", 0)
+                    found = True
+                    break
+            if not found:
+                merged_items.append(new_item)
 
-    await manager.broadcast_to_seller(seller_id, {
-        "type": "new_fnb_order",
-        "orderId": str(result.inserted_id),
-        "orderCode": order_code,
-    })
+        # Tính lại tổng tiền
+        new_total = sum(float(item.get("price", 0.0)) * int(item.get("quantity", 0)) for item in merged_items)
 
-    return _serialize(doc)
+        # Cập nhật đơn hàng cũ
+        await fnb_orders_collection.update_one(
+            {"_id": existing_order["_id"]},
+            {"$set": {
+                "items": merged_items,
+                "totalAmount": new_total,
+                "notes": (data.notes or "").strip() if data.notes else existing_order.get("notes", "")
+            }}
+        )
+        
+        # Cập nhật thời gian update của bàn
+        await fnb_tables_collection.update_one(
+            {"_id": existing_table["_id"]},
+            {"$set": {"updatedAt": datetime.now(timezone.utc)}}
+        )
+
+        await invalidate_fnb_orders_cache(seller_id)
+        await invalidate_fnb_tables_cache(seller_id)
+
+        # Tải lại doc đã cập nhật để trả về
+        updated_order = await fnb_orders_collection.find_one({"_id": existing_order["_id"]})
+        
+        # Bắn socket thông báo cập nhật
+        await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+        await manager.broadcast_to_seller(seller_id, {
+            "type": "fnb_order_updated",
+            "orderId": str(existing_order["_id"]),
+            "status": existing_order["status"]
+        })
+
+        return _serialize(updated_order)
+
+    else:
+        # TẠO ĐƠN HÀNG MỚI (Bàn trống hoặc mang đi)
+        order_code = await generate_fnb_order_code()
+
+        doc = {
+            "orderCode": order_code,
+            "sellerId": seller_id,
+            "customerId": (data.customerId or "").strip(),
+            "tableNo": table_name,
+            "items": serializable_items,
+            "notes": (data.notes or "").strip(),
+            "totalAmount": total_amount,
+            "status": "pending_confirmation",
+            "createdAt": datetime.now(timezone.utc),
+        }
+
+        result = await fnb_orders_collection.insert_one(doc)
+        doc["_id"] = result.inserted_id
+        await invalidate_fnb_orders_cache(seller_id)
+
+        # Cập nhật trạng thái bàn thành có khách (1) và gắn activeOrderId
+        if table_name and existing_table:
+            await fnb_tables_collection.update_one(
+                {"_id": existing_table["_id"]},
+                {"$set": {
+                    "status": 1,
+                    "activeOrderId": result.inserted_id,
+                    "updatedAt": datetime.now(timezone.utc)
+                }}
+            )
+            await invalidate_fnb_tables_cache(seller_id)
+
+        await manager.broadcast_to_seller(seller_id, {
+            "type": "new_fnb_order",
+            "orderId": str(result.inserted_id),
+            "orderCode": order_code,
+        })
+        await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+
+        return _serialize(doc)
 
 # Endpoint cập nhật trạng thái đơn F&B
 @router.put("/{order_id}", response_model=FnbOrderResponse)
@@ -193,6 +280,19 @@ async def update_fnb_order_status(
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn F&B")
 
     await invalidate_fnb_orders_cache(seller_id)
+
+    # Nếu hoàn thành hoặc hủy đơn hàng, giải phóng bàn về trạng thái trống (0)
+    if data.status in ("completed", "cancelled"):
+        await fnb_tables_collection.update_one(
+            {"activeOrderId": ObjectId(order_id), "sellerId": seller_id},
+            {"$set": {
+                "status": 0,
+                "activeOrderId": None,
+                "updatedAt": datetime.now(timezone.utc)
+            }}
+        )
+        await invalidate_fnb_tables_cache(seller_id)
+
     await manager.broadcast_to_seller(seller_id, {
         "type": "fnb_order_updated",
         "orderId": order_id,
@@ -219,6 +319,18 @@ async def delete_fnb_order(order_id: str, seller_id: str = Depends(get_seller_id
 
     await fnb_orders_collection.delete_one(query)
     await invalidate_fnb_orders_cache(seller_id)
+
+    # Giải phóng bàn về trống (0) khi đơn hàng bị xóa
+    await fnb_tables_collection.update_one(
+        {"activeOrderId": ObjectId(order_id), "sellerId": seller_id},
+        {"$set": {
+            "status": 0,
+            "activeOrderId": None,
+            "updatedAt": datetime.now(timezone.utc)
+        }}
+    )
+    await invalidate_fnb_tables_cache(seller_id)
+
     await manager.broadcast_to_seller(seller_id, {
         "type": "fnb_order_cancelled",
         "orderId": order_id,
