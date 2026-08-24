@@ -196,7 +196,7 @@ class FnbOrderHistoryPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              "Doanh thu FnB (${controller.selectedFilter.value})",
+              "Doanh thu (${controller.selectedFilter.value})",
               style: const TextStyle(color: Colors.white70, fontSize: 14),
             ),
             const SizedBox(height: 10),
