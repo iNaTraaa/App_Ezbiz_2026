@@ -15,6 +15,8 @@ import 'package:get/get.dart';
 import 'package:http/http.dart';
 import 'package:intl/intl.dart';
 import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
+import 'package:ezbiz/modules/fnb/history/controllers/fnb_order_history_controller.dart';
 
 class BodyMainPage extends StatelessWidget {
   BodyMainPage({super.key});
@@ -141,7 +143,20 @@ class BodyMainPage extends StatelessWidget {
 
                 // Phần xử lý doanh thu
                 Obx(() {
-                  double targetAmount = orderController.todaySale;
+                  final authController = Get.find<AuthController>();
+                  final user = authController.currentUser.value;
+                  final isFnb = user?.businessType?.toLowerCase() == 'fnb';
+
+                  double targetAmount = 0.0;
+                  if (isFnb) {
+                    final fnbController = Get.isRegistered<FnbOrderHistoryController>()
+                        ? Get.find<FnbOrderHistoryController>()
+                        : Get.put(FnbOrderHistoryController());
+                    targetAmount = fnbController.todaySale;
+                  } else {
+                    targetAmount = orderController.todaySale;
+                  }
+
                   return TweenAnimationBuilder<double>(
                     duration: const Duration(seconds: 1),
                     tween: Tween<double>(begin: 0, end: targetAmount),

@@ -121,7 +121,7 @@ class HomeMenuController extends GetxController {
     ),
     MenuItemData(
       id: "lap_phieu_fnb",
-      title: "Bán hàng\nFnB",
+      title: "Bán hàng",
       icon: Icons.local_dining,
       color: Colors.teal,
       onTap: () => Get.to(() => const FnbCheckoutPage()),
@@ -129,7 +129,7 @@ class HomeMenuController extends GetxController {
     ),
     MenuItemData(
       id: "lich_su_fnb",
-      title: "Lịch sử\nbán hàng FnB",
+      title: "Lịch sử\nbán hàng ",
       icon: Icons.assignment_turned_in_outlined,
       color: Colors.blue,
       onTap: () => Get.to(() => const FnbOrderHistoryPage()),
@@ -151,7 +151,7 @@ class HomeMenuController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    
+
     // Đăng ký lắng nghe thay đổi mô hình kinh doanh để tự động tải lại danh sách menu tương ứng
     if (Get.isRegistered<AuthController>()) {
       ever(Get.find<AuthController>().currentUser, (_) {
@@ -172,7 +172,8 @@ class HomeMenuController extends GetxController {
       if (Get.isRegistered<AuthController>()) {
         final user = Get.find<AuthController>().currentUser.value;
         if (user != null && user.businessType != null) {
-          currentType = user.businessType!.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
+          currentType =
+              user.businessType!.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
         }
       }
 
@@ -188,7 +189,8 @@ class HomeMenuController extends GetxController {
       if (savedOrder != null && savedOrder.isNotEmpty) {
         List<MenuItemData> orderedList = [];
         for (var id in savedOrder) {
-          final item = filteredOriginalItems.firstWhereOrNull((element) => element.id == id);
+          final item = filteredOriginalItems
+              .firstWhereOrNull((element) => element.id == id);
           if (item != null) {
             orderedList.add(item);
           }
@@ -206,16 +208,21 @@ class HomeMenuController extends GetxController {
       }
     } catch (e) {
       print("Lỗi loadSavedOrder: $e");
-      menuItems.assignAll(allItems.where((item) => item.supportedTypes.contains('grocery')).toList());
+      menuItems.assignAll(allItems
+          .where((item) => item.supportedTypes.contains('grocery'))
+          .toList());
     }
   }
 
   // Thay đổi vị trí của các phần tử và lưu trực tiếp từ homepage
   Future<void> updateOrderDirectly(int oldIndex, int newIndex) async {
-    if (oldIndex < 0 || oldIndex >= menuItems.length || newIndex < 0 || newIndex >= menuItems.length) {
+    if (oldIndex < 0 ||
+        oldIndex >= menuItems.length ||
+        newIndex < 0 ||
+        newIndex >= menuItems.length) {
       return;
     }
-    
+
     final MenuItemData item = menuItems.removeAt(oldIndex);
     menuItems.insert(newIndex, item);
 
@@ -226,7 +233,8 @@ class HomeMenuController extends GetxController {
       if (Get.isRegistered<AuthController>()) {
         final user = Get.find<AuthController>().currentUser.value;
         if (user != null && user.businessType != null) {
-          currentType = user.businessType!.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
+          currentType =
+              user.businessType!.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
         }
       }
 
@@ -247,7 +255,8 @@ class HomeMenuController extends GetxController {
       if (Get.isRegistered<AuthController>()) {
         final user = Get.find<AuthController>().currentUser.value;
         if (user != null && user.businessType != null) {
-          currentType = user.businessType!.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
+          currentType =
+              user.businessType!.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
         }
       }
 

@@ -368,6 +368,14 @@ class FoodItemController extends GetxController {
     tableCarts.refresh();
   }
 
+  // Xóa giỏ hàng tạm thời của một bàn cụ thể
+  void clearCartForTable(String table) {
+    if (tableCarts.containsKey(table)) {
+      tableCarts[table]?.clear();
+      tableCarts.refresh();
+    }
+  }
+
   // Làm sạch toàn bộ giỏ hàng của tất cả các bàn
   void clearAllCarts() {
     tableCarts.clear();
@@ -421,5 +429,72 @@ class FoodItemController extends GetxController {
       }
     });
     return list;
+  }
+
+  // Gửi đơn hàng F&B lên Backend
+  Future<Map<String, dynamic>?> submitOrder() async {
+    isLoading.value = true;
+    try {
+      final table = selectedTable.value;
+      final isTakeAway = servingMethod.value == "Mang về";
+      final tableNo = isTakeAway ? "Mang về" : table;
+
+      // Chuẩn bị danh sách món ăn theo schema của Backend
+      final itemsPayload = selectedFoodItems.map((entry) {
+        return {
+          "foodItemId": entry.key.id,
+          "foodItemName": entry.key.name,
+          "quantity": entry.value,
+          "price": entry.key.price,
+          "note": "",
+        };
+      }).toList();
+
+      if (itemsPayload.isEmpty) {
+        return null;
+      }
+
+      final orderData = await _service.createFnbOrder(
+        tableNo: tableNo,
+        items: itemsPayload,
+      );
+
+      if (orderData != null) {
+        clearCart();
+        return orderData;
+      }
+      return null;
+    } catch (e) {
+      print("Lỗi submitOrder: $e");
+      return null;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  // Lấy chi tiết đơn hàng F&B từ Service
+  Future<Map<String, dynamic>?> getOrderDetails(String orderId) async {
+    isLoading.value = true;
+    try {
+      return await _service.getFnbOrderDetails(orderId);
+    } catch (e) {
+      print("Lỗi getOrderDetails: $e");
+      return null;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  // Cập nhật trạng thái đơn hàng F&B (ví dụ: hoàn thành thanh toán)
+  Future<bool> updateOrderStatus(String orderId, String status) async {
+    isLoading.value = true;
+    try {
+      return await _service.updateFnbOrderStatus(orderId, status);
+    } catch (e) {
+      print("Lỗi updateOrderStatus: $e");
+      return false;
+    } finally {
+      isLoading.value = false;
+    }
   }
 }

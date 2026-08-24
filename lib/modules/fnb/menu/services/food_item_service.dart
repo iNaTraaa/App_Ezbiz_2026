@@ -212,4 +212,66 @@ class FoodItemService {
     }
     return false;
   }
+
+  // Tạo đơn hàng F&B mới
+  Future<Map<String, dynamic>?> createFnbOrder({
+    required String tableNo,
+    required List<Map<String, dynamic>> items,
+    String customerId = "",
+    String notes = "",
+  }) async {
+    try {
+      final headers = await _getHeaders();
+      final body = {
+        "customerId": customerId,
+        "tableNo": tableNo,
+        "items": items,
+        "notes": notes,
+      };
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/api/fnb/orders"),
+        headers: headers,
+        body: jsonEncode(body),
+      );
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      print("Lỗi createFnbOrder: $e");
+    }
+    return null;
+  }
+
+  // Lấy chi tiết đơn hàng F&B
+  Future<Map<String, dynamic>?> getFnbOrderDetails(String orderId) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/fnb/orders/$orderId"),
+        headers: headers,
+      );
+      if (response.statusCode == 200) {
+        return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      print("Lỗi getFnbOrderDetails: $e");
+    }
+    return null;
+  }
+
+  // Cập nhật trạng thái đơn hàng (Thanh toán / Hủy)
+  Future<bool> updateFnbOrderStatus(String orderId, String status) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.put(
+        Uri.parse("${AppConfig.baseUrl}/api/fnb/orders/$orderId"),
+        headers: headers,
+        body: jsonEncode({"status": status}),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Lỗi updateFnbOrderStatus: $e");
+    }
+    return false;
+  }
 }

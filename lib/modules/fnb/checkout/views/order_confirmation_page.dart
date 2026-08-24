@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:ezbiz/modules/fnb/menu/controllers/food_item_controller.dart';
+import 'package:ezbiz/modules/fnb/table/controllers/fnb_table_controller.dart';
+import 'package:ezbiz/modules/fnb/checkout/views/fnb_payment_page.dart';
 
 class OrderConfirmationPage extends StatelessWidget {
   const OrderConfirmationPage({super.key});
@@ -296,35 +298,81 @@ class OrderConfirmationPage extends StatelessWidget {
                   ),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        elevation: 0,
-                      ),
-                      onPressed: () {
-                        final isTakeAway = controller.servingMethod.value == "Mang về";
-                        controller.clearCart();
-                        
-                        Get.snackbar(
-                          "Thành công",
-                          isTakeAway
-                              ? "Đơn mang đi đã được ghi nhận thành công!"
-                              : "Đơn gọi món tại $table đã được ghi nhận thành công!",
-                          backgroundColor: Colors.green,
-                          colorText: Colors.white,
-                          margin: const EdgeInsets.all(15),
-                        );
+                    child: Obx(() {
+                      final isLoading = controller.isLoading.value;
+                      return ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          elevation: 0,
+                        ),
+                        onPressed: isLoading
+                            ? null
+                            : () async {
+                                final isTakeAway = controller.servingMethod.value == "Mang về";
+                                final createdOrder = await controller.submitOrder();
+                                
+                                if (createdOrder != null) {
+                                  // Tải lại sơ đồ bàn trên Backend
+                                  if (!isTakeAway && Get.isRegistered<FnbTableController>()) {
+                                    Get.find<FnbTableController>().loadTables();
+                                  }
 
-                        // Quay lại 2 màn hình để về màn sơ đồ bàn
-                        Get.close(2);
-                      },
-                      child: const Text(
-                        "Xác nhận",
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-                      ),
-                    ),
+                                  // Get.snackbar(
+                                  //   "Thành công",
+                                  //   isTakeAway
+                                  //       ? "Đơn mang đi đã được ghi nhận thành công!"
+                                  //       : "Đơn gọi món tại $table đã được ghi nhận thành công!",
+                                  //   backgroundColor: Colors.green,
+                                  //   colorText: Colors.white,
+                                  //   margin: const EdgeInsets.all(15),
+                                  // );
+                                  
+                                  // Quay lại 2 màn hình (Tắt Xác nhận & Tắt Đặt món)
+                                  Navigator.pop(context);
+                                  Navigator.pop(context);
+
+                                  if (isTakeAway) {
+                                    final String orderId = createdOrder['id'] ?? createdOrder['_id'] ?? '';
+                                    final String orderCode = createdOrder['orderCode'] ?? '';
+                                    final double totalAmount = (createdOrder['totalAmount'] as num?)?.toDouble() ?? 0.0;
+                                    final List<dynamic> items = createdOrder['items'] as List<dynamic>? ?? [];
+
+                                    // Đi thẳng tới màn hình thanh toán FnB
+                                    Get.to(() => FnbPaymentPage(
+                                      orderId: orderId,
+                                      orderCode: orderCode,
+                                      totalAmount: totalAmount,
+                                      tableName: "Mang đi",
+                                      items: items,
+                                    ));
+                                  }
+                                } else {
+                                  Get.snackbar(
+                                    "Thất bại",
+                                    "Gửi đơn gọi món thất bại. Vui lòng kiểm tra lại!",
+                                    backgroundColor: Colors.redAccent,
+                                    colorText: Colors.white,
+                                    margin: const EdgeInsets.all(15),
+                                  );
+                                }
+                              },
+                        child: isLoading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text(
+                                "Xác nhận",
+                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                              ),
+                      );
+                    }),
                   ),
                 ],
               ),

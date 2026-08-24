@@ -607,7 +607,7 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
                       ),
                       onPressed: () => _showCartBottomSheet(context),
                       child: const Text(
-                        "View Order",
+                        "Xem Đơn Hàng",
                         style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,

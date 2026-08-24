@@ -15,7 +15,7 @@ class FnbCheckoutPage extends StatelessWidget {
       backgroundColor: lightBgColor,
       appBar: AppBar(
         title: const Text(
-          "Bán hàng FnB",
+          "Bán hàng",
           style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 18),
         ),
         backgroundColor: Colors.white,
@@ -48,7 +48,7 @@ class FnbCheckoutPage extends StatelessWidget {
               // Lựa chọn 1: Ăn tại chỗ (Dine-in)
               GestureDetector(
                 onTap: () {
-                  Get.to(() => const DineInTablePage());
+                  Get.to(() => DineInTablePage());
                 },
                 child: Container(
                   width: double.infinity,

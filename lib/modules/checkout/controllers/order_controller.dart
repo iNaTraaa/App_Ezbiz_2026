@@ -14,6 +14,7 @@ class OrderController extends GetxController {
   static bool _isCurrentlyFetching = false;
   static WebSocket? _webSocket;
   static bool _isReconnecting = false;
+  static final List<Function(Map<String, dynamic>)> wsListeners = [];
 
   OrderController() {
     if (_orderList.isEmpty && !_isCurrentlyFetching) {
@@ -133,6 +134,15 @@ class OrderController extends GetxController {
 
   // Xử lý tin nhắn WebSocket nhận được
   void _handleIncomingWSMessage(Map<String, dynamic> message) {
+    // Kích hoạt tất cả listeners đã đăng ký
+    for (var listener in wsListeners) {
+      try {
+        listener(message);
+      } catch (e) {
+        print("Lỗi truyền WS message cho listener: $e");
+      }
+    }
+
     try {
       final orderId = message['orderId'] ?? message['order_id'];
       final status = message['status'];
