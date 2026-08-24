@@ -9,7 +9,8 @@ import 'package:ezbiz/modules/fnb/menu/views/food_item_detail_page.dart';
 
 // Giao diện quản lý thực đơn hiện đại kết nối trực tiếp API Backend
 class FoodItemsPage extends StatelessWidget {
-  const FoodItemsPage({super.key});
+  final bool isEmbedded;
+  const FoodItemsPage({super.key, this.isEmbedded = false});
 
   @override
   Widget build(BuildContext context) {
@@ -19,24 +20,26 @@ class FoodItemsPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FD),
-      appBar: AppBar(
-        title: const Text(
-          "Thực đơn & Món ăn",
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
-        ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 0,
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              controller.loadData(loadCats: true);
-            },
-          )
-        ],
-      ),
+      appBar: isEmbedded
+          ? null
+          : AppBar(
+              title: const Text(
+                "Thực đơn & Món ăn",
+                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
+              ),
+              backgroundColor: Colors.white,
+              foregroundColor: Colors.black87,
+              elevation: 0,
+              centerTitle: true,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () {
+                    controller.loadData(loadCats: true);
+                  },
+                )
+              ],
+            ),
       body: Obx(() {
         return Stack(
           children: [

@@ -10,6 +10,8 @@ import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
 import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
+import 'package:ezbiz/modules/fnb/menu/views/food_items_page.dart';
 
 // Trang chính của ứng dụng - chứa thanh điều hướng và các tab
 class MainPage extends StatefulWidget {
@@ -68,51 +70,65 @@ class _MainPageState extends State<MainPage> {
     // Kiểm tra xem keyboard có đang hiển thị không
     final isKeyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
 
-    return Scaffold(
-      // Dùng Column để đặt Header trên cùng
-      body: Column(
-        children: [
-          // Truyền tiêu đề và logic hiển thị lời chào vào Header
-          Header(
-            title: _title[_currentIndex],
-            showGreeting:
-                _currentIndex == 0, // Chỉ hiện lời chào khi ở Tab đầu tiên
-            onAvatarTap: () {
-              setState(() {
-                _currentIndex = 4; // Tab 4 là Profile
-              });
-            },
-          ),
+    return Obx(() {
+      final authController = Get.find<AuthController>();
+      final user = authController.currentUser.value;
+      final isFnb = user?.businessType?.toLowerCase() == 'fnb';
 
-          // Nội dung trang chiếm phần diện tích còn lại
-          Expanded(child: _screens[_currentIndex]),
-        ],
-      ),
+      final String currentTitle = _currentIndex == 3
+          ? (isFnb ? "Thực Đơn" : "Nhà Kho")
+          : _title[_currentIndex];
 
-      // Nút bấm ở giữa - Chỉ hiện khi không có keyboard
-      floatingActionButton: !isKeyboardVisible
-          ? Fab(
-              onPressed: _goToChatAI,
-              isActive: _currentIndex == 2,
-            )
-          : null, // Ẩn FAB khi keyboard hiển thị
+      final Widget currentScreen = _currentIndex == 3
+          ? (isFnb ? const FoodItemsPage(isEmbedded: true) : const ProductBody())
+          : _screens[_currentIndex];
 
-      // Căn lề cho nút FAB lọt vào khe của thanh BottomNav
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      return Scaffold(
+        // Dùng Column để đặt Header trên cùng
+        body: Column(
+          children: [
+            // Truyền tiêu đề và logic hiển thị lời chào vào Header
+            Header(
+              title: currentTitle,
+              showGreeting:
+                  _currentIndex == 0, // Chỉ hiện lời chào khi ở Tab đầu tiên
+              onAvatarTap: () {
+                setState(() {
+                  _currentIndex = 4; // Tab 4 là Profile
+                });
+              },
+            ),
 
-      // Thanh điều hướng (Component CustomBottomNavBar)
-      bottomNavigationBar: BottomNavBar(
-        currentIndex: _currentIndex,
-        onTap: (index) {
-          int actualIndex = index;
-          if (index >= 2) {
-            actualIndex = index + 1; // Dịch index để bỏ qua vị trí FAB
-          }
-          setState(() {
-            _currentIndex = actualIndex;
-          });
-        },
-      ),
-    );
+            // Nội dung trang chiếm phần diện tích còn lại
+            Expanded(child: currentScreen),
+          ],
+        ),
+
+        // Nút bấm ở giữa - Chỉ hiện khi không có keyboard
+        floatingActionButton: !isKeyboardVisible
+            ? Fab(
+                onPressed: _goToChatAI,
+                isActive: _currentIndex == 2,
+              )
+            : null, // Ẩn FAB khi keyboard hiển thị
+
+        // Căn lề cho nút FAB lọt vào khe của thanh BottomNav
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+
+        // Thanh điều hướng (Component CustomBottomNavBar)
+        bottomNavigationBar: BottomNavBar(
+          currentIndex: _currentIndex,
+          onTap: (index) {
+            int actualIndex = index;
+            if (index >= 2) {
+              actualIndex = index + 1; // Dịch index để bỏ qua vị trí FAB
+            }
+            setState(() {
+              _currentIndex = actualIndex;
+            });
+          },
+        ),
+      );
+    });
   }
 }
