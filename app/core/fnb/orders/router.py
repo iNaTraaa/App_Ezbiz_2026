@@ -3,7 +3,7 @@ import random
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
 from pydantic import BaseModel, Field
 
 from bson import ObjectId
@@ -11,6 +11,7 @@ from app.core.database import fnb_orders_collection, fnb_tables_collection, redi
 from app.core.utils import get_seller_id, get_id_query
 from app.core.websocket import manager
 from app.core.fnb.tables.router import invalidate_fnb_tables_cache
+from app.analysis.sync_fnb_performance import sync_fnb_overall_performance
 
 router = APIRouter(prefix="/api/fnb/orders")
 
@@ -258,6 +259,7 @@ async def create_fnb_order(data: FnbOrderCreateSchema, seller_id: str = Depends(
 async def update_fnb_order_status(
     order_id: str,
     data: FnbOrderStatusUpdate,
+    background_tasks: BackgroundTasks,
     seller_id: str = Depends(get_seller_id)
 ):
     if data.status not in VALID_STATUSES:
@@ -292,6 +294,7 @@ async def update_fnb_order_status(
             }}
         )
         await invalidate_fnb_tables_cache(seller_id)
+        background_tasks.add_task(sync_fnb_overall_performance, seller_id)
 
     await manager.broadcast_to_seller(seller_id, {
         "type": "fnb_order_updated",
@@ -304,7 +307,11 @@ async def update_fnb_order_status(
 
 # Endpoint xóa đơn F&B
 @router.delete("/{order_id}")
-async def delete_fnb_order(order_id: str, seller_id: str = Depends(get_seller_id)):
+async def delete_fnb_order(
+    order_id: str,
+    background_tasks: BackgroundTasks,
+    seller_id: str = Depends(get_seller_id)
+):
     query = get_id_query(order_id)
     query["sellerId"] = seller_id
 
@@ -330,6 +337,7 @@ async def delete_fnb_order(order_id: str, seller_id: str = Depends(get_seller_id
         }}
     )
     await invalidate_fnb_tables_cache(seller_id)
+    background_tasks.add_task(sync_fnb_overall_performance, seller_id)
 
     await manager.broadcast_to_seller(seller_id, {
         "type": "fnb_order_cancelled",

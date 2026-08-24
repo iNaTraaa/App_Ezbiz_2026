@@ -16,6 +16,7 @@ import os
 import secrets
 from bson import ObjectId
 from app.analysis.sync_shop_performance import sync_shop_overall_performance
+from app.analysis.sync_fnb_performance import sync_fnb_overall_performance
 from app.core.utils import get_seller_id
 from app.core.websocket import manager
 router = APIRouter()
@@ -302,10 +303,11 @@ async def sepay_webhook(
             "business_type": collection_name,
         })
 
-        # Tự động đồng bộ hiệu suất cửa hàng (chỉ compute lại dựa trên orders grocery hiện tại)
-        # F&B performance metrics nằm ngoài phạm vi backend-first.
+        # Tự động đồng bộ hiệu suất cửa hàng / F&B
         if collection_name == "orders":
             background_tasks.add_task(sync_shop_overall_performance, seller_id)
+        elif collection_name == "fnb_orders":
+            background_tasks.add_task(sync_fnb_overall_performance, seller_id)
 
         # Phát sóng cập nhật đơn hàng thành công qua WebSocket
         ws_type = "order_completed" if collection_name == "orders" else "fnb_order_completed"
@@ -440,6 +442,9 @@ async def confirm_payment_from_app(
                 print(f"Đã giải phóng bàn cho đơn F&B thủ công: {clean_code}")
             except Exception as table_err:
                 print(f"Lỗi khi giải phóng bàn ăn trong confirm-payment: {table_err}")
+
+            # Đồng bộ hiệu suất F&B
+            background_tasks.add_task(sync_fnb_overall_performance, clean_seller)
         else:
             try:
                 await redis_client.delete(f"orders:{clean_seller}")
