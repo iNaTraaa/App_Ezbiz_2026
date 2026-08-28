@@ -13,6 +13,7 @@ from app.agent_collect_data.main_agent import router as agent_router
 from app.analysis.sync_apriori_to_firebase import router as sync_apriori
 from app.analysis.sync_compare_prices import router as sync_compare_prices
 from app.predict.predict_cpi import router as predict_cpi_router
+from app.predict.predict_tax import router as predict_tax_router
 from app.analysis.sync_shop_performance import router as sync_shop_performance
 from app.retriever.orders_to_seller_id import router as orders_to_seller_id_router
 from app.core import (
@@ -72,6 +73,7 @@ app.include_router(agent_router, tags=["Agent thu thập dữ liệu thị trư�
 app.include_router(sync_apriori, tags=["Chạy thuật toán Apriori và Đồng bộ dữ liệu "])
 app.include_router(sync_compare_prices, tags=["So sánh giá"])
 app.include_router(predict_cpi_router, tags=["Dự đoán chỉ số thị trường CPI"])
+app.include_router(predict_tax_router, tags=["Dự đoán thuế và doanh thu"])
 app.include_router(sync_shop_performance, tags=["Đo hiệu suất cửa hàng"])
 app.include_router(orders_to_seller_id_router, tags=["Lấy đơn hàng theo ID người bán"])
 app.include_router(fnb_food_items_router, tags=["F&B - Thực đơn"])
