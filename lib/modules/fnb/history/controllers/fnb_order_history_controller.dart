@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
+import 'package:ezbiz/modules/analysis/services/fnb_analysis_service.dart';
+import 'package:ezbiz/modules/analysis/models/fnb_performance_model.dart';
 import '../models/fnb_order_model.dart';
 import '../services/fnb_order_service.dart';
 
 class FnbOrderHistoryController extends GetxController {
   final RxList<FnbOrderModel> orders = <FnbOrderModel>[].obs;
   final RxBool isLoading = false.obs;
+  
+  final FnbAnalysisService _analysisService = FnbAnalysisService();
+  final RxDouble _todaySale = 0.0.obs;
+  late final Function(Map<String, dynamic>) _wsListener;
 
   // Bộ lọc hiện tại
   var selectedFilter = 'Tất cả'.obs;
@@ -16,15 +22,54 @@ class FnbOrderHistoryController extends GetxController {
   void onInit() {
     super.onInit();
     fetchOrders();
+    _initWebSocketListener();
+  }
+
+  @override
+  void onClose() {
+    OrderController.wsListeners.remove(_wsListener);
+    super.onClose();
+  }
+
+  void _initWebSocketListener() {
+    _wsListener = (Map<String, dynamic> message) {
+      final type = message['type'];
+      final status = message['status'];
+
+      // Nhận sự kiện đơn hàng F&B cập nhật để đồng bộ ngay lập tức
+      if (type == 'fnb_order_completed' || 
+          type == 'order_completed' || 
+          status == 'completed' || 
+          status == 'cancelled') {
+        print(">>> [FnbOrderHistoryController] WebSocket nhận tin nhắn cập nhật, tải lại...");
+        fetchOrders();
+      }
+    };
+    OrderController.wsListeners.add(_wsListener);
   }
 
   Future<void> fetchOrders() async {
     isLoading.value = true;
     try {
-      final list = await FnbOrderService.fetchFnbOrders();
+      // Gọi song song cả fetchFnbOrders và fetchPerformance để tối ưu hóa thời gian phản hồi
+      final results = await Future.wait([
+        FnbOrderService.fetchFnbOrders(),
+        _analysisService.fetchPerformance(),
+      ]);
+
+      final list = results[0] as List<FnbOrderModel>;
+      final perf = results[1] as FnbPerformanceModel?;
+
       // Sắp xếp đơn hàng mới nhất lên đầu
       list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       orders.assignAll(list);
+
+      if (perf != null) {
+        _todaySale.value = perf.doanhThuHomNay.toDouble();
+      } else {
+        // Fallback tự tính toán offline từ danh sách đơn hàng nếu API phân tích lỗi/chậm
+        _todaySale.value = _calculateTodaySaleOffline();
+      }
     } catch (e) {
       print("Lỗi fetchOrders: $e");
     } finally {
@@ -75,8 +120,11 @@ class FnbOrderHistoryController extends GetxController {
         .fold(0.0, (sum, item) => sum + item.totalAmount);
   }
 
-  // Lấy doanh thu F&B của ngày hôm nay (chỉ tính đơn completed)
-  double get todaySale {
+  // Lấy doanh thu F&B của ngày hôm nay (từ API dashboard để giảm tải server)
+  double get todaySale => _todaySale.value;
+
+  // Tính toán doanh thu hôm nay offline (fallback)
+  double _calculateTodaySaleOffline() {
     DateTime now = DateTime.now();
     return orders.where((order) {
       return order.status == 'completed' &&

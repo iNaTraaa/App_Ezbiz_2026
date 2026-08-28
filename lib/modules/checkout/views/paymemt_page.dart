@@ -15,6 +15,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 
 class PaymentPage extends StatefulWidget {
   final List<CartItem> cartItems;
@@ -346,6 +347,12 @@ class _PaymentPageState extends State<PaymentPage> {
       if (!success) {
         throw Exception("API trả về lỗi");
       }
+      
+      // Gọi cập nhật doanh thu trực tiếp cho tài khoản thường để tránh độ trễ hiển thị
+      if (Get.isRegistered<OrderHistoryController>()) {
+        Get.find<OrderHistoryController>().fetchPerformance();
+      }
+
       if (Get.isDialogOpen!) Get.back();
     } catch (e) {
       if (Get.isDialogOpen!) Get.back();

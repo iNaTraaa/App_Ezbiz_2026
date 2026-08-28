@@ -13,6 +13,7 @@ import 'package:ezbiz/modules/fnb/table/controllers/fnb_table_controller.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/checkout/views/success_page.dart';
 import 'package:ezbiz/modules/fnb/menu/controllers/food_item_controller.dart';
+import 'package:ezbiz/modules/fnb/history/controllers/fnb_order_history_controller.dart';
 
 class FnbPaymentPage extends StatefulWidget {
   final String orderId;
@@ -88,6 +89,13 @@ class _FnbPaymentPageState extends State<FnbPaymentPage> {
         transition: Transition.fade,
         duration: const Duration(milliseconds: 800),
       );
+
+      // Tải lại lịch sử đơn hàng và doanh thu F&B ngày hôm nay trực tiếp để tránh độ trễ
+      if (Get.isRegistered<FnbOrderHistoryController>()) {
+        Get.find<FnbOrderHistoryController>().fetchOrders();
+      } else {
+        Get.put(FnbOrderHistoryController()).fetchOrders();
+      }
 
       // Dọn dẹp giỏ hàng cục bộ của bàn này (nếu có)
       if (Get.isRegistered<FoodItemController>()) {
