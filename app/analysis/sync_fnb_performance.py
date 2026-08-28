@@ -153,8 +153,94 @@ async def trigger_fnb_workflow(background_tasks: BackgroundTasks):
     background_tasks.add_task(sync_fnb_overall_performance)
     return {"message": "Đồng bộ hiệu suất F&B bắt đầu chạy"}
 
-async def sync_fnb_overall_performance(seller_id: str = None):
+async def sync_fnb_overall_performance(seller_id: str = None, order_amount: float = 0, order_qty: int = 0):
     try:
+        tz = timezone(timedelta(hours=7))
+        now_local = datetime.now(tz)
+        today_local = now_local.date()
+
+        if seller_id and (order_amount > 0 or order_qty > 0):
+            # Lấy bản ghi hiện tại
+            doc = await fnb_dashboards.find_one({"_id": seller_id})
+            if doc:
+                updated_at = doc.get("updated_at")
+                is_same_day = False
+                if isinstance(updated_at, datetime):
+                    if updated_at.tzinfo is None:
+                        updated_at = updated_at.replace(tzinfo=timezone.utc)
+                    is_same_day = (updated_at.astimezone(tz).date() == today_local)
+
+                if is_same_day:
+                    # Cộng lũy tiến
+                    new_rev_1d = doc.get("doanh_thu_hom_nay", 0) + order_amount
+                    new_rev_7d = doc.get("doanh_thu_tuan_nay", 0) + order_amount
+                    new_rev_30d = doc.get("doanh_thu_thang_nay", 0) + order_amount
+                    new_rev_365d = doc.get("doanh_thu_nam_nay", 0) + order_amount
+
+                    new_qty_1d = doc.get("san_luong_hom_nay", 0) + order_qty
+                    new_qty_7d = doc.get("san_luong_tuan_nay", 0) + order_qty
+                    new_qty_30d = doc.get("san_luong_thang_nay", 0) + order_qty
+                    new_qty_365d = doc.get("san_luong_nam_nay", 0) + order_qty
+
+                    # Công thức tính ngược doanh thu kỳ trước để tính tỷ lệ tăng trưởng mới
+                    def get_prev_val(curr, growth_pct):
+                        if growth_pct == 100.0 or growth_pct is None:
+                            return 0
+                        try:
+                            return curr / (1 + (growth_pct / 100.0))
+                        except Exception:
+                            return 0
+
+                    rev_1d_prev = get_prev_val(doc.get("doanh_thu_hom_nay", 0), doc.get("growth_revenue_1d_percent", 100.0))
+                    rev_7d_prev = get_prev_val(doc.get("doanh_thu_tuan_nay", 0), doc.get("growth_revenue_7d_percent", 100.0))
+                    rev_30d_prev = get_prev_val(doc.get("doanh_thu_thang_nay", 0), doc.get("growth_revenue_30d_percent", 100.0))
+                    rev_365d_prev = get_prev_val(doc.get("doanh_thu_nam_nay", 0), doc.get("growth_revenue_365d_percent", 100.0))
+
+                    qty_1d_prev = get_prev_val(doc.get("san_luong_hom_nay", 0), doc.get("growth_volume_1d_percent", 100.0))
+                    qty_7d_prev = get_prev_val(doc.get("san_luong_tuan_nay", 0), doc.get("growth_volume_7d_percent", 100.0))
+                    qty_30d_prev = get_prev_val(doc.get("san_luong_thang_nay", 0), doc.get("growth_volume_30d_percent", 100.0))
+                    qty_365d_prev = get_prev_val(doc.get("san_luong_nam_nay", 0), doc.get("growth_volume_365d_percent", 100.0))
+
+                    def calc_growth(curr, prev):
+                        if prev == 0 and curr == 0:
+                            return 0.0
+                        if prev == 0:
+                            return 100.0
+                        return round(((curr - prev) / prev) * 100, 2)
+
+                    update_set = {
+                        "doanh_thu_hom_nay": int(new_rev_1d),
+                        "doanh_thu_tuan_nay": int(new_rev_7d),
+                        "doanh_thu_thang_nay": int(new_rev_30d),
+                        "doanh_thu_nam_nay": int(new_rev_365d),
+                        "san_luong_hom_nay": int(new_qty_1d),
+                        "san_luong_tuan_nay": int(new_qty_7d),
+                        "san_luong_thang_nay": int(new_qty_30d),
+                        "san_luong_nam_nay": int(new_qty_365d),
+                        "growth_revenue_1d_percent": float(calc_growth(new_rev_1d, rev_1d_prev)),
+                        "growth_revenue_7d_percent": float(calc_growth(new_rev_7d, rev_7d_prev)),
+                        "growth_revenue_30d_percent": float(calc_growth(new_rev_30d, rev_30d_prev)),
+                        "growth_revenue_365d_percent": float(calc_growth(new_rev_365d, rev_365d_prev)),
+                        "growth_volume_1d_percent": float(calc_growth(new_qty_1d, qty_1d_prev)),
+                        "growth_volume_7d_percent": float(calc_growth(new_qty_7d, qty_7d_prev)),
+                        "growth_volume_30d_percent": float(calc_growth(new_qty_30d, qty_30d_prev)),
+                        "growth_volume_365d_percent": float(calc_growth(new_qty_365d, qty_365d_prev)),
+                        "updated_at": datetime.now(timezone.utc)
+                    }
+
+                    await fnb_dashboards.update_one({"_id": seller_id}, {"$set": update_set})
+                    
+                    try:
+                        await redis_client.delete(f"fnb_performance:{seller_id}")
+                        await redis_client.delete(f"fnb_charts_all:{seller_id}")
+                        for filt in ["Hôm nay", "7 ngày", "30 ngày", "Năm nay"]:
+                            await redis_client.delete(f"fnb_revenue_chart:{seller_id}:{filt}")
+                            await redis_client.delete(f"fnb_food_ranking:{seller_id}:{filt}")
+                        print(f"Redis: Đã xóa cache fnb_performance và charts cho Shop {seller_id}")
+                    except Exception as cache_err:
+                        print(f"Redis: Lỗi xóa cache fnb_performance: {cache_err}")
+                    return
+
         print("Đang đọc đơn hàng F&B hoàn thành từ MongoDB...")
         query_filter = {"status": "completed"}
         if seller_id:

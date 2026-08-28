@@ -294,7 +294,15 @@ async def update_fnb_order_status(
             }}
         )
         await invalidate_fnb_tables_cache(seller_id)
-        background_tasks.add_task(sync_fnb_overall_performance, seller_id)
+        order_doc = await fnb_orders_collection.find_one(query)
+        if data.status == "completed" and order_doc:
+            amount = order_doc.get("totalAmount", 0)
+            items = order_doc.get("items", [])
+            qty = sum(item.get("quantity", 0) for item in items)
+            await sync_fnb_overall_performance(seller_id, amount, qty)
+            background_tasks.add_task(sync_fnb_overall_performance, seller_id)
+        else:
+            background_tasks.add_task(sync_fnb_overall_performance, seller_id)
 
     await manager.broadcast_to_seller(seller_id, {
         "type": "fnb_order_updated",

@@ -87,7 +87,12 @@ async def get_orders(seller_id: str = Depends(get_seller_id)):
     return orders
 
 @router.post("")
-async def create_order(order: OrderSchema, seller_id: str = Depends(get_seller_id)):
+# async def create_order(order: OrderSchema, seller_id: str = Depends(get_seller_id)):
+async def create_order(
+    order: OrderSchema,
+    background_tasks: BackgroundTasks,
+    seller_id: str = Depends(get_seller_id)
+):
     doc_data = order.dict()
     doc_data["sellerId"] = seller_id
     doc_data["createdAt"] = datetime.now(timezone.utc)
@@ -96,6 +101,15 @@ async def create_order(order: OrderSchema, seller_id: str = Depends(get_seller_i
     order_id = str(result.inserted_id)
     
     await invalidate_orders_cache(seller_id)
+    
+    # Nếu đơn hàng tạo mới đã hoàn thành (bán tại quầy/mang đi thanh toán trực tiếp), đồng bộ doanh thu luôn
+    if doc_data.get("status") == "completed":
+        from app.analysis.sync_shop_performance import sync_shop_overall_performance
+        amount = doc_data.get("totalAmount", 0)
+        items = doc_data.get("items", [])
+        qty = sum(item.get("quantity", 0) for item in items)
+        await sync_shop_overall_performance(seller_id, amount, qty)
+        background_tasks.add_task(sync_shop_overall_performance, seller_id)
     
     await manager.broadcast_to_seller(seller_id, {
         "type": "new_order",
@@ -117,9 +131,17 @@ async def update_order_status(order_id: str, data: OrderStatusUpdate, background
     
     await invalidate_orders_cache(seller_id)
     
-    # Đồng bộ hiệu suất cửa hàng trong background
+    # Đồng bộ hiệu suất cửa hàng
     from app.analysis.sync_shop_performance import sync_shop_overall_performance
-    background_tasks.add_task(sync_shop_overall_performance, seller_id)
+    order_doc = await orders_collection.find_one(query)
+    if data.status == "completed" and order_doc:
+        amount = order_doc.get("totalAmount", 0)
+        items = order_doc.get("items", [])
+        qty = sum(item.get("quantity", 0) for item in items)
+        await sync_shop_overall_performance(seller_id, amount, qty)
+        background_tasks.add_task(sync_shop_overall_performance, seller_id)
+    else:
+        background_tasks.add_task(sync_shop_overall_performance, seller_id)
     
     # Gửi tin nhắn qua WebSocket
     await manager.broadcast_to_seller(seller_id, {
