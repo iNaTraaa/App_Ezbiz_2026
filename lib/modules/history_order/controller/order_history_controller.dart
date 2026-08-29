@@ -4,11 +4,15 @@ import 'package:get/get.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/checkout/services/order_service.dart';
 import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
+import 'package:ezbiz/modules/analysis/services/analysis_service.dart';
 
 class OrderHistoryController extends GetxController {
   // Lấy danh sách đơn hàng và trạng thái tải từ OrderController dùng chung
   RxList<OrderModel> get orders => Get.find<OrderController>().orders;
   RxBool get isLoading => Get.find<OrderController>().isLoading;
+
+  final RxDouble _todaySale = 0.0.obs;
+  late final Function(Map<String, dynamic>) _wsListener;
 
   // Bộ lọc hiện tại
   var selectedFilter = 'Tất cả'.obs;
@@ -19,13 +23,40 @@ class OrderHistoryController extends GetxController {
     super.onInit();
     // Đảm bảo OrderController được khởi tạo
     if (!Get.isRegistered<OrderController>()) {
-      Get.put(OrderController(), permanent: true);
+      Get.put(OrderController(), permanent: permanentRegisteredValue());
     }
+    fetchPerformance();
+    _initWebSocketListener();
+  }
+
+  bool permanentRegisteredValue() => true;
+
+  @override
+  void onClose() {
+    OrderController.wsListeners.remove(_wsListener);
+    super.onClose();
+  }
+
+  void _initWebSocketListener() {
+    _wsListener = (Map<String, dynamic> message) {
+      final type = message['type'];
+      final status = message['status'];
+
+      // Nhận sự kiện đơn hàng chung cập nhật để đồng bộ ngay lập tức
+      if (type == 'order_completed' || 
+          status == 'completed' || 
+          status == 'cancelled') {
+        print(">>> [OrderHistoryController] WebSocket nhận tin nhắn cập nhật, tải lại...");
+        fetchPerformance();
+      }
+    };
+    OrderController.wsListeners.add(_wsListener);
   }
 
   /// Gọi hàm này sau khi đăng nhập thành công để reload dữ liệu
   void reloadAfterLogin() {
     Get.find<OrderController>().fetchOrders();
+    fetchPerformance();
   }
 
   //  Getter lọc danh sách đơn hàng
@@ -78,8 +109,26 @@ class OrderHistoryController extends GetxController {
         .fold(0.0, (currentSum, item) => currentSum + item.totalAmount);
   }
 
-  // Getter hỗ trợ màn hình chính (BodyMainPage)
-  double get todaySale {
+  // Getter hỗ trợ màn hình chính (BodyMainPage) - Lấy từ API hiệu suất để giảm tải server
+  double get todaySale => _todaySale.value;
+
+  // Lấy dữ liệu hiệu suất cửa hàng từ API
+  Future<void> fetchPerformance() async {
+    try {
+      final perfData = await AnalysisService.getShopPerformance();
+      if (perfData != null) {
+        _todaySale.value = (perfData['doanh_thu_hom_nay'] as num?)?.toDouble() ?? 0.0;
+      } else {
+        _todaySale.value = _calculateTodaySaleOffline();
+      }
+    } catch (e) {
+      print("Lỗi lấy hiệu suất cửa hàng: $e");
+      _todaySale.value = _calculateTodaySaleOffline();
+    }
+  }
+
+  // Tính toán doanh thu hôm nay offline (fallback)
+  double _calculateTodaySaleOffline() {
     DateTime now = DateTime.now();
     return orders.where((order) {
       return order.status == 'completed' &&
@@ -94,6 +143,7 @@ class OrderHistoryController extends GetxController {
     try {
       final success = await Get.find<OrderController>().updateOrderStatus(docId, 'completed');
       if (success) {
+        fetchPerformance();
         Get.snackbar(
           "Thành công",
           "Đã cập nhật trạng thái đơn hàng thành Đã thanh toán.",
@@ -118,6 +168,7 @@ class OrderHistoryController extends GetxController {
     try {
       final success = await Get.find<OrderController>().updateOrderStatus(docId, 'cancelled');
       if (success) {
+        fetchPerformance();
         Get.snackbar(
           "Thành công",
           "Đã cập nhật trạng thái đơn hàng thành Đã hủy.",
@@ -143,6 +194,7 @@ class OrderHistoryController extends GetxController {
       final success = await OrderService.deleteOrder(docId);
       if (success) {
         await Get.find<OrderController>().fetchOrders();
+        fetchPerformance();
         Get.snackbar(
           "Thành công",
           "Đã xóa đơn hàng vĩnh viễn khỏi hệ thống.",

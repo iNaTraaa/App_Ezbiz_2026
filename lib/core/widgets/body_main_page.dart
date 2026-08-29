@@ -1,20 +1,22 @@
 import 'package:ezbiz/core/widgets/customize_icons_homepage.dart';
-import 'package:ezbiz/modules/analysis/views/analytics_main_page.dart';
-import 'package:ezbiz/modules/category/views/category_list_page.dart';
-import 'package:ezbiz/modules/checkout/views/checkout_page.dart';
+// import 'package:ezbiz/modules/analysis/views/analytics_main_page.dart';
+// import 'package:ezbiz/modules/category/views/category_list_page.dart';
+// import 'package:ezbiz/modules/checkout/views/checkout_page.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
-import 'package:ezbiz/modules/history_order/views/order_history_page.dart';
-import 'package:ezbiz/modules/import_export/views/inventory_history_page.dart';
-import 'package:ezbiz/modules/inventory_warning/views/inventory_warning_page.dart';
-import 'package:ezbiz/modules/news/view/news_page.dart';
-import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
-import 'package:ezbiz/modules/taxcalculator/views/tax_estimation_page.dart';
-import 'package:ezbiz/modules/warehouse/views/all_product.dart';
+// import 'package:ezbiz/modules/history_order/views/order_history_page.dart';
+// import 'package:ezbiz/modules/import_export/views/inventory_history_page.dart';
+// import 'package:ezbiz/modules/inventory_warning/views/inventory_warning_page.dart';
+// import 'package:ezbiz/modules/news/view/news_page.dart';
+// import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
+// import 'package:ezbiz/modules/taxcalculator/views/tax_estimation_page.dart';
+// import 'package:ezbiz/modules/warehouse/views/all_product.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart';
+// import 'package:http/http.dart';
 import 'package:intl/intl.dart';
 import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
+import 'package:ezbiz/modules/fnb/history/controllers/fnb_order_history_controller.dart';
 
 class BodyMainPage extends StatelessWidget {
   BodyMainPage({super.key});
@@ -141,7 +143,20 @@ class BodyMainPage extends StatelessWidget {
 
                 // Phần xử lý doanh thu
                 Obx(() {
-                  double targetAmount = orderController.todaySale;
+                  final authController = Get.find<AuthController>();
+                  final user = authController.currentUser.value;
+                  final isFnb = user?.businessType?.toLowerCase() == 'fnb';
+
+                  double targetAmount = 0.0;
+                  if (isFnb) {
+                    final fnbController = Get.isRegistered<FnbOrderHistoryController>()
+                        ? Get.find<FnbOrderHistoryController>()
+                        : Get.put(FnbOrderHistoryController());
+                    targetAmount = fnbController.todaySale;
+                  } else {
+                    targetAmount = orderController.todaySale;
+                  }
+
                   return TweenAnimationBuilder<double>(
                     duration: const Duration(seconds: 1),
                     tween: Tween<double>(begin: 0, end: targetAmount),

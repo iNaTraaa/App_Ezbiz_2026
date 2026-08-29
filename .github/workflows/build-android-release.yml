@@ -48,16 +48,67 @@ jobs:
           # Build APK dạng release
           flutter build apk --release
 
-      - name: Get version from pubspec.yaml
-        id: get_version
+      - name: Auto increment version
+        id: auto_version
         run: |
-          # Trích xuất phiên bản từ pubspec.yaml (bỏ phần +build_number)
-          VERSION=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d ' \r')
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-          echo "TAG_NAME=$VERSION" >> $GITHUB_ENV
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Mã phiên bản trích xuất được: $VERSION"
-          echo "Tên tag sẽ tạo: $VERSION"
+          # Fetch tất cả tags từ remote
+          git fetch --tags 2>/dev/null || true
+          
+          # Đọc version hiện tại từ pubspec.yaml
+          CURRENT_VERSION=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d ' \r')
+          CURRENT_BUILD=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 2 | tr -d ' \r')
+          
+          # Lấy tất cả tags, lọc ra version dạng X.Y.Z, sắp xếp và lấy cao nhất
+          LATEST_TAG=$(git tag -l | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [ -z "$LATEST_TAG" ]; then
+            LATEST_TAG="0.0.0"
+          fi
+          
+          echo "Version trong pubspec.yaml: $CURRENT_VERSION"
+          echo "Tag cao nhất trên GitHub: $LATEST_TAG"
+          
+          # So sánh version: lấy version cao hơn làm base
+          IFS='.' read -r -a cur <<< "$CURRENT_VERSION"
+          IFS='.' read -r -a tag <<< "$LATEST_TAG"
+          
+          BASE_VERSION=$CURRENT_VERSION
+          for i in 0 1 2; do
+            c=${cur[$i]:-0}
+            t=${tag[$i]:-0}
+            if [ "$t" -gt "$c" ]; then
+              BASE_VERSION=$LATEST_TAG
+              break
+            elif [ "$c" -gt "$t" ]; then
+              break
+            fi
+          done
+          
+          echo "Base version (cao hơn): $BASE_VERSION"
+          
+          # Luôn tăng patch version (+1)
+          IFS='.' read -r -a base <<< "$BASE_VERSION"
+          NEW_VERSION="${base[0]}.${base[1]}.$((${base[2]:-0} + 1))"
+          NEW_BUILD=$((CURRENT_BUILD + 1))
+          
+          echo "Version mới: $BASE_VERSION → $NEW_VERSION (build: $NEW_BUILD)"
+          
+          # Cập nhật pubspec.yaml với version mới
+          sed -i "s/^version: .*/version: $NEW_VERSION+$NEW_BUILD/" pubspec.yaml
+          echo "Đã cập nhật pubspec.yaml: version: $NEW_VERSION+$NEW_BUILD"
+          
+          # Commit thay đổi (với [skip ci] để tránh infinite loop)
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add pubspec.yaml
+          git commit -m "chore: bump version to $NEW_VERSION [skip ci]" || echo "No changes to commit"
+          git push || echo "No changes to push"
+          
+          # Set output
+          echo "VERSION=$NEW_VERSION" >> $GITHUB_ENV
+          echo "TAG_NAME=$NEW_VERSION" >> $GITHUB_ENV
+          echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
+          echo "Mã phiên bản mới: $NEW_VERSION"
+          echo "Tên tag sẽ tạo: $NEW_VERSION"
 
       - name: Create GitHub Release and Upload APK
         uses: softprops/action-gh-release@v1

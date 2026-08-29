@@ -99,4 +99,22 @@ class AuthController extends GetxController {
     currentUser.value = null;
     Get.offAll(() => const LoginPage());
   }
+
+  // Thay đổi mô hình kinh doanh
+  Future<bool> changeBusinessType(String type) async {
+    try {
+      isLoading.value = true;
+      bool success = await _authService.switchBusinessType(type);
+      if (success) {
+        await checkLoginStatus();
+        return true;
+      }
+      return false;
+    } catch (e) {
+      print("Lỗi khi đổi mô hình kinh doanh: $e");
+      return false;
+    } finally {
+      isLoading.value = false;
+    }
+  }
 }

@@ -154,6 +154,45 @@ class AuthService {
     return null;
   }
 
+  // Chuyển mô hình kinh doanh sang FnB hoặc Grocery/Tạp hóa
+  Future<bool> switchBusinessType(String type) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? jwtToken = prefs.getString('user_token');
+
+      if (jwtToken == null || jwtToken.isEmpty) {
+        return false;
+      }
+
+      final headers = {
+        ...AppConfig.headers,
+        "Authorization": "Bearer $jwtToken",
+      };
+
+      final String modelValue = type.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
+
+      final response = await http.put(
+        Uri.parse("${AppConfig.baseUrl}/api/auth/business-type"),
+        headers: headers,
+        body: jsonEncode({
+          "activeBusinessType": modelValue,
+        }),
+      );
+
+      return response.statusCode == 200 ||
+          response.statusCode == 201 ||
+          response.statusCode == 204;
+    } catch (e) {
+      print("Lỗi chuyển mô hình kinh doanh: $e");
+      return false;
+    }
+  }
+
+  // Chuyển mô hình kinh doanh từ Tạp hóa sang FnB
+  Future<bool> switchBusinessTypeToFnb() async {
+    return switchBusinessType('FnB');
+  }
+
   // Đăng xuất xóa session lưu trữ
   Future<void> signOut() async {
     try {

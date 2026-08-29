@@ -10,6 +10,11 @@ import 'package:ezbiz/modules/inventory_warning/views/inventory_warning_page.dar
 import 'package:ezbiz/modules/category/views/category_list_page.dart';
 import 'package:ezbiz/modules/news/view/news_page.dart';
 import 'package:ezbiz/modules/supplier/views/supplier_list_page.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
+import 'package:ezbiz/modules/fnb/checkout/views/fnb_checkout_page.dart';
+import 'package:ezbiz/modules/fnb/history/views/fnb_order_history_page.dart';
+import 'package:ezbiz/modules/fnb/menu/views/food_items_page.dart';
+import 'package:ezbiz/modules/fnb/menu/views/fnb_category_list_page.dart';
 
 // Lớp Model định nghĩa dữ liệu cho mỗi mục Menu chức năng
 class MenuItemData {
@@ -18,6 +23,7 @@ class MenuItemData {
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
+  final List<String> supportedTypes;
 
   MenuItemData({
     required this.id,
@@ -25,6 +31,7 @@ class MenuItemData {
     required this.icon,
     required this.color,
     required this.onTap,
+    required this.supportedTypes,
   });
 }
 
@@ -38,6 +45,7 @@ class HomeMenuController extends GetxController {
       icon: Icons.warehouse_outlined,
       color: Colors.pink,
       onTap: () => Get.to(() => const AllProductsPage()),
+      supportedTypes: ['grocery'],
     ),
     MenuItemData(
       id: "nhap_xuat_kho",
@@ -45,6 +53,7 @@ class HomeMenuController extends GetxController {
       icon: Icons.home_work_outlined,
       color: Colors.red,
       onTap: () => Get.to(() => const InventoryHistoryPage()),
+      supportedTypes: ['grocery'],
     ),
     MenuItemData(
       id: "tinh_thue",
@@ -52,6 +61,7 @@ class HomeMenuController extends GetxController {
       icon: Icons.calculate_outlined,
       color: Colors.green,
       onTap: () => Get.to(() => const TaxEstimationPage()),
+      supportedTypes: ['grocery', 'fnb'],
     ),
     MenuItemData(
       id: "lap_phieu_ban_hang",
@@ -59,6 +69,7 @@ class HomeMenuController extends GetxController {
       icon: Icons.assignment_outlined,
       color: Colors.teal,
       onTap: () => Get.to(() => const CheckoutPage()),
+      supportedTypes: ['grocery'],
     ),
     MenuItemData(
       id: "lich_su_ban_hang",
@@ -66,6 +77,7 @@ class HomeMenuController extends GetxController {
       icon: Icons.history_outlined,
       color: Colors.blueAccent,
       onTap: () => Get.to(() => const OrderHistoryPage()),
+      supportedTypes: ['grocery'],
     ),
     MenuItemData(
       id: "canh_bao_ton_kho",
@@ -73,6 +85,7 @@ class HomeMenuController extends GetxController {
       icon: Icons.error_outline,
       color: Colors.pink,
       onTap: () => Get.to(() => const InventoryWarningPage()),
+      supportedTypes: ['grocery'],
     ),
     MenuItemData(
       id: "danh_muc_san_pham",
@@ -80,6 +93,7 @@ class HomeMenuController extends GetxController {
       icon: Icons.inventory_2_outlined,
       color: Colors.blue,
       onTap: () => Get.to(() => const CategoryListPage()),
+      supportedTypes: ['grocery'],
     ),
     MenuItemData(
       id: "tin_tuc",
@@ -87,6 +101,7 @@ class HomeMenuController extends GetxController {
       icon: Icons.newspaper,
       color: Colors.orange,
       onTap: () => Get.to(() => const NewsPage()),
+      supportedTypes: ['grocery', 'fnb'],
     ),
     MenuItemData(
       id: "nha_cung_cap",
@@ -94,6 +109,39 @@ class HomeMenuController extends GetxController {
       icon: Icons.folder_shared_outlined,
       color: Colors.purple,
       onTap: () => Get.to(() => const SupplierListPage()),
+      supportedTypes: ['grocery'],
+    ),
+    MenuItemData(
+      id: "thuc_don_mon_an",
+      title: "Thực đơn\n& Món ăn",
+      icon: Icons.restaurant_menu,
+      color: Colors.deepOrange,
+      onTap: () => Get.to(() => const FoodItemsPage()),
+      supportedTypes: ['fnb'],
+    ),
+    MenuItemData(
+      id: "lap_phieu_fnb",
+      title: "Bán hàng",
+      icon: Icons.local_dining,
+      color: Colors.teal,
+      onTap: () => Get.to(() => const FnbCheckoutPage()),
+      supportedTypes: ['fnb'],
+    ),
+    MenuItemData(
+      id: "lich_su_fnb",
+      title: "Lịch sử\nbán hàng ",
+      icon: Icons.assignment_turned_in_outlined,
+      color: Colors.blue,
+      onTap: () => Get.to(() => const FnbOrderHistoryPage()),
+      supportedTypes: ['fnb'],
+    ),
+    MenuItemData(
+      id: "danh_muc_fnb",
+      title: "Danh mục\nmón ăn",
+      icon: Icons.restaurant_outlined,
+      color: Colors.blue,
+      onTap: () => Get.to(() => const FnbCategoryListPage()),
+      supportedTypes: ['fnb'],
     ),
   ];
 
@@ -103,6 +151,14 @@ class HomeMenuController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+
+    // Đăng ký lắng nghe thay đổi mô hình kinh doanh để tự động tải lại danh sách menu tương ứng
+    if (Get.isRegistered<AuthController>()) {
+      ever(Get.find<AuthController>().currentUser, (_) {
+        loadSavedOrder();
+      });
+    }
+
     loadSavedOrder();
   }
 
@@ -110,45 +166,81 @@ class HomeMenuController extends GetxController {
   Future<void> loadSavedOrder() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final savedOrder = prefs.getStringList('home_menu_order');
+
+      // Xác định mô hình kinh doanh hiện tại của user (mặc định là 'grocery')
+      String currentType = 'grocery';
+      if (Get.isRegistered<AuthController>()) {
+        final user = Get.find<AuthController>().currentUser.value;
+        if (user != null && user.businessType != null) {
+          currentType =
+              user.businessType!.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
+        }
+      }
+
+      // Lọc danh sách menu gốc phù hợp với mô hình hiện tại
+      final List<MenuItemData> filteredOriginalItems = allItems
+          .where((item) => item.supportedTypes.contains(currentType))
+          .toList();
+
+      // Dùng key lưu trữ SharedPreferences riêng biệt cho từng mô hình
+      final String storageKey = 'home_menu_order_$currentType';
+      final savedOrder = prefs.getStringList(storageKey);
+
       if (savedOrder != null && savedOrder.isNotEmpty) {
         List<MenuItemData> orderedList = [];
         for (var id in savedOrder) {
-          final item = allItems.firstWhereOrNull((element) => element.id == id);
+          final item = filteredOriginalItems
+              .firstWhereOrNull((element) => element.id == id);
           if (item != null) {
             orderedList.add(item);
           }
         }
         // Đề phòng trường hợp thêm mới phần tử menu trong code
-        for (var item in allItems) {
+        for (var item in filteredOriginalItems) {
           if (!orderedList.any((element) => element.id == item.id)) {
             orderedList.add(item);
           }
         }
         menuItems.assignAll(orderedList);
       } else {
-        // Chưa có dữ liệu lưu thì lấy thứ tự mặc định
-        menuItems.assignAll(allItems);
+        // Chưa có dữ liệu lưu thì lấy thứ tự mặc định cho mô hình hiện tại
+        menuItems.assignAll(filteredOriginalItems);
       }
     } catch (e) {
       print("Lỗi loadSavedOrder: $e");
-      menuItems.assignAll(allItems);
+      menuItems.assignAll(allItems
+          .where((item) => item.supportedTypes.contains('grocery'))
+          .toList());
     }
   }
 
   // Thay đổi vị trí của các phần tử và lưu trực tiếp từ homepage
   Future<void> updateOrderDirectly(int oldIndex, int newIndex) async {
-    if (oldIndex < 0 || oldIndex >= menuItems.length || newIndex < 0 || newIndex >= menuItems.length) {
+    if (oldIndex < 0 ||
+        oldIndex >= menuItems.length ||
+        newIndex < 0 ||
+        newIndex >= menuItems.length) {
       return;
     }
-    
+
     final MenuItemData item = menuItems.removeAt(oldIndex);
     menuItems.insert(newIndex, item);
 
     try {
       final prefs = await SharedPreferences.getInstance();
+
+      String currentType = 'grocery';
+      if (Get.isRegistered<AuthController>()) {
+        final user = Get.find<AuthController>().currentUser.value;
+        if (user != null && user.businessType != null) {
+          currentType =
+              user.businessType!.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
+        }
+      }
+
+      final String storageKey = 'home_menu_order_$currentType';
       final orderIds = menuItems.map((item) => item.id).toList();
-      await prefs.setStringList('home_menu_order', orderIds);
+      await prefs.setStringList(storageKey, orderIds);
     } catch (e) {
       print("Lỗi saveOrder: $e");
     }
@@ -156,10 +248,26 @@ class HomeMenuController extends GetxController {
 
   // Khôi phục về thứ tự mặc định ban đầu
   Future<void> resetToDefault() async {
-    menuItems.assignAll(allItems);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('home_menu_order');
+
+      String currentType = 'grocery';
+      if (Get.isRegistered<AuthController>()) {
+        final user = Get.find<AuthController>().currentUser.value;
+        if (user != null && user.businessType != null) {
+          currentType =
+              user.businessType!.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
+        }
+      }
+
+      final List<MenuItemData> filteredOriginalItems = allItems
+          .where((item) => item.supportedTypes.contains(currentType))
+          .toList();
+
+      menuItems.assignAll(filteredOriginalItems);
+
+      final String storageKey = 'home_menu_order_$currentType';
+      await prefs.remove(storageKey);
     } catch (e) {
       print("Lỗi resetToDefault: $e");
     }
