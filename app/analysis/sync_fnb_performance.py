@@ -25,15 +25,44 @@ async def invalidate_fnb_analysis_cache(seller_id: str):
 @router.get("/performance")
 async def get_fnb_performance(seller_id: str = Depends(get_seller_id)):
     cache_key = f"fnb_performance:{seller_id}"
+    tz = timezone(timedelta(hours=7))
+    today_local = datetime.now(tz).date()
+
     try:
         cached = await redis_client.get(cache_key)
         if cached:
-            print(f"Redis: Lấy hiệu suất F&B từ cache cho Shop {seller_id}")
-            return json.loads(cached)
+            data = json.loads(cached)
+            updated_at_str = data.get("updated_at")
+            if updated_at_str:
+                try:
+                    dt = datetime.fromisoformat(updated_at_str)
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    cache_date_local = dt.astimezone(tz).date()
+                    if cache_date_local == today_local:
+                        print(f"Redis: Lấy hiệu suất F&B từ cache cho Shop {seller_id}")
+                        return data
+                except Exception:
+                    pass
     except Exception as e:
         print(f"Redis: Lỗi đọc cache fnb_performance: {e}")
 
     doc = await fnb_dashboards.find_one({"_id": seller_id})
+    if doc:
+        # Kiểm tra xem tài liệu trong DB có phải từ ngày cũ không
+        updated_at = doc.get("updated_at")
+        is_same_day = False
+        if isinstance(updated_at, datetime):
+            if updated_at.tzinfo is None:
+                updated_at = updated_at.replace(tzinfo=timezone.utc)
+            is_same_day = (updated_at.astimezone(tz).date() == today_local)
+        
+        # Nếu đã sang ngày mới mà chưa có đơn mới (DB date != today), bắt buộc chạy đồng bộ lại để reset doanh thu về 0
+        if not is_same_day:
+            print(f"[F&B Dashboard] Phat hien qua ngay moi (DB date != today). Kich hoat dong bo lai cho shop {seller_id}")
+            await sync_fnb_overall_performance(seller_id)
+            doc = await fnb_dashboards.find_one({"_id": seller_id})
+            
     if not doc:
         default_data = {
             "shop_id": seller_id,

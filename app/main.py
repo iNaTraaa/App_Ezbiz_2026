@@ -93,7 +93,9 @@ async def check_credit_on_startup():
     from app.core.orders.router import auto_cancel_expired_orders
     asyncio.create_task(auto_cancel_expired_orders())
 
-
+    # Khởi chạy Background Task tự động hủy fnb_orders quá hạn
+    # from app.core.fnb.background import auto_cancel_expired_fnb_orders
+    # asyncio.create_task(auto_cancel_expired_fnb_orders())
 
 
     headers = {
