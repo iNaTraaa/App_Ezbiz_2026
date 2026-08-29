@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:ezbiz/modules/fnb/menu/controllers/food_item_controller.dart';
@@ -137,7 +138,7 @@ class _TakeAwayCheckoutPageState extends State<TakeAwayCheckoutPage> {
                                       children: [
                                         Text(
                                           item.name,
-                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                          style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold, fontSize: 15),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
@@ -155,9 +156,15 @@ class _TakeAwayCheckoutPageState extends State<TakeAwayCheckoutPage> {
                                         icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent),
                                         onPressed: () => controller.removeFromCart(item),
                                       ),
-                                      Text(
-                                        "$qty",
-                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                      GestureDetector(
+                                        onTap: () => _showUpdateQuantityDialog(context, item, qty),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                                          child: Text(
+                                            "$qty",
+                                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                          ),
+                                        ),
                                       ),
                                       IconButton(
                                         icon: Icon(Icons.add_circle_outline, color: primaryColor),
@@ -412,7 +419,7 @@ class _TakeAwayCheckoutPageState extends State<TakeAwayCheckoutPage> {
                                             style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 15,
-                                              color: isAvailable ? Colors.black87 : Colors.grey,
+                                              color: isAvailable ? primaryColor : Colors.grey,
                                               decoration: isAvailable ? TextDecoration.none : TextDecoration.lineThrough,
                                             ),
                                             maxLines: 1,
@@ -589,6 +596,53 @@ class _TakeAwayCheckoutPageState extends State<TakeAwayCheckoutPage> {
             }),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showUpdateQuantityDialog(BuildContext context, dynamic item, int currentQty) {
+    final textController = TextEditingController(text: currentQty.toString());
+    Get.dialog(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        title: const Text("Nhập số lượng"),
+        content: TextField(
+          controller: textController,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+          ],
+          decoration: const InputDecoration(
+            hintText: "Nhập số lượng món ăn",
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(),
+            child: const Text("Hủy"),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: primaryColor),
+            onPressed: () {
+              final val = int.tryParse(textController.text);
+              if (val != null) {
+                controller.updateCartQuantity(item, val);
+                Get.back();
+              } else {
+                Get.snackbar(
+                  "Lỗi",
+                  "Vui lòng nhập số nguyên hợp lệ",
+                  backgroundColor: Colors.redAccent,
+                  colorText: Colors.white,
+                );
+              }
+            },
+            child: const Text("Xác nhận", style: TextStyle(color: Colors.white)),
+          ),
+        ],
       ),
     );
   }
