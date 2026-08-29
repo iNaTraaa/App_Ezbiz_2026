@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Restore Configuration Files
         env:
@@ -51,19 +53,36 @@ jobs:
       - name: Auto increment version
         id: auto_version
         run: |
+          echo "=== DEBUG INFO ==="
+          echo "Listing all tags:"
+          git tag -l
+          echo ""
+          
           # Fetch tất cả tags từ remote
-          git fetch --tags 2>/dev/null || true
+          echo "Fetching tags from remote..."
+          git fetch --tags
+          echo ""
+          
+          echo "Listing all tags after fetch:"
+          git tag -l
+          echo ""
           
           # Đọc version hiện tại từ pubspec.yaml
           CURRENT_VERSION=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d ' \r')
           CURRENT_BUILD=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 2 | tr -d ' \r')
           
+          echo "Version from pubspec.yaml: $CURRENT_VERSION+$CURRENT_BUILD"
+          
           # Lấy tất cả tags, lọc ra version dạng X.Y.Z, sắp xếp và lấy cao nhất
           LATEST_TAG=$(git tag -l | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          echo "LATEST_TAG before check: '$LATEST_TAG'"
+          
           if [ -z "$LATEST_TAG" ]; then
             LATEST_TAG="0.0.0"
+            echo "No tags found, using default: $LATEST_TAG"
           fi
           
+          echo ""
           echo "Version trong pubspec.yaml: $CURRENT_VERSION"
           echo "Tag cao nhất trên GitHub: $LATEST_TAG"
           
@@ -75,14 +94,18 @@ jobs:
           for i in 0 1 2; do
             c=${cur[$i]:-0}
             t=${tag[$i]:-0}
+            echo "Comparing: cur[$i]=$c vs tag[$i]=$t"
             if [ "$t" -gt "$c" ]; then
               BASE_VERSION=$LATEST_TAG
+              echo "Tag is higher, using: $BASE_VERSION"
               break
             elif [ "$c" -gt "$t" ]; then
+              echo "pubspec is higher, using: $BASE_VERSION"
               break
             fi
           done
           
+          echo ""
           echo "Base version (cao hơn): $BASE_VERSION"
           
           # Luôn tăng patch version (+1)
@@ -90,6 +113,7 @@ jobs:
           NEW_VERSION="${base[0]}.${base[1]}.$((${base[2]:-0} + 1))"
           NEW_BUILD=$((CURRENT_BUILD + 1))
           
+          echo ""
           echo "Version mới: $BASE_VERSION → $NEW_VERSION (build: $NEW_BUILD)"
           
           # Cập nhật pubspec.yaml với version mới
@@ -107,6 +131,8 @@ jobs:
           echo "VERSION=$NEW_VERSION" >> $GITHUB_ENV
           echo "TAG_NAME=$NEW_VERSION" >> $GITHUB_ENV
           echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
+          echo ""
+          echo "=== FINAL RESULT ==="
           echo "Mã phiên bản mới: $NEW_VERSION"
           echo "Tên tag sẽ tạo: $NEW_VERSION"
 
