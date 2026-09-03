@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../services/forgot_password_service.dart';
 import 'login.dart';
 
 class ResetPasswordPage extends StatefulWidget {
@@ -20,35 +21,58 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     final pass = _passController.text;
     final confirmPass = _confirmPassController.text;
 
-    // Validate nhanh
-    if (pass.isEmpty || confirmPass.isEmpty) return;
-    if (pass != confirmPass) return;
+    // Validate phía client 
+    if (pass.isEmpty || confirmPass.isEmpty) {
+      _showSnackbar("Thông báo", "Vui lòng nhập đầy đủ mật khẩu!",
+          Colors.orange, Icons.warning_amber_rounded);
+      return;
+    }
+    if (pass.length < 6) {
+      _showSnackbar("Bảo mật", "Mật khẩu mới phải có ít nhất 6 ký tự!",
+          Colors.orange, Icons.lock_outline);
+      return;
+    }
+    if (pass != confirmPass) {
+      _showSnackbar("Lỗi xác nhận", "Mật khẩu xác nhận không trùng khớp!",
+          Colors.red, Icons.password_rounded);
+      return;
+    }
 
     // Ẩn bàn phím để giải phóng tài nguyên UI
     FocusScope.of(context).unfocus();
 
     setState(() => _isLoading = true);
 
-    try {
-      setState(() => _isLoading = false);
+    final (success, message) =
+        await ForgotPasswordService.resetPassword(widget.email, pass);
 
-      // Hiển thị Snackbar qua GetX
-      Get.snackbar(
+    setState(() => _isLoading = false);
+
+    if (success) {
+      _showSnackbar(
         "Thành công",
-        "Cập nhật mật khẩu mới thành công!",
-        backgroundColor: Colors.green.withOpacity(0.9),
-        colorText: Colors.white,
+        message,
+        Colors.green,
+        Icons.check_circle_outline,
       );
 
-      // Đợi hiệu ứng Snackbar và bàn phím xong xuôi (1 giây)
+      // Đợi hiệu ứng Snackbar rồi chuyển về Đăng nhập
       await Future.delayed(const Duration(seconds: 1));
-
-      // Chuyển trang
       Get.offAll(() => const LoginPage());
-    } catch (e) {
-      setState(() => _isLoading = false);
-      Get.snackbar("Lỗi", "Không thể cập nhật mật khẩu");
+    } else {
+      _showSnackbar("Thất bại", message, Colors.red, Icons.error_outline);
     }
+  }
+
+  void _showSnackbar(String title, String message, Color color, IconData icon) {
+    Get.snackbar(
+      title,
+      message,
+      snackPosition: SnackPosition.TOP,
+      backgroundColor: color.withOpacity(0.9),
+      colorText: Colors.white,
+      icon: Icon(icon, color: Colors.white),
+    );
   }
 
   Widget _buildPasswordField({
