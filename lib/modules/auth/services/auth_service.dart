@@ -26,6 +26,7 @@ class AuthService {
           "email": user.email,
           "password": password,
           "mst": user.mst,
+          "activeBusinessType": user.businessType ?? 'grocery',
         }),
       );
 

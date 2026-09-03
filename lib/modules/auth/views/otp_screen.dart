@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pinput/pinput.dart';
 import '../services/otp_service.dart';
+import '../services/forgot_password_service.dart';
 
 class OtpScreen extends StatefulWidget {
   final String email;
@@ -109,7 +110,10 @@ class _OtpVerificationScreenState extends State<OtpScreen> {
       icon: Icons.refresh,
     );
 
-    final success = await OtpService.resendOtp(widget.email);
+    // Dùng đúng endpoint theo flow: quên mật khẩu hoặc đăng ký
+    final bool success = widget.isForgotPassword
+        ? (await ForgotPasswordService.sendOtp(widget.email)).$1
+        : await OtpService.resendOtp(widget.email);
 
     if (success) {
       _showGetXSnackbar(
@@ -132,14 +136,33 @@ class _OtpVerificationScreenState extends State<OtpScreen> {
   void _handleVerify() async {
     if (pinController.text.length < 6) return;
     setState(() => _isLoading = true);
-    final isSuccess = await OtpService.verifyOtp(
-      widget.email,
-      pinController.text,
-    );
+
+    final bool isSuccess = widget.isForgotPassword
+        ? (await ForgotPasswordService.verifyOtp(
+                widget.email, pinController.text))
+            .$1
+        : await OtpService.verifyOtp(widget.email, pinController.text);
+
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
     if (isSuccess) {
-      Get.back(result: true);
+      // Đóng snackbar trước để không chặn điều hướng
+      Get.closeAllSnackbars();
+
+      // Hiện thông báo thành công
+      _showGetXSnackbar(
+        title: "Thành công",
+        message: "Xác thực thành công!",
+        color: Colors.green,
+        icon: Icons.check_circle_outline,
+      );
+
+      // Đợi 0.3s rồi pop (Get.closeAllSnackbars ở trên đã đóng)
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (mounted) {
+        Get.back(result: true);
+      }
     } else {
       _showGetXSnackbar(
         title: "Lỗi xác thực",
