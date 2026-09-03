@@ -104,11 +104,11 @@ class _FnbOrderDetailPageState extends State<FnbOrderDetailPage> {
                         const Divider(height: 24),
                         _buildInfoRow("Thời gian lập",
                             dateFormat.format(currentOrder.createdAt)),
-                        if (currentOrder.paymentMethod != null) ...[
-                          const Divider(height: 24),
-                          _buildInfoRow("Phương thức TT",
-                              currentOrder.paymentMethod ?? ""),
-                        ],
+                        // if (currentOrder.paymentMethod != null) ...[
+                        //   const Divider(height: 24),
+                        //   _buildInfoRow("Phương thức TT",
+                        //       currentOrder.paymentMethod ?? ""),
+                        // ],
                       ],
                     ),
                   ),
