@@ -1,6 +1,6 @@
 <div align="center">
 
-  #  EzBiz - Ứng Dụng Hỗ Trợ Hộ Kinh Doanh Trong Buôn Bán Lẻ
+  ### EzBiz - Ứng Dụng Hỗ Trợ Hộ Kinh Doanh Trong Buôn Bán Lẻ
 
   ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white) ![Dart](https://img.shields.io/badge/Dart-0175C2?style=for-the-badge&logo=dart&logoColor=white) ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white) ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white) ![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white) ![iOS Coming Soon](https://img.shields.io/badge/iOS-Coming_Soon-000000?style=for-the-badge&logo=apple&logoColor=white&labelColor=000000)
 
