@@ -277,7 +277,7 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
 
     if (matchingTable == null) return const SizedBox.shrink();
 
-    // Trường hợp 1: Bàn phụ ghép vào bàn chính
+    // Bàn phụ ghép vào bàn chính
     if (matchingTable.parentTableId != null &&
         matchingTable.parentTableId!.isNotEmpty) {
       final orderCode = matchingTable.activeOrder?.orderCode;
@@ -305,7 +305,7 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
       );
     }
 
-    // Trường hợp 2: Bàn chính có các bàn phụ ghép vào
+    // Bàn chính có các bàn phụ ghép vào
     if (matchingTable.mergedTableNames != null &&
         matchingTable.mergedTableNames!.isNotEmpty) {
       return Container(
