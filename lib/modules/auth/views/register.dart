@@ -2,11 +2,11 @@ import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/auth/views/login.dart';
 import 'package:ezbiz/modules/home/views/main_page.dart';
+// import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:icon_animated/icon_animated.dart';
-// import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/otp_service.dart';
@@ -143,6 +143,12 @@ class _RegisterPageState extends State<RegisterPage> {
             mst: "",
             businessType: _selectedBusinessType,
           );
+
+          // Debug: kiểm tra giá trị businessType trước khi gửi (dùng debugPrint)
+          // debugPrint('[Register] _selectedBusinessType: $_selectedBusinessType');
+          // debugPrint(
+          //     '[Register] user.businessType: ${newUser.businessType}');
+
           String result = await _authService.register(newUser, password);
 
           if (result == "Đăng ký thành công!" || result == "SUCCESS") {
