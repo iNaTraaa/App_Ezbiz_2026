@@ -16,6 +16,9 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   final _confirmPassController = TextEditingController();
   bool _isLoading = false;
 
+  bool _isObscurePass = true;
+  bool _isObscureConfirmPass = true;
+
   // Hàm xử lý đặt lại mật khẩu
   void _handleReset() async {
     final pass = _passController.text;
@@ -78,6 +81,8 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   Widget _buildPasswordField({
     required String hint,
     required TextEditingController controller,
+    required bool isObscure,
+    required VoidCallback onToggleVisibility,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -92,7 +97,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
       ),
       child: TextField(
         controller: controller,
-        obscureText: true,
+        obscureText: isObscure,
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(color: Colors.grey),
@@ -101,6 +106,15 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 25,
             vertical: 20,
+          ),
+          suffixIcon: IconButton(
+            icon: Icon(
+              isObscure
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              color: Colors.grey[600],
+            ),
+            onPressed: onToggleVisibility,
           ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(30),
@@ -160,6 +174,9 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                 _buildPasswordField(
                   hint: "Mật khẩu mới",
                   controller: _passController,
+                  isObscure: _isObscurePass,
+                  onToggleVisibility: () =>
+                      setState(() => _isObscurePass = !_isObscurePass),
                 ),
 
                 const SizedBox(height: 20),
@@ -168,6 +185,9 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                 _buildPasswordField(
                   hint: "Xác nhận mật khẩu",
                   controller: _confirmPassController,
+                  isObscure: _isObscureConfirmPass,
+                  onToggleVisibility: () => setState(
+                      () => _isObscureConfirmPass = !_isObscureConfirmPass),
                 ),
 
                 const Spacer(),
