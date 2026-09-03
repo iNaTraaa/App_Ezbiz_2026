@@ -292,7 +292,7 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                "📌 Đang gọi món cho ${matchingTable.name} (Ghép chung với ${matchingTable.parentTableName ?? 'bàn chính'}${orderCode != null && orderCode.isNotEmpty ? ' - Đơn hàng #$orderCode' : ''})",
+                "Đang gọi món cho ${matchingTable.name} (Ghép chung với ${matchingTable.parentTableName ?? 'bàn chính'})",
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
