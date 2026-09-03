@@ -383,8 +383,8 @@ class _LoginPageState extends State<LoginPage> {
         ),
         child: Row(
           children: [
-            Image.network(
-              'https://developers.google.com/static/identity/images/g-logo.png',
+            Image.asset(
+              'lib/assets/images/gg-logo.png',
               height: 25,
               errorBuilder: (context, error, stackTrace) =>
                   const Icon(Icons.account_circle),

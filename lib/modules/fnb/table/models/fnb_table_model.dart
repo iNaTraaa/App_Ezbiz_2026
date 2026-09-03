@@ -31,6 +31,9 @@ class FnbTable {
   final int status; // 0: Trống, 1: Có khách, 2: Đặt trước
   final String? activeOrderId;
   final FnbTableActiveOrder? activeOrder;
+  final String? parentTableId;
+  final String? parentTableName;
+  final List<String>? mergedTableNames;
 
   FnbTable({
     required this.id,
@@ -40,6 +43,9 @@ class FnbTable {
     required this.status,
     this.activeOrderId,
     this.activeOrder,
+    this.parentTableId,
+    this.parentTableName,
+    this.mergedTableNames,
   });
 
   factory FnbTable.fromJson(Map<String, dynamic> json) {
@@ -53,6 +59,24 @@ class FnbTable {
       activeOrder: json['activeOrder'] != null
           ? FnbTableActiveOrder.fromJson(json['activeOrder'])
           : null,
+      parentTableId: json['parentTableId'],
+      parentTableName: json['parentTableName'],
+      mergedTableNames: json['mergedTableNames'] != null
+          ? List<String>.from(json['mergedTableNames'])
+          : null,
     );
   }
+
+  // 🎯 Getter hỗ trợ phân loại trạng thái bàn nhanh
+  bool get isEmpty => status == 0;
+  bool get isOccupied => status == 1;
+  bool get isReserved => status == 2;
+  
+  // Phân biệt Bàn bận chưa gọi món & Đã gọi món
+  bool get isOccupiedNoOrder => status == 1 && activeOrderId == null;
+  bool get isOccupiedWithOrder => status == 1 && activeOrderId != null;
+  
+  // Phân biệt Bàn chính & Bàn phụ ghép
+  bool get isChildMergedTable => parentTableId != null && parentTableId!.isNotEmpty;
+  bool get isParentMergedTable => mergedTableNames != null && mergedTableNames!.isNotEmpty;
 }

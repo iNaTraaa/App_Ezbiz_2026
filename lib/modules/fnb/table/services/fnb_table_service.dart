@@ -66,6 +66,21 @@ class FnbTableService {
     return false;
   }
 
+  // Tách bàn ghép
+  Future<bool> unmergeTable(String tableId) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/api/fnb/tables/$tableId/unmerge"),
+        headers: headers,
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Lỗi unmergeTable: $e");
+    }
+    return false;
+  }
+
   // Tạo bàn mới
   Future<FnbTable?> createTable(String name, int seatCount) async {
     try {
@@ -82,5 +97,21 @@ class FnbTableService {
       print("Lỗi createTable: $e");
     }
     return null;
+  }
+
+  // Giải phóng bàn (Trở về status = 0)
+  Future<bool> releaseTable(String tableId, {bool forceCancelOrder = true}) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/api/fnb/tables/$tableId/release"),
+        headers: headers,
+        body: jsonEncode({"forceCancelOrder": forceCancelOrder}),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Lỗi releaseTable: $e");
+    }
+    return false;
   }
 }

@@ -251,7 +251,15 @@ class FoodItemService {
         headers: headers,
       );
       if (response.statusCode == 200) {
-        return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is Map<String, dynamic>) {
+          return decoded;
+        } else if (decoded is List && decoded.isNotEmpty) {
+          final firstItem = decoded.first;
+          if (firstItem is Map<String, dynamic>) {
+            return firstItem;
+          }
+        }
       }
     } catch (e) {
       print("Lỗi getFnbOrderDetails: $e");
