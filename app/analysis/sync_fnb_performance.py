@@ -3,6 +3,7 @@ from app.core.database import (
     fnb_orders_collection,
     fnb_dashboards,
     fnb_charts,
+    food_items_collection,
     redis_client,
 )
 from app.core.utils import get_seller_id
@@ -369,6 +370,10 @@ async def sync_fnb_overall_performance(seller_id: str = None, order_amount: floa
             revenue_charts = {}
             food_rankings = {}
             
+            # Lấy danh sách món ăn hiện tại của shop để map tên món mới nhất
+            food_docs = await food_items_collection.find({"sellerId": s_id}).to_list(1000)
+            food_name_map = {str(doc["_id"]): doc.get("name", "").strip() for doc in food_docs if doc.get("name")}
+
             for filt in ["Hôm nay", "7 ngày", "30 ngày", "Năm nay"]:
                 match_query = {"sellerId": s_id, "status": "completed"}
                 if filt == "Hôm nay":
@@ -429,7 +434,15 @@ async def sync_fnb_overall_performance(seller_id: str = None, order_amount: floa
                     {"$limit": 10}
                 ]
                 cursor_rank = fnb_orders_collection.aggregate(pipeline_rank)
-                food_rankings[filt] = await cursor_rank.to_list(length=100)
+                rank_items = await cursor_rank.to_list(length=100)
+
+                # Ghi đè tên món mới nhất nếu món đó tồn tại trong danh mục món của shop
+                for r in rank_items:
+                    f_id = str(r.get("foodItemId", ""))
+                    if f_id in food_name_map:
+                        r["foodItemName"] = food_name_map[f_id]
+
+                food_rankings[filt] = rank_items
 
             doc_data = {
                 "shop_id": s_id,

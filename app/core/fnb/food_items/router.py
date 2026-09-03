@@ -1,13 +1,14 @@
 import json  
 import re  
-from fastapi import APIRouter, HTTPException, Depends 
+from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks 
 from typing import List, Optional 
 from pydantic import BaseModel, Field 
 from datetime import datetime, timezone  
 from bson import ObjectId 
 
-from app.core.database import food_items_collection, fnb_categories_collection, redis_client 
+from app.core.database import food_items_collection, fnb_categories_collection, fnb_orders_collection, redis_client 
 from app.core.utils import get_seller_id, get_id_query  
+from app.analysis.sync_fnb_performance import invalidate_fnb_analysis_cache, sync_fnb_overall_performance  
 
 # Router riêng cho module "món ăn" thuộc nhóm F&B 
 router = APIRouter(prefix="/api/fnb/food-items")
@@ -291,6 +292,7 @@ async def create_food_item(data: FoodItemCreate, seller_id: str = Depends(get_se
 async def update_food_item(
     item_id: str,
     data: FoodItemUpdate,
+    background_tasks: BackgroundTasks,
     seller_id: str = Depends(get_seller_id)
 ):
     query = get_id_query(item_id)
@@ -306,6 +308,17 @@ async def update_food_item(
     result = await food_items_collection.update_one(query, {"$set": update_data})
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Không tìm thấy món ăn để cập nhật")
+
+    # Nếu đổi tên món ăn, cập nhật tên mới vào các đơn hàng F&B hiện tại và xóa cache báo cáo
+    if "name" in update_data:
+        name_clean = update_data["name"].strip()
+        if name_clean:
+            await fnb_orders_collection.update_many(
+                {"sellerId": seller_id, "items.foodItemId": item_id},
+                {"$set": {"items.$.foodItemName": name_clean}}
+            )
+            await invalidate_fnb_analysis_cache(seller_id)
+            background_tasks.add_task(sync_fnb_overall_performance, seller_id)
 
     # Cập nhật xong thì xoá cache để danh sách phản ánh dữ liệu mới
     await invalidate_fnb_food_items_cache(seller_id)
