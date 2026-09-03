@@ -305,7 +305,7 @@ class _FnbPaymentPageState extends State<FnbPaymentPage> {
       length: (hasMoMo && hasBank) ? 2 : 1,
       child: Scaffold(
         appBar: AppBar(
-          title: Text("Thanh toán Bàn: ${widget.tableName}"),
+          title: Text("Thanh Toán Bàn: ${widget.tableName}"),
           bottom: TabBar(
             indicatorColor: ezBizColor,
             tabs: [

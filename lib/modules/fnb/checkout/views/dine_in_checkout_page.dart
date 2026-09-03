@@ -318,7 +318,7 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                "🔗 Bàn chính ${matchingTable.name} (Đang ghép cùng: ${matchingTable.mergedTableNames!.join(', ')})",
+                "Bàn chính ${matchingTable.name} (Đang ghép cùng bàn: ${matchingTable.mergedTableNames!.join(', ')})",
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,

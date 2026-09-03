@@ -66,4 +66,17 @@ class FnbTable {
           : null,
     );
   }
+
+  // 🎯 Getter hỗ trợ phân loại trạng thái bàn nhanh
+  bool get isEmpty => status == 0;
+  bool get isOccupied => status == 1;
+  bool get isReserved => status == 2;
+  
+  // Phân biệt Bàn bận chưa gọi món & Đã gọi món
+  bool get isOccupiedNoOrder => status == 1 && activeOrderId == null;
+  bool get isOccupiedWithOrder => status == 1 && activeOrderId != null;
+  
+  // Phân biệt Bàn chính & Bàn phụ ghép
+  bool get isChildMergedTable => parentTableId != null && parentTableId!.isNotEmpty;
+  bool get isParentMergedTable => mergedTableNames != null && mergedTableNames!.isNotEmpty;
 }
