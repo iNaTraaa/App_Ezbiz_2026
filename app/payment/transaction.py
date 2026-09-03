@@ -9,6 +9,7 @@ from app.core.database import (
     redis_client,
 )
 from app.core.fnb.tables.router import invalidate_fnb_tables_cache
+from app.core.fnb.orders.router import release_tables_for_order
 from datetime import datetime
 from pydantic import BaseModel, Field
 import re
@@ -263,21 +264,11 @@ async def sepay_webhook(
         )
         print(f"Cập nhật trạng thái thành công cho đơn {collection_name}: {order_code}")
 
-        # Nếu là đơn F&B, giải phóng bàn tương ứng
+        # Nếu là đơn F&B, giải phóng toàn bộ nhóm bàn tương ứng
         if collection_name == "fnb_orders":
             try:
-                await fnb_tables_collection.update_one(
-                    {"activeOrderId": order_doc["_id"]},
-                    {"$set": {
-                        "status": 0,
-                        "activeOrderId": None,
-                        "updatedAt": datetime.now()
-                    }}
-                )
-                await invalidate_fnb_tables_cache(seller_id)
-                # Phát sóng cập nhật sơ đồ bàn
-                await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
-                print(f"Đã tự động giải phóng bàn cho đơn F&B: {order_code}")
+                await release_tables_for_order(str(order_doc["_id"]), seller_id, order_doc=order_doc)
+                print(f"Đã tự động giải phóng nhóm bàn cho đơn F&B: {order_code}")
             except Exception as table_err:
                 print(f"Lỗi khi giải phóng bàn trong webhook: {table_err}")
 
@@ -405,7 +396,14 @@ async def confirm_payment_from_app(
     current_status = order.get("status")
 
     if current_status == "completed":
-        print(f"Đơn hàng {clean_code} đã được xác nhận thành công.")
+        print(f"Đơn hàng {clean_code} đã được xác nhận thành công trước đó.")
+        if collection_name == "fnb_orders":
+            try:
+                await release_tables_for_order(str(order["_id"]), clean_seller, order_doc=order)
+                print(f"Đã kiểm tra & giải phóng nhóm bàn cho đơn F&B (Already Confirmed): {clean_code}")
+            except Exception as table_err:
+                print(f"Lỗi khi giải phóng bàn cho đơn already_confirmed: {table_err}")
+
         return {
             "status": "already_confirmed", 
             "message": f"Đơn hàng {clean_code} đã hoàn thành thanh toán.",
@@ -433,18 +431,10 @@ async def confirm_payment_from_app(
             except Exception as cache_err:
                 print(f"Redis: Lỗi xóa cache fnb_orders trong confirm-payment: {cache_err}")
 
-            # Giải phóng bàn tương ứng
+            # Giải phóng toàn bộ nhóm bàn tương ứng (cả bàn chính và các bàn phụ ghép cùng)
             try:
-                await fnb_tables_collection.update_one(
-                    {"activeOrderId": order["_id"]},
-                    {"$set": {
-                        "status": 0,
-                        "activeOrderId": None,
-                        "updatedAt": datetime.now()
-                    }}
-                )
-                await invalidate_fnb_tables_cache(clean_seller)
-                print(f"Đã giải phóng bàn cho đơn F&B thủ công: {clean_code}")
+                await release_tables_for_order(str(order["_id"]), clean_seller, order_doc=order)
+                print(f"Đã giải phóng nhóm bàn cho đơn F&B thủ công: {clean_code}")
             except Exception as table_err:
                 print(f"Lỗi khi giải phóng bàn ăn trong confirm-payment: {table_err}")
 

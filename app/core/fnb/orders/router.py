@@ -130,6 +130,65 @@ async def get_fnb_order_by_code(order_code: str, seller_id: str = Depends(get_se
     return _serialize(doc)
 
 
+async def release_tables_for_order(order_id: str, seller_id: str, order_doc: Optional[dict] = None):
+    now_time = datetime.now(timezone.utc)
+
+    # Tìm đơn hàng nếu chưa truyền order_doc
+    if not order_doc and order_id:
+        try:
+            if ObjectId.is_valid(str(order_id)):
+                order_doc = await fnb_orders_collection.find_one({"_id": ObjectId(order_id)})
+            else:
+                order_doc = await fnb_orders_collection.find_one({"orderCode": str(order_id)})
+        except Exception as e:
+            print(f"Lỗi tìm đơn hàng khi giải phóng bàn: {e}")
+
+    # Xây dựng danh sách các bộ lọc tìm kiếm bàn
+    or_filters = []
+    if order_id:
+        id_conditions = [str(order_id)]
+        if ObjectId.is_valid(str(order_id)):
+            id_conditions.append(ObjectId(order_id))
+        or_filters.append({"activeOrderId": {"$in": id_conditions}})
+
+    # Quét cả tên các bàn được kết hợp trong tableNo (ví dụ: "Bàn 1 + Bàn 2")
+    if order_doc and order_doc.get("tableNo"):
+        table_no_str = str(order_doc.get("tableNo", "")).strip()
+        if table_no_str:
+            table_names = [name.strip() for name in table_no_str.split("+") if name.strip()]
+            if table_names:
+                or_filters.append({"name": {"$in": table_names}})
+
+    if not or_filters:
+        return
+
+    tables = await fnb_tables_collection.find({
+        "$or": or_filters,
+        "sellerId": seller_id
+    }).to_list(200)
+
+    table_ids_to_clear = set(str(t["_id"]) for t in tables)
+    for t in tables:
+        t_id_str = str(t["_id"])
+        children = await fnb_tables_collection.find({"parentTableId": t_id_str, "sellerId": seller_id}).to_list(100)
+        for child in children:
+            table_ids_to_clear.add(str(child["_id"]))
+
+    if table_ids_to_clear:
+        obj_ids = [ObjectId(tid) for tid in table_ids_to_clear if ObjectId.is_valid(tid)]
+        await fnb_tables_collection.update_many(
+            {"_id": {"$in": obj_ids}},
+            {"$set": {
+                "status": 0,
+                "activeOrderId": None,
+                "parentTableId": None,
+                "updatedAt": now_time
+            }}
+        )
+    await invalidate_fnb_tables_cache(seller_id)
+    await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+
+
 # Endpoint tạo đơn F&B mới
 @router.post("", response_model=FnbOrderResponse)
 async def create_fnb_order(data: FnbOrderCreateSchema, seller_id: str = Depends(get_seller_id)):
@@ -150,17 +209,27 @@ async def create_fnb_order(data: FnbOrderCreateSchema, seller_id: str = Depends(
     if table_name:
         # Tìm bàn tương ứng
         existing_table = await fnb_tables_collection.find_one({"name": table_name, "sellerId": seller_id})
-        if existing_table and existing_table.get("status") == 1 and existing_table.get("activeOrderId"):
-            # Nếu bàn bận và có đơn hàng hoạt động, tìm đơn hàng đó
-            active_order_id = existing_table.get("activeOrderId")
-            try:
-                existing_order = await fnb_orders_collection.find_one({
-                    "_id": ObjectId(active_order_id),
-                    "sellerId": seller_id,
-                    "status": "pending_confirmation" # Chỉ gộp vào đơn chưa thanh toán/hoàn thành
+        if existing_table:
+            # Nếu bàn này là bàn phụ đang ghép vào bàn khác, lấy thông tin bàn chính
+            if existing_table.get("parentTableId"):
+                parent_table = await fnb_tables_collection.find_one({
+                    "_id": ObjectId(existing_table["parentTableId"]),
+                    "sellerId": seller_id
                 })
-            except Exception as e:
-                print(f"Lỗi tìm đơn hàng hoạt động của bàn: {e}")
+                if parent_table:
+                    existing_table = parent_table
+
+            if existing_table.get("status") == 1 and existing_table.get("activeOrderId"):
+                # Nếu bàn bận và có đơn hàng hoạt động, tìm đơn hàng đó
+                active_order_id = existing_table.get("activeOrderId")
+                try:
+                    existing_order = await fnb_orders_collection.find_one({
+                        "_id": ObjectId(active_order_id),
+                        "sellerId": seller_id,
+                        "status": "pending_confirmation" # Chỉ gộp vào đơn chưa thanh toán/hoàn thành
+                    })
+                except Exception as e:
+                    print(f"Lỗi tìm đơn hàng hoạt động của bàn: {e}")
 
     if existing_order:
         # GỘP MÓN VÀO ĐƠN HÀNG ĐANG HOẠT ĐỘNG
@@ -233,14 +302,25 @@ async def create_fnb_order(data: FnbOrderCreateSchema, seller_id: str = Depends(
         doc["_id"] = result.inserted_id
         await invalidate_fnb_orders_cache(seller_id)
 
-        # Cập nhật trạng thái bàn thành có khách (1) và gắn activeOrderId
+        # Cập nhật trạng thái bàn chính & bàn con thành có khách (1) và gắn activeOrderId
         if table_name and existing_table:
+            primary_id = existing_table["_id"]
+            now_time = datetime.now(timezone.utc)
+            
             await fnb_tables_collection.update_one(
-                {"_id": existing_table["_id"]},
+                {"_id": primary_id},
                 {"$set": {
                     "status": 1,
                     "activeOrderId": result.inserted_id,
-                    "updatedAt": datetime.now(timezone.utc)
+                    "updatedAt": now_time
+                }}
+            )
+            await fnb_tables_collection.update_many(
+                {"parentTableId": str(primary_id), "sellerId": seller_id},
+                {"$set": {
+                    "status": 1,
+                    "activeOrderId": result.inserted_id,
+                    "updatedAt": now_time
                 }}
             )
             await invalidate_fnb_tables_cache(seller_id)
@@ -283,17 +363,9 @@ async def update_fnb_order_status(
 
     await invalidate_fnb_orders_cache(seller_id)
 
-    # Nếu hoàn thành hoặc hủy đơn hàng, giải phóng bàn về trạng thái trống (0)
+    # Nếu hoàn thành hoặc hủy đơn hàng, giải phóng tất cả bàn liên quan về trạng thái trống (0)
     if data.status in ("completed", "cancelled"):
-        await fnb_tables_collection.update_one(
-            {"activeOrderId": ObjectId(order_id), "sellerId": seller_id},
-            {"$set": {
-                "status": 0,
-                "activeOrderId": None,
-                "updatedAt": datetime.now(timezone.utc)
-            }}
-        )
-        await invalidate_fnb_tables_cache(seller_id)
+        await release_tables_for_order(order_id, seller_id)
         order_doc = await fnb_orders_collection.find_one(query)
         if data.status == "completed" and order_doc:
             amount = order_doc.get("totalAmount", 0)
@@ -335,16 +407,8 @@ async def delete_fnb_order(
     await fnb_orders_collection.delete_one(query)
     await invalidate_fnb_orders_cache(seller_id)
 
-    # Giải phóng bàn về trống (0) khi đơn hàng bị xóa
-    await fnb_tables_collection.update_one(
-        {"activeOrderId": ObjectId(order_id), "sellerId": seller_id},
-        {"$set": {
-            "status": 0,
-            "activeOrderId": None,
-            "updatedAt": datetime.now(timezone.utc)
-        }}
-    )
-    await invalidate_fnb_tables_cache(seller_id)
+    # Giải phóng tất cả bàn liên quan về trống (0) khi đơn hàng bị xóa
+    await release_tables_for_order(order_id, seller_id)
     background_tasks.add_task(sync_fnb_overall_performance, seller_id)
 
     await manager.broadcast_to_seller(seller_id, {
