@@ -98,4 +98,28 @@ class FnbTableController extends GetxController {
     }
     isLoading.value = false;
   }
+
+  Future<void> unmergeTable(String tableId) async {
+    isLoading.value = true;
+    final success = await _service.unmergeTable(tableId);
+    if (success) {
+      Get.snackbar(
+        "Thành công",
+        "Đã tách bàn ghép thành công",
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(15),
+      );
+      loadTables();
+    } else {
+      Get.snackbar(
+        "Lỗi",
+        "Không thể tách bàn. Vui lòng thử lại!",
+        backgroundColor: Colors.redAccent,
+        colorText: Colors.white,
+        margin: const EdgeInsets.all(15),
+      );
+    }
+    isLoading.value = false;
+  }
 }

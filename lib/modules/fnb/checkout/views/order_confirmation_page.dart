@@ -22,9 +22,24 @@ class OrderConfirmationPage extends StatelessWidget {
     final total = controller.totalCartAmount;
     final cartList = controller.selectedFoodItems;
 
-    // Lọc lấy số bàn từ chuỗi (ví dụ: "Bàn 1" -> "1", nếu không thì giữ nguyên)
-    final tableDisplayNumber = table.replaceAll(RegExp(r'[^0-9]'), '');
-    final tableBadgeText = tableDisplayNumber.isNotEmpty ? tableDisplayNumber : table;
+    final tableController = Get.isRegistered<FnbTableController>()
+        ? Get.find<FnbTableController>()
+        : null;
+    final matchingTable = tableController?.tables.firstWhereOrNull(
+        (t) => t.name == table || t.name == "Bàn $table");
+
+    String tableBadgeText = table;
+    if (matchingTable != null) {
+      if (matchingTable.mergedTableNames != null &&
+          matchingTable.mergedTableNames!.isNotEmpty) {
+        tableBadgeText =
+            "${matchingTable.name} + ${matchingTable.mergedTableNames!.join(' + ')}";
+      } else if (matchingTable.parentTableName != null &&
+          matchingTable.parentTableName!.isNotEmpty) {
+        tableBadgeText =
+            "${matchingTable.parentTableName} + ${matchingTable.name}";
+      }
+    }
 
     return Scaffold(
       backgroundColor: lightBgColor,

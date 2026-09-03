@@ -17,35 +17,86 @@ class DineInTablePage extends StatelessWidget {
     return NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(amount);
   }
 
+  // Hàm tạo màu nhóm ngẫu nhiên theo Hash cố định (Deterministic HSL Color Generator)
+  Color _getGroupColor(String groupKey) {
+    if (groupKey.isEmpty) return const Color(0xFF6366F1);
+    final int hash = groupKey.hashCode.abs();
+    // Góc Golden Ratio (137.5 độ) giúp các nhóm ghép có màu sắc khác biệt hoàn toàn
+    final double hue = (hash * 137.5) % 360.0;
+    return HSLColor.fromAHSL(1.0, hue, 0.75, 0.38).toColor();
+  }
+
+  // Lấy key đại diện cho nhóm ghép của bàn
+  String _getGroupKey(FnbTable table) {
+    if (table.mergedTableNames != null && table.mergedTableNames!.isNotEmpty) {
+      return table.id; // Bàn chính
+    }
+    if (table.parentTableId != null && table.parentTableId!.isNotEmpty) {
+      return table.parentTableId!; // Bàn phụ (dùng chung ID của bàn chính)
+    }
+    return '';
+  }
+
+  // Format tên bàn hiển thị (Ví dụ: Bàn: 1 + 2)
+  String _getDisplayTableName(FnbTable table) {
+    String baseName = table.name;
+    if (baseName.toLowerCase().startsWith("bàn ")) {
+      baseName = baseName.replaceFirst(RegExp(r'^[Bb]àn\s+'), 'Bàn: ');
+    } else if (!baseName.toLowerCase().startsWith("bàn:")) {
+      baseName = "Bàn: $baseName";
+    }
+
+    if (table.mergedTableNames != null && table.mergedTableNames!.isNotEmpty) {
+      final childNumbers = table.mergedTableNames!.map((name) {
+        final digits = name.replaceAll(RegExp(r'[^0-9]'), '');
+        return digits.isNotEmpty ? digits : name;
+      }).join(', ');
+      return "$baseName + $childNumbers";
+    }
+    return baseName;
+  }
+
   // Chọn màu nền cho trạng thái bàn
-  Color getTableColor(int status, bool hasLocalCart) {
+  Color getTableColor(FnbTable table, bool hasLocalCart) {
     if (hasLocalCart) {
       return primaryColor.withOpacity(0.08);
     }
-    switch (status) {
+    if (table.parentTableId != null && table.parentTableId!.isNotEmpty) {
+      return Colors.grey.shade100; // Bàn phụ làm mờ nền xám
+    }
+    if (table.mergedTableNames != null && table.mergedTableNames!.isNotEmpty) {
+      return const Color(0xFFFFF3E0); // Bàn chính màu cam nhạt nổi bật
+    }
+    switch (table.status) {
       case 1:
         return Colors.redAccent.withOpacity(0.08); // Có khách
       case 2:
         return Colors.orangeAccent.withOpacity(0.08); // Đặt trước
       case 0:
       default:
-        return Colors.green.withOpacity(0.06); // Bàn trống
+        return Colors.white; // Bàn trống
     }
   }
 
   // Chọn màu viền cho trạng thái bàn
-  Color getTableBorderColor(int status, bool hasLocalCart) {
+  Color getTableBorderColor(FnbTable table, bool hasLocalCart) {
     if (hasLocalCart) {
       return primaryColor;
     }
-    switch (status) {
+    if (table.parentTableId != null && table.parentTableId!.isNotEmpty) {
+      return Colors.grey.shade300; // Bàn phụ viền xám
+    }
+    if (table.mergedTableNames != null && table.mergedTableNames!.isNotEmpty) {
+      return Colors.deepOrange; // Bàn chính viền cam đậm nổi bật
+    }
+    switch (table.status) {
       case 1:
         return Colors.redAccent;
       case 2:
         return Colors.orangeAccent;
       case 0:
       default:
-        return Colors.grey.shade300;
+        return const Color(0xFF22C55E); // Green border cho bàn trống
     }
   }
 
@@ -58,6 +109,27 @@ class DineInTablePage extends StatelessWidget {
         style: TextStyle(
           fontSize: 10,
           color: primaryColor,
+          fontWeight: FontWeight.bold,
+        ),
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+
+    // Trường hợp bàn phụ ghép vào bàn khác
+    if (table.parentTableId != null && table.parentTableId!.isNotEmpty) {
+      String pName = table.parentTableName ?? 'bàn chính';
+      if (pName.toLowerCase().startsWith("bàn ")) {
+        pName = pName.replaceFirst(RegExp(r'^[Bb]àn\s+'), 'Bàn: ');
+      } else if (!pName.toLowerCase().startsWith("bàn:") && pName != 'bàn chính') {
+        pName = "Bàn: $pName";
+      }
+      return Text(
+        "Đã ghép vào $pName",
+        style: TextStyle(
+          fontSize: 10,
+          color: Colors.grey.shade700,
           fontWeight: FontWeight.bold,
         ),
         textAlign: TextAlign.center,
@@ -146,14 +218,15 @@ class DineInTablePage extends StatelessWidget {
             // Status bar chỉ dẫn
             Container(
               color: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _buildStatusIndicator(Colors.green, "Trống"),
+                  _buildStatusIndicator(const Color(0xFF22C55E), "Trống"),
                   _buildStatusIndicator(Colors.redAccent, "Có khách"),
-                  _buildStatusIndicator(Colors.orangeAccent, "Đặt trước"),
-                  _buildStatusIndicator(primaryColor, "Giỏ hàng tạm"),
+                  _buildStatusIndicator(Colors.deepOrange, "Bàn chính"),
+                  _buildStatusIndicator(Colors.grey, "Bàn phụ"),
+                  _buildStatusIndicator(primaryColor, "Giỏ hàng"),
                 ],
               ),
             ),
@@ -197,6 +270,7 @@ class DineInTablePage extends StatelessWidget {
                 return RefreshIndicator(
                   onRefresh: () => tableController.loadTables(),
                   child: GridView.builder(
+                    clipBehavior: Clip.none,
                     padding: const EdgeInsets.all(20),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
@@ -216,101 +290,73 @@ class DineInTablePage extends StatelessWidget {
                             .getCartTotalAmountForTable(table.name);
                         final hasLocalCart = localCount > 0;
 
-                        return Stack(
-                          children: [
-                            GestureDetector(
-                              onTap: () {
-                                foodController.selectedTable.value = table.name;
-                                Get.to(() => const DineInCheckoutPage())
-                                    ?.then((_) {
-                                  // Tải lại sơ đồ bàn sau khi từ trang đặt món quay lại
-                                  tableController.loadTables();
-                                });
-                              },
-                              child: AnimatedContainer(
-                                width: double.infinity,
-                                height: double.infinity,
-                                duration: const Duration(milliseconds: 150),
-                                decoration: BoxDecoration(
-                                  color:
-                                      getTableColor(table.status, hasLocalCart),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: getTableBorderColor(
-                                        table.status, hasLocalCart),
-                                    width: (hasLocalCart || table.status != 0)
-                                        ? 2.0
-                                        : 1.0,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.01),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    )
-                                  ],
-                                ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.table_restaurant_rounded,
-                                      color: hasLocalCart
-                                          ? primaryColor
-                                          : (table.status == 1
-                                              ? Colors.redAccent
-                                              : (table.status == 2
-                                                  ? Colors.orangeAccent
-                                                  : Colors.grey[600])),
-                                      size: 28,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      table.name,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
-                                        color: hasLocalCart
-                                            ? primaryColor
-                                            : Colors.black87,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      "${table.seatCount} ghế",
-                                      style: TextStyle(
-                                          fontSize: 10,
-                                          color: Colors.grey[500]),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    _buildTableStatusText(
-                                        table, localCount, localTotal),
-                                  ],
-                                ),
-                              ),
-                            ),
+                        return DragTarget<FnbTable>(
+                          onWillAcceptWithDetails: (details) =>
+                              details.data.id != table.id,
+                          onAcceptWithDetails: (details) {
+                            _showConfirmMergeDialog(
+                                context, details.data, table, tableController);
+                          },
+                          builder: (context, candidateData, rejectedData) {
+                            final isHovered = candidateData.isNotEmpty;
 
-                            // Nút 3 chấm cài đặt bàn
-                            Positioned(
-                              top: 2,
-                              right: 2,
-                              child: ClipOval(
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: IconButton(
-                                    icon: Icon(Icons.more_vert,
-                                        size: 16, color: Colors.grey[600]),
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    onPressed: () => _showTableActions(context,
-                                        table, tableController, foodController),
+                            return LongPressDraggable<FnbTable>(
+                              data: table,
+                              feedback: Material(
+                                color: Colors.transparent,
+                                child: Container(
+                                  width: 90,
+                                  height: 90,
+                                  decoration: BoxDecoration(
+                                    color: primaryColor.withOpacity(0.9),
+                                    borderRadius: BorderRadius.circular(16),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                          color: Colors.black26,
+                                          blurRadius: 10,
+                                          offset: Offset(0, 4))
+                                    ],
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(Icons.table_restaurant,
+                                          color: Colors.white, size: 28),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        table.name,
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                              childWhenDragging: Opacity(
+                                opacity: 0.3,
+                                child: _buildTableCardContent(
+                                    context,
+                                    table,
+                                    tableController,
+                                    foodController,
+                                    hasLocalCart,
+                                    localCount,
+                                    localTotal,
+                                    isHovered),
+                              ),
+                              child: _buildTableCardContent(
+                                  context,
+                                  table,
+                                  tableController,
+                                  foodController,
+                                  hasLocalCart,
+                                  localCount,
+                                  localTotal,
+                                  isHovered),
+                            );
+                          },
                         );
                       });
                     },
@@ -327,6 +373,135 @@ class DineInTablePage extends StatelessWidget {
         onPressed: () => _showAddTableDialog(context, tableController),
         child: const Icon(Icons.add, color: Colors.white),
       ),
+    );
+  }
+
+  // Card bàn đơn lẻ
+  Widget _buildTableCardContent(
+    BuildContext context,
+    FnbTable table,
+    FnbTableController tableController,
+    FoodItemController foodController,
+    bool hasLocalCart,
+    int localCount,
+    double localTotal,
+    bool isHovered,
+  ) {
+    final isChild = table.parentTableId != null && table.parentTableId!.isNotEmpty;
+    final isMain = table.mergedTableNames != null && table.mergedTableNames!.isNotEmpty;
+    final displayName = _getDisplayTableName(table);
+
+    return Stack(
+      children: [
+        GestureDetector(
+          onTap: () {
+            if (isChild) {
+              Get.snackbar(
+                "Thông báo",
+                "${table.name} đã được ghép vào ${table.parentTableName ?? 'bàn chính'}. Vui lòng chọn ${table.parentTableName ?? 'bàn chính'} để gọi món!",
+                backgroundColor: Colors.grey.shade800,
+                colorText: Colors.white,
+                margin: const EdgeInsets.all(15),
+                duration: const Duration(seconds: 2),
+              );
+              return;
+            }
+            foodController.selectedTable.value = table.name;
+            Get.to(() => const DineInCheckoutPage())?.then((_) {
+              tableController.loadTables();
+            });
+          },
+          child: AnimatedContainer(
+            width: double.infinity,
+            height: double.infinity,
+            duration: const Duration(milliseconds: 150),
+            decoration: BoxDecoration(
+              color: isHovered
+                  ? Colors.amber.shade100
+                  : getTableColor(table, hasLocalCart),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isHovered
+                    ? Colors.amber.shade800
+                    : getTableBorderColor(table, hasLocalCart),
+                width: isHovered
+                    ? 3.0
+                    : ((hasLocalCart || isMain || table.status != 0)
+                        ? 2.0
+                        : 1.0),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.01),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                )
+              ],
+            ),
+            child: Opacity(
+              opacity: isChild ? 0.55 : 1.0, // Làm mờ hoàn toàn bàn phụ
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.table_restaurant_rounded,
+                    color: hasLocalCart
+                        ? primaryColor
+                        : (isChild
+                            ? Colors.grey.shade600
+                            : (isMain
+                                ? Colors.deepOrange
+                                : (table.status == 1
+                                    ? Colors.redAccent
+                                    : (table.status == 2
+                                        ? Colors.orangeAccent
+                                        : Colors.grey[600])))),
+                    size: 26,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    displayName,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: isMain
+                          ? Colors.deepOrange
+                          : (hasLocalCart ? primaryColor : Colors.black87),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    "${table.seatCount} ghế",
+                    style: TextStyle(fontSize: 10, color: Colors.grey[500]),
+                  ),
+                  const SizedBox(height: 4),
+                  _buildTableStatusText(table, localCount, localTotal),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // Nút 3 chấm cài đặt bàn
+        Positioned(
+          top: 2,
+          right: 2,
+          child: ClipOval(
+            child: Material(
+              color: Colors.transparent,
+              child: IconButton(
+                icon: Icon(Icons.more_vert, size: 16, color: Colors.grey[600]),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _showTableActions(
+                    context, table, tableController, foodController),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -418,6 +593,10 @@ class DineInTablePage extends StatelessWidget {
   // Trình đơn tác vụ cho bàn
   void _showTableActions(BuildContext context, FnbTable table,
       FnbTableController controller, FoodItemController foodController) {
+    final isChild = table.parentTableId != null && table.parentTableId!.isNotEmpty;
+    final isMain = table.mergedTableNames != null && table.mergedTableNames!.isNotEmpty;
+    final isOccupied = table.status == 1;
+
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -425,18 +604,42 @@ class DineInTablePage extends StatelessWidget {
             topLeft: Radius.circular(20), topRight: Radius.circular(20)),
       ),
       builder: (context) {
-        final isOccupied = table.status == 1;
-
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  "Tùy chọn cho bàn ${table.name}",
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Text(
+                      "Tùy chọn cho ${table.name}",
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    if (isChild)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          "📌 Bàn phụ - Ghép vào ${table.parentTableName ?? 'bàn chính'}",
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.purple.shade700,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    if (isMain)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          "🔗 Bàn chính (Đang ghép: ${table.mergedTableNames!.join(', ')})",
+                          style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.deepOrange,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const Divider(height: 1),
@@ -483,16 +686,28 @@ class DineInTablePage extends StatelessWidget {
                     _showMoveTableDialog(context, table, controller);
                   },
                 ),
+              ],
+              ListTile(
+                leading: const Icon(Icons.merge_type_rounded,
+                    color: Colors.deepOrange),
+                title: const Text("Ghép bàn (Gộp hóa đơn)"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showMergeTableDialog(context, table, controller);
+                },
+              ),
+              if (isChild || isMain)
                 ListTile(
-                  leading: const Icon(Icons.merge_type_rounded,
-                      color: Colors.orange),
-                  title: const Text("Ghép bàn (Gộp hóa đơn)"),
+                  leading: const Icon(Icons.call_split_rounded,
+                      color: Colors.redAccent),
+                  title: Text(isChild
+                      ? "Tách ${table.name} khỏi ${table.parentTableName ?? 'bàn chính'}"
+                      : "Tách tất cả bàn ghép phụ"),
                   onTap: () {
                     Navigator.pop(context);
-                    _showMergeTableDialog(context, table, controller);
+                    _showUnmergeConfirmationDialog(context, table, controller);
                   },
                 ),
-              ],
               ListTile(
                 leading: const Icon(Icons.close, color: Colors.grey),
                 title: const Text("Đóng"),
@@ -518,7 +733,7 @@ class DineInTablePage extends StatelessWidget {
       builder: (context) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text("Chuyển từ ${sourceTable.name} đến bàn",
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
         content: availableTables.isEmpty
             ? const SizedBox(
                 height: 100,
@@ -539,7 +754,7 @@ class DineInTablePage extends StatelessWidget {
                     return ListTile(
                       leading: const Icon(Icons.table_restaurant,
                           color: Colors.green),
-                      title: Text("Bàn: " + (targetTable.name)),
+                      title: Text("Bàn: ${targetTable.name}"),
                       subtitle: Text(
                           "${targetTable.seatCount} ghế - Trạng thái: Trống"),
                       trailing: const Icon(Icons.arrow_forward_ios, size: 14),
@@ -565,9 +780,10 @@ class DineInTablePage extends StatelessWidget {
   // Dialog chọn bàn để ghép
   void _showMergeTableDialog(BuildContext context, FnbTable sourceTable,
       FnbTableController controller) {
-    // Chỉ ghép vào bàn đang có khách (status == 1)
-    final occupiedTables = controller.tables
-        .where((t) => t.status == 1 && t.id != sourceTable.id)
+    // Hiển thị danh sách các bàn khác (ngoại trừ chính nó và các bàn phụ ghép vào nó)
+    final availableTargetTables = controller.tables
+        .where((t) =>
+            t.id != sourceTable.id && t.parentTableId != sourceTable.id)
         .toList();
 
     showDialog(
@@ -576,11 +792,11 @@ class DineInTablePage extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text("Ghép bàn ${sourceTable.name} vào bàn",
             style: const TextStyle(fontWeight: FontWeight.bold)),
-        content: occupiedTables.isEmpty
+        content: availableTargetTables.isEmpty
             ? const SizedBox(
                 height: 100,
                 child: Center(
-                  child: Text("Không có bàn khác đang hoạt động để ghép.",
+                  child: Text("Không có bàn khác khả dụng để ghép.",
                       style: TextStyle(color: Colors.grey),
                       textAlign: TextAlign.center),
                 ),
@@ -590,19 +806,24 @@ class DineInTablePage extends StatelessWidget {
                 height: 250,
                 child: ListView.builder(
                   shrinkWrap: true,
-                  itemCount: occupiedTables.length,
+                  itemCount: availableTargetTables.length,
                   itemBuilder: (context, index) {
-                    final targetTable = occupiedTables[index];
+                    final targetTable = availableTargetTables[index];
+                    final isTargetOccupied = targetTable.status == 1;
+
                     return ListTile(
-                      leading: const Icon(Icons.table_restaurant,
-                          color: Colors.redAccent),
+                      leading: Icon(Icons.table_restaurant,
+                          color: isTargetOccupied
+                              ? Colors.redAccent
+                              : Colors.green),
                       title: Text(targetTable.name),
-                      subtitle: Text("${targetTable.seatCount} ghế - Có khách"),
+                      subtitle: Text(
+                          "${targetTable.seatCount} ghế - Trạng thái: ${isTargetOccupied ? 'Có khách' : 'Trống'}"),
                       trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-                      onTap: () async {
+                      onTap: () {
                         Navigator.pop(context);
-                        await controller.mergeTable(
-                            sourceTable.id, targetTable.id);
+                        _showConfirmMergeDialog(
+                            context, sourceTable, targetTable, controller);
                       },
                     );
                   },
@@ -612,6 +833,103 @@ class DineInTablePage extends StatelessWidget {
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text("Hủy"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Dialog xác nhận ghép bàn
+  void _showConfirmMergeDialog(
+    BuildContext context,
+    FnbTable sourceTable,
+    FnbTable targetTable,
+    FnbTableController controller,
+  ) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.merge_type_rounded, color: Colors.deepOrange),
+            SizedBox(width: 8),
+            Text("Xác nhận ghép bàn",
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+          ],
+        ),
+        content: Text(
+          "Bạn có muốn ghép ${sourceTable.name} vào ${targetTable.name} không?\n\nĐơn hàng và món đã gọi sẽ tự động gộp chung vào ${targetTable.name}.",
+          style: const TextStyle(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Hủy"),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.deepOrange,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () async {
+              Navigator.pop(context);
+              await controller.mergeTable(sourceTable.id, targetTable.id);
+            },
+            child:
+                const Text("Đồng ý", style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Dialog xác nhận tách bàn
+  void _showUnmergeConfirmationDialog(
+    BuildContext context,
+    FnbTable table,
+    FnbTableController controller,
+  ) {
+    final isChild =
+        table.parentTableId != null && table.parentTableId!.isNotEmpty;
+    final title =
+        isChild ? "Tách bàn ${table.name}" : "Tách tất cả bàn ghép phụ";
+    final content = isChild
+        ? "Bạn có chắc chắn muốn tách ${table.name} khỏi ${table.parentTableName}?\n\nBàn ${table.name} sẽ trở về bàn trống. Toàn bộ hóa đơn hiện tại vẫn thuộc về ${table.parentTableName}."
+        : "Bạn có chắc chắn muốn tách tất cả các bàn phụ (${table.mergedTableNames?.join(', ')}) khỏi ${table.name}?\n\nCác bàn phụ sẽ chuyển về bàn trống.";
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.call_split_rounded, color: Colors.orange),
+            const SizedBox(width: 8),
+            Text(title,
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold, fontSize: 18)),
+          ],
+        ),
+        content: Text(content, style: const TextStyle(fontSize: 14)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Hủy"),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () async {
+              Navigator.pop(context);
+              await controller.unmergeTable(table.id);
+            },
+            child: const Text("Xác nhận tách",
+                style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -761,6 +1079,14 @@ class _BottomSheetContentState extends State<_BottomSheetContent> {
             (orderData['totalAmount'] as num?)?.toDouble() ?? 0.0;
         final items = orderData['items'] as List<dynamic>? ?? [];
 
+        final displayName = (widget.table.mergedTableNames != null &&
+                widget.table.mergedTableNames!.isNotEmpty)
+            ? "${widget.table.name} + ${widget.table.mergedTableNames!.join(' + ')}"
+            : ((widget.table.parentTableName != null &&
+                    widget.table.parentTableName!.isNotEmpty)
+                ? "${widget.table.parentTableName} + ${widget.table.name}"
+                : widget.table.name);
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -799,7 +1125,7 @@ class _BottomSheetContentState extends State<_BottomSheetContent> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          "Bàn ${widget.table.name}",
+                          "Bàn $displayName",
                           style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
@@ -942,9 +1268,19 @@ class _BottomSheetContentState extends State<_BottomSheetContent> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  if (isPayMode)
-                    // Nút xác nhận thanh toán
+                  const SizedBox(height: 12),
+                  if (isPayMode) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        "💡 Thanh toán sẽ giải phóng nhóm bàn ($displayName) về bàn trống.",
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.green.shade800,
+                            fontStyle: FontStyle.italic),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -958,12 +1294,12 @@ class _BottomSheetContentState extends State<_BottomSheetContent> {
                         onPressed: () {
                           Navigator.pop(context); // Đóng Bottom Sheet
                           Get.to(() => FnbPaymentPage(
-                            orderId: widget.table.activeOrderId!,
-                            orderCode: orderCode,
-                            totalAmount: totalAmount,
-                            tableName: widget.table.name,
-                            items: items,
-                          ));
+                                orderId: widget.table.activeOrderId!,
+                                orderCode: orderCode,
+                                totalAmount: totalAmount,
+                                tableName: displayName,
+                                items: items,
+                              ));
                         },
                         child: const Text(
                           "TIẾN HÀNH THANH TOÁN",
@@ -973,7 +1309,8 @@ class _BottomSheetContentState extends State<_BottomSheetContent> {
                               fontSize: 14),
                         ),
                       ),
-                    )
+                    ),
+                  ]
                   else
                     // Nút đóng xem đơn
                     SizedBox(

@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:ezbiz/modules/fnb/menu/controllers/food_item_controller.dart';
+import 'package:ezbiz/modules/fnb/table/controllers/fnb_table_controller.dart';
+import 'package:ezbiz/modules/fnb/table/models/fnb_table_model.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:ezbiz/modules/fnb/checkout/views/order_confirmation_page.dart';
 
@@ -264,12 +266,81 @@ class _DineInCheckoutPageState extends State<DineInCheckoutPage> {
     Get.to(() => const OrderConfirmationPage());
   }
 
+  Widget _buildMergedTableInfoBanner() {
+    if (!Get.isRegistered<FnbTableController>()) {
+      return const SizedBox.shrink();
+    }
+    final tableController = Get.find<FnbTableController>();
+    final selectedTable = controller.selectedTable.value;
+    final matchingTable = tableController.tables.firstWhereOrNull(
+        (t) => t.name == selectedTable || t.name == "Bàn $selectedTable");
+
+    if (matchingTable == null) return const SizedBox.shrink();
+
+    // Trường hợp 1: Bàn phụ ghép vào bàn chính
+    if (matchingTable.parentTableId != null &&
+        matchingTable.parentTableId!.isNotEmpty) {
+      final orderCode = matchingTable.activeOrder?.orderCode;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        color: const Color(0xFFFFF3E0),
+        child: Row(
+          children: [
+            const Icon(Icons.push_pin_rounded,
+                color: Color(0xFFE65100), size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                "📌 Đang gọi món cho ${matchingTable.name} (Ghép chung với ${matchingTable.parentTableName ?? 'bàn chính'}${orderCode != null && orderCode.isNotEmpty ? ' - Đơn hàng #$orderCode' : ''})",
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFFE65100),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Trường hợp 2: Bàn chính có các bàn phụ ghép vào
+    if (matchingTable.mergedTableNames != null &&
+        matchingTable.mergedTableNames!.isNotEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        color: const Color(0xFFF3E8FF),
+        child: Row(
+          children: [
+            Icon(Icons.link_rounded, color: Colors.purple.shade700, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                "🔗 Bàn chính ${matchingTable.name} (Đang ghép cùng: ${matchingTable.mergedTableNames!.join(', ')})",
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.purple.shade900,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
   //  THỰC ĐƠN ĐẶT MÓN THEO BÀN ---
   Widget _buildMenuOrderingScreen(BuildContext context) {
     return Stack(
       children: [
         Column(
           children: [
+            _buildMergedTableInfoBanner(),
             // Bộ lọc danh mục bo viền
             Container(
               color: Colors.white,

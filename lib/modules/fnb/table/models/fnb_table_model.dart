@@ -31,6 +31,9 @@ class FnbTable {
   final int status; // 0: Trống, 1: Có khách, 2: Đặt trước
   final String? activeOrderId;
   final FnbTableActiveOrder? activeOrder;
+  final String? parentTableId;
+  final String? parentTableName;
+  final List<String>? mergedTableNames;
 
   FnbTable({
     required this.id,
@@ -40,6 +43,9 @@ class FnbTable {
     required this.status,
     this.activeOrderId,
     this.activeOrder,
+    this.parentTableId,
+    this.parentTableName,
+    this.mergedTableNames,
   });
 
   factory FnbTable.fromJson(Map<String, dynamic> json) {
@@ -52,6 +58,11 @@ class FnbTable {
       activeOrderId: json['activeOrderId'],
       activeOrder: json['activeOrder'] != null
           ? FnbTableActiveOrder.fromJson(json['activeOrder'])
+          : null,
+      parentTableId: json['parentTableId'],
+      parentTableName: json['parentTableName'],
+      mergedTableNames: json['mergedTableNames'] != null
+          ? List<String>.from(json['mergedTableNames'])
           : null,
     );
   }
