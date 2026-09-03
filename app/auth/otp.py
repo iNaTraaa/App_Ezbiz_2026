@@ -50,7 +50,7 @@ async def send_otp_email(email: str, otp: str):
 async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
     email = data.email.strip().lower()
     
-    # Kiểm tra email tồn tại trong MongoDB trước khi gửi OTP
+    # Kiểm tra email tồn tại trong MongoDB trước khi gửi OTP (flow ĐĂNG KÝ)
     existing_user = await users_collection.find_one({"email": email})
     if existing_user:
         raise HTTPException(status_code=400, detail="Email này đã được đăng ký bởi người khác.")

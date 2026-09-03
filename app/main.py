@@ -3,6 +3,7 @@ import os
 from dotenv import load_dotenv
 import httpx
 from app.auth.otp import router as otp_router
+from app.auth.forgot_password import router as forgot_password_router
 from app.payment.transaction import router as transaction_router
 from app.auth.verify_bank import router as verify_bank_router
 from app.auth.verify_bank import router as get_bank_list_router
@@ -64,6 +65,7 @@ app.include_router(uploads_router, tags=["Dịch vụ Upload"])
 app.include_router(categories_router, tags=["Dịch vụ Danh mục"])
 app.include_router(chat_router, tags=["Lịch sử Chat Trợ lý Thuế AI"])
 app.include_router(otp_router, tags=["Dịch vụ OTP"])
+app.include_router(forgot_password_router, tags=["Quên mật khẩu"])
 app.include_router(transaction_router, tags=["Dịch vụ thông báo"])
 app.include_router(verify_bank_router, tags=["Dịch vụ Ngân hàng"])
 app.include_router(get_bank_list_router, tags=["Dịch vụ Ngân hàng"])
