@@ -371,16 +371,18 @@ async def update_fnb_order_status(
             amount = order_doc.get("totalAmount", 0)
             items = order_doc.get("items", [])
             qty = sum(item.get("quantity", 0) for item in items)
-            background_tasks.add_task(sync_fnb_overall_performance, seller_id, amount, qty)
-            background_tasks.add_task(sync_fnb_overall_performance, seller_id)
+            from app.queue.enqueue import enqueue_job
+            await enqueue_job("sync_fnb_performance_job", seller_id, amount, qty)
+            await enqueue_job("sync_fnb_performance_job", seller_id)
         else:
-            background_tasks.add_task(sync_fnb_overall_performance, seller_id)
+            from app.queue.enqueue import enqueue_job
+            await enqueue_job("sync_fnb_performance_job", seller_id)
 
-    await manager.broadcast_to_seller(seller_id, {
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({
         "type": "fnb_order_updated",
         "orderId": order_id,
         "status": data.status,
-    })
+    }))
 
     doc = await fnb_orders_collection.find_one(query)
     return _serialize(doc)
@@ -389,7 +391,6 @@ async def update_fnb_order_status(
 @router.delete("/{order_id}")
 async def delete_fnb_order(
     order_id: str,
-    background_tasks: BackgroundTasks,
     seller_id: str = Depends(get_seller_id)
 ):
     query = get_id_query(order_id)
@@ -409,13 +410,14 @@ async def delete_fnb_order(
 
     # Giải phóng tất cả bàn liên quan về trống (0) khi đơn hàng bị xóa
     await release_tables_for_order(order_id, seller_id)
-    background_tasks.add_task(sync_fnb_overall_performance, seller_id)
+    from app.queue.enqueue import enqueue_job
+    await enqueue_job("sync_fnb_performance_job", seller_id)
 
-    await manager.broadcast_to_seller(seller_id, {
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({
         "type": "fnb_order_cancelled",
         "orderId": order_id,
         "orderCode": existing.get("orderCode", ""),
         "is_auto": False,
-    })
+    }))
 
     return {"status": "success", "message": "Đã xoá đơn F&B"}

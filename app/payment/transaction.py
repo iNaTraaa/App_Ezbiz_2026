@@ -126,199 +126,12 @@ async def sepay_webhook(
         print(f"Giao dịch ID {transaction_id} đã được xử lý trước đó.")
         return {"success": True}
 
-    # Chỉ xử lý giao dịch tiền vào
-    if payload.transferType != "in":
-        print(f"Bỏ qua giao dịch tiền ra với ID: {transaction_id}")
-        await sepay_transactions_collection.insert_one({
-            "_id": transaction_id,
-            "id": payload.id,
-            "gateway": payload.gateway,
-            "transactionDate": payload.transactionDate,
-            "accountNumber": payload.accountNumber,
-            "subAccount": payload.subAccount,
-            "code": payload.code,
-            "content": payload.content,
-            "transferType": payload.transferType,
-            "description": payload.description,
-            "transferAmount": payload.transferAmount,
-            "accumulated": payload.accumulated,
-            "referenceCode": payload.referenceCode,
-            "processed_at": datetime.now(),
-            "status": "ignored_outflow"
-        })
-        return {"success": True}
+    # Đẩy job xử lý webhook vào ARQ Queue
+    from app.queue.enqueue import enqueue_job
+    payload_dict = payload.dict() if hasattr(payload, "dict") else payload.model_dump()
+    await enqueue_job("process_sepay_webhook_job", payload_dict)
 
-    # Tìm mã đơn hàng từ trường code hoặc trích xuất từ nội dung chuyển khoản
-    order_code = payload.code.strip() if payload.code else None
-    
-    if not order_code:
-        # Tìm mã đơn hàng từ nội dung chuyển khoản 
-        search_text = f"{payload.content} {payload.description or ''}"
-        match = re.search(r"\b(EZ\d{4,16})\b", search_text, re.IGNORECASE)
-        if match:
-            order_code = match.group(1).upper()
-            print(f"Trích xuất được mã đơn hàng từ nội dung: {order_code}")
-
-    if not order_code:
-        print(f"Không thể tìm thấy mã đơn hàng từ giao dịch ID: {transaction_id}")
-        await sepay_transactions_collection.insert_one({
-            "_id": transaction_id,
-            "id": payload.id,
-            "gateway": payload.gateway,
-            "transactionDate": payload.transactionDate,
-            "accountNumber": payload.accountNumber,
-            "subAccount": payload.subAccount,
-            "code": payload.code,
-            "content": payload.content,
-            "transferType": payload.transferType,
-            "description": payload.description,
-            "transferAmount": payload.transferAmount,
-            "accumulated": payload.accumulated,
-            "referenceCode": payload.referenceCode,
-            "processed_at": datetime.now(),
-            "status": "failed_no_order_code"
-        })
-        return {"success": True}
-
-    # Truy vấn đơn hàng trong MongoDB (cả grocery + F&B)
-    order_doc, collection_name = await find_order_by_code(order_code)
-
-    if not order_doc or not collection_name:
-        print(f"Không tìm thấy đơn hàng tương ứng với mã đơn: {order_code}")
-        await sepay_transactions_collection.insert_one({
-            "_id": transaction_id,
-            "id": payload.id,
-            "gateway": payload.gateway,
-            "transactionDate": payload.transactionDate,
-            "accountNumber": payload.accountNumber,
-            "subAccount": payload.subAccount,
-            "code": payload.code,
-            "content": payload.content,
-            "transferType": payload.transferType,
-            "description": payload.description,
-            "transferAmount": payload.transferAmount,
-            "accumulated": payload.accumulated,
-            "referenceCode": payload.referenceCode,
-            "processed_at": datetime.now(),
-            "status": "failed_order_not_found",
-            "order_code": order_code
-        })
-        return {"success": True}
-
-    current_status = order_doc.get("status")
-
-    if current_status == "completed":
-        print(f"Đơn hàng {order_code} đã hoàn thành trước đó.")
-        await sepay_transactions_collection.insert_one({
-            "_id": transaction_id,
-            "id": payload.id,
-            "gateway": payload.gateway,
-            "transactionDate": payload.transactionDate,
-            "accountNumber": payload.accountNumber,
-            "subAccount": payload.subAccount,
-            "code": payload.code,
-            "content": payload.content,
-            "transferType": payload.transferType,
-            "description": payload.description,
-            "transferAmount": payload.transferAmount,
-            "accumulated": payload.accumulated,
-            "referenceCode": payload.referenceCode,
-            "processed_at": datetime.now(),
-            "status": "order_already_completed",
-            "order_id": str(order_doc["_id"]),
-            "order_code": order_code,
-            "business_type": collection_name
-        })
-        return {"success": True}
-
-    # Ghi log giao dịch đã xử lý (idempotency) vào sepay_transactions trước khi update
-    # để tránh 2 request song song cùng update trạng thái.
-    # Lưu ý: nếu lỗi xảy ra ngay sau bước này, giao dịch sẽ bị đánh dấu đã xử lý nhưng
-    # đơn chưa update → webhook lần sau sẽ bỏ qua. Tuy nhiên front-end confirm-payment
-    # vẫn có thể bổ sung. Đây là trade-off an toàn hơn so với double-update.
-    # (Logic cũ idem dùng cách tương tự → giữ nguyên.)
-
-    # Cập nhật trạng thái đơn hàng sang completed
-    payment_details = {
-        "transaction_id": payload.id,
-        "gateway": payload.gateway,
-        "accountNumber": payload.accountNumber,
-        "transferAmount": payload.transferAmount,
-        "referenceCode": payload.referenceCode,
-        "transactionDate": payload.transactionDate,
-    }
-
-    target_collection = fnb_orders_collection if collection_name == "fnb_orders" else orders_collection
-    seller_id = order_doc.get("sellerId")
-
-    try:
-        update_set = {
-            "status": "completed",
-            "confirmed_at": datetime.now(),
-            "payment_method": "SePay Webhook",
-            "payment_details": payment_details,
-        }
-        await target_collection.update_one(
-            {"_id": order_doc["_id"]},
-            {"$set": update_set}
-        )
-        print(f"Cập nhật trạng thái thành công cho đơn {collection_name}: {order_code}")
-
-        # Nếu là đơn F&B, giải phóng toàn bộ nhóm bàn tương ứng
-        if collection_name == "fnb_orders":
-            try:
-                await release_tables_for_order(str(order_doc["_id"]), seller_id, order_doc=order_doc)
-                print(f"Đã tự động giải phóng nhóm bàn cho đơn F&B: {order_code}")
-            except Exception as table_err:
-                print(f"Lỗi khi giải phóng bàn trong webhook: {table_err}")
-
-        # Lưu lịch sử giao dịch webhook thành công
-        await sepay_transactions_collection.insert_one({
-            "_id": transaction_id,
-            "id": payload.id,
-            "gateway": payload.gateway,
-            "transactionDate": payload.transactionDate,
-            "accountNumber": payload.accountNumber,
-            "subAccount": payload.subAccount,
-            "code": payload.code,
-            "content": payload.content,
-            "transferType": payload.transferType,
-            "description": payload.description,
-            "transferAmount": payload.transferAmount,
-            "accumulated": payload.accumulated,
-            "referenceCode": payload.referenceCode,
-            "processed_at": datetime.now(),
-            "status": "success",
-            "order_id": str(order_doc["_id"]),
-            "order_code": order_code,
-            "business_type": collection_name,
-        })
-
-        # Tự động đồng bộ hiệu suất cửa hàng / F&B
-        amount = order_doc.get("totalAmount", 0)
-        items = order_doc.get("items", [])
-        qty = sum(item.get("quantity", 0) for item in items)
-        if collection_name == "orders":
-            background_tasks.add_task(sync_shop_overall_performance, seller_id, amount, qty)
-            background_tasks.add_task(sync_shop_overall_performance, seller_id)
-        elif collection_name == "fnb_orders":
-            background_tasks.add_task(sync_fnb_overall_performance, seller_id, amount, qty)
-            background_tasks.add_task(sync_fnb_overall_performance, seller_id)
-
-        # Phát sóng cập nhật đơn hàng thành công qua WebSocket
-        ws_type = "order_completed" if collection_name == "orders" else "fnb_order_completed"
-        await manager.broadcast_to_seller(seller_id, {
-            "type": ws_type,
-            "orderId": str(order_doc["_id"]),
-            "orderCode": order_code,
-            "status": "completed",
-        })
-
-        return {"success": True}
-
-    except Exception as e:
-        print(f"Lỗi khi cập nhật MongoDB: {str(e)}")
-        raise HTTPException(status_code=500, detail="Lỗi máy chủ khi cập nhật dữ liệu thanh toán")
+    return {"success": True}
 
 @router.get("/generate-qr/{order_id}")
 async def generate_qr(order_id: str):
@@ -438,12 +251,13 @@ async def confirm_payment_from_app(
             except Exception as table_err:
                 print(f"Lỗi khi giải phóng bàn ăn trong confirm-payment: {table_err}")
 
-            # Đồng bộ hiệu suất F&B
+            # Đồng bộ hiệu suất F&B qua ARQ Queue
             amount = order.get("totalAmount", 0)
             items = order.get("items", [])
             qty = sum(item.get("quantity", 0) for item in items)
-            background_tasks.add_task(sync_fnb_overall_performance, clean_seller, amount, qty)
-            background_tasks.add_task(sync_fnb_overall_performance, clean_seller)
+            from app.queue.enqueue import enqueue_job
+            await enqueue_job("sync_fnb_performance_job", clean_seller, amount, qty)
+            await enqueue_job("sync_fnb_performance_job", clean_seller)
         else:
             try:
                 await redis_client.delete(f"orders:{clean_seller}")
@@ -456,21 +270,23 @@ async def confirm_payment_from_app(
             items = order.get("items", [])
             qty = sum(item.get("quantity", 0) for item in items)
             print(f"[Confirm Payment] Goi sync_shop_overall_performance cho seller: {clean_seller}")
-            background_tasks.add_task(sync_shop_overall_performance, clean_seller, amount, qty)
-            background_tasks.add_task(sync_shop_overall_performance, clean_seller)
+            from app.queue.enqueue import enqueue_job
+            await enqueue_job("sync_shop_performance_job", clean_seller, amount, qty)
+            await enqueue_job("sync_shop_performance_job", clean_seller)
         
-        # Phát sóng cập nhật đơn hàng thành công qua WebSocket
+        # Phát sóng cập nhật đơn hàng thành công qua WebSocket Redis Pub/Sub
+        import json
         ws_type = "order_completed" if collection_name == "orders" else "fnb_order_completed"
-        await manager.broadcast_to_seller(clean_seller, {
+        await redis_client.publish(f"ws_events:{clean_seller}", json.dumps({
             "type": ws_type,
             "orderId": str(order["_id"]),
             "orderCode": clean_code,
             "status": "completed"
-        })
+        }))
 
         # Nếu là F&B, phát sóng cập nhật sơ đồ bàn
         if collection_name == "fnb_orders":
-            await manager.broadcast_to_seller(clean_seller, {"type": "fnb_tables_updated"})
+            await redis_client.publish(f"ws_events:{clean_seller}", json.dumps({"type": "fnb_tables_updated"}))
         
         return {
             "status": "success", 

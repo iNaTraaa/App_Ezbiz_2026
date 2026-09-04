@@ -66,8 +66,9 @@ async def request_otp(data: EmailSchema, background_tasks: BackgroundTasks):
     await redis_client.set(f"otp:{email}", otp, ex=300)
    # print(f"Redis: Đã lưu OTP xác thực cho email {email} (TTL: 300s)")
 
-    # Gửi mail
-    background_tasks.add_task(send_otp_email, email, otp)
+    # Gửi mail qua ARQ Queue
+    from app.queue.enqueue import enqueue_job
+    await enqueue_job("send_otp_email_job", email, otp)
 
     return {"message": "OTP đã được gửi!"}
 

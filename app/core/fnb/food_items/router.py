@@ -318,7 +318,8 @@ async def update_food_item(
                 {"$set": {"items.$.foodItemName": name_clean}}
             )
             await invalidate_fnb_analysis_cache(seller_id)
-            background_tasks.add_task(sync_fnb_overall_performance, seller_id)
+            from app.queue.enqueue import enqueue_job
+            await enqueue_job("sync_fnb_performance_job", seller_id)
 
     # Cập nhật xong thì xoá cache để danh sách phản ánh dữ liệu mới
     await invalidate_fnb_food_items_cache(seller_id)

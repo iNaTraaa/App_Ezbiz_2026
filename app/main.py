@@ -95,6 +95,10 @@ async def check_credit_on_startup():
     from app.core.orders.router import auto_cancel_expired_orders
     asyncio.create_task(auto_cancel_expired_orders())
 
+    # Khởi chạy Redis Pub/Sub Subscriber Bridge cho WebSocket
+    from app.core.ws_bridge import redis_ws_bridge
+    asyncio.create_task(redis_ws_bridge())
+
     # Khởi chạy Background Task tự động hủy fnb_orders quá hạn
     # from app.core.fnb.background import auto_cancel_expired_fnb_orders
     # asyncio.create_task(auto_cancel_expired_fnb_orders())
@@ -122,6 +126,12 @@ async def check_credit_on_startup():
                 print(f"Chi tiết lỗi: {res.text}") 
         except Exception as e:
             print(f"Lỗi kết nối API: {str(e)}")
+
+
+@app.on_event("shutdown")
+async def on_shutdown_event():
+    from app.queue.enqueue import close_arq_pool
+    await close_arq_pool()
 
 
 @app.get("/")

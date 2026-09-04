@@ -60,7 +60,8 @@ async def request_reset_otp(data: ForgotEmailSchema, background_tasks: Backgroun
     await redis_client.set(f"reset_otp:{email}", otp, ex=300)
     # print(f"Redis: Đã lưu Reset OTP cho email {email} (TTL: 300s)")
 
-    background_tasks.add_task(send_reset_otp_email, email, otp)
+    from app.queue.enqueue import enqueue_job
+    await enqueue_job("send_reset_otp_email_job", email, otp)
 
     return {"message": "OTP đặt lại mật khẩu đã được gửi!"}
 
