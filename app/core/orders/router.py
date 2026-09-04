@@ -153,7 +153,7 @@ async def update_order_status(order_id: str, data: OrderStatusUpdate, seller_id:
     return {"status": "success"}
 
 @router.delete("/{order_id}")
-async def delete_order(order_id: str, background_tasks: BackgroundTasks, seller_id: str = Depends(get_seller_id)):
+async def delete_order(order_id: str, seller_id: str = Depends(get_seller_id)):
     query = get_id_query(order_id)
     query["sellerId"] = seller_id
     result = await orders_collection.delete_one(query)
@@ -162,15 +162,16 @@ async def delete_order(order_id: str, background_tasks: BackgroundTasks, seller_
         
     await invalidate_orders_cache(seller_id)
     
-    # Đồng bộ hiệu suất cửa hàng trong background
-    from app.analysis.sync_shop_performance import sync_shop_overall_performance
-    background_tasks.add_task(sync_shop_overall_performance, seller_id)
+    # Đồng bộ hiệu suất cửa hàng qua ARQ Queue
+    from app.queue.enqueue import enqueue_job
+    await enqueue_job("sync_shop_performance_job", seller_id)
     
-    # Gửi tin nhắn qua WebSocket
-    await manager.broadcast_to_seller(seller_id, {
+    # Gửi tin nhắn qua WebSocket Redis Pub/Sub
+    import json
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({
         "type": "order_deleted",
         "orderId": order_id
-    })
+    }))
     return {"status": "success"}
 
 @router.get("/{order_id}", response_model=OrderSchema)

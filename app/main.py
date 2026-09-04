@@ -1,5 +1,6 @@
 from fastapi import FastAPI, APIRouter
 import os
+import asyncio
 from dotenv import load_dotenv
 import httpx
 from app.auth.otp import router as otp_router
@@ -89,11 +90,6 @@ app.include_router(sync_fnb_performance_router, tags=["F&B - Báo cáo phân tí
 async def check_credit_on_startup():
     # Kiểm tra kết nối MongoDB và Redis
     await check_database_connections()
-
-    # Khởi chạy Background Task tự động hủy đơn quá hạn
-    import asyncio
-    from app.core.orders.router import auto_cancel_expired_orders
-    asyncio.create_task(auto_cancel_expired_orders())
 
     # Khởi chạy Redis Pub/Sub Subscriber Bridge cho WebSocket
     from app.core.ws_bridge import redis_ws_bridge

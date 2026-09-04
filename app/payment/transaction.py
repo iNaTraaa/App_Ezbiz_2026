@@ -284,10 +284,6 @@ async def confirm_payment_from_app(
             "status": "completed"
         }))
 
-        # Nếu là F&B, phát sóng cập nhật sơ đồ bàn
-        if collection_name == "fnb_orders":
-            await redis_client.publish(f"ws_events:{clean_seller}", json.dumps({"type": "fnb_tables_updated"}))
-        
         return {
             "status": "success", 
             "message": f"Đơn hàng {clean_code} đã được xác nhận thành công."

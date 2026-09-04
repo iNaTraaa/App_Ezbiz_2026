@@ -186,7 +186,7 @@ async def release_tables_for_order(order_id: str, seller_id: str, order_doc: Opt
             }}
         )
     await invalidate_fnb_tables_cache(seller_id)
-    await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
 
 
 # Endpoint tạo đơn F&B mới
@@ -272,13 +272,13 @@ async def create_fnb_order(data: FnbOrderCreateSchema, seller_id: str = Depends(
         # Tải lại doc đã cập nhật để trả về
         updated_order = await fnb_orders_collection.find_one({"_id": existing_order["_id"]})
         
-        # Bắn socket thông báo cập nhật
-        await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
-        await manager.broadcast_to_seller(seller_id, {
+        # Bắn socket thông báo cập nhật qua Redis Pub/Sub
+        await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
+        await redis_client.publish(f"ws_events:{seller_id}", json.dumps({
             "type": "fnb_order_updated",
             "orderId": str(existing_order["_id"]),
             "status": existing_order["status"]
-        })
+        }))
 
         return _serialize(updated_order)
 
@@ -325,12 +325,12 @@ async def create_fnb_order(data: FnbOrderCreateSchema, seller_id: str = Depends(
             )
             await invalidate_fnb_tables_cache(seller_id)
 
-        await manager.broadcast_to_seller(seller_id, {
+        await redis_client.publish(f"ws_events:{seller_id}", json.dumps({
             "type": "new_fnb_order",
             "orderId": str(result.inserted_id),
             "orderCode": order_code,
-        })
-        await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+        }))
+        await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
 
         return _serialize(doc)
 

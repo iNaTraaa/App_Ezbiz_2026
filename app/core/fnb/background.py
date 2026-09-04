@@ -40,13 +40,15 @@ async def auto_cancel_expired_fnb_orders():
 
                 if update_result.modified_count > 0:
                     await invalidate_fnb_orders_cache(seller_id)
-                    await manager.broadcast_to_seller(seller_id, {
+                    import json
+                    from app.core.database import redis_client
+                    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({
                         "type": "fnb_order_cancelled",
                         "orderId": str(order_id),
                         "orderCode": order_code,
                         "status": "cancelled",
                         "is_auto": True,
-                    })
+                    }))
                     print(f"Background Task: Huỷ thành công fnb_order {order_code}.")
 
         except Exception as e:

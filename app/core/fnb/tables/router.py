@@ -168,7 +168,7 @@ async def create_fnb_table(data: FnbTableCreate, seller_id: str = Depends(get_se
     doc["_id"] = result.inserted_id
 
     await invalidate_fnb_tables_cache(seller_id)
-    await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
 
     return _serialize(doc)
 
@@ -197,7 +197,7 @@ async def update_fnb_table(table_id: str, data: FnbTableUpdate, seller_id: str =
         raise HTTPException(status_code=404, detail="Không tìm thấy bàn để cập nhật")
 
     await invalidate_fnb_tables_cache(seller_id)
-    await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
 
     doc = await fnb_tables_collection.find_one(query)
     return _serialize(doc)
@@ -217,7 +217,7 @@ async def delete_fnb_table(table_id: str, seller_id: str = Depends(get_seller_id
 
     await fnb_tables_collection.delete_one(query)
     await invalidate_fnb_tables_cache(seller_id)
-    await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
 
     return {"status": "success", "message": "Đã xóa bàn phục vụ"}
 
@@ -308,7 +308,7 @@ async def move_fnb_table(source_table_id: str, request: MoveTableRequest, seller
     except:
         pass
 
-    await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
 
     # Trả về thông tin bàn đích sau khi chuyển thành công
     updated_target = await fnb_tables_collection.find_one(query_tgt)
@@ -449,7 +449,7 @@ async def merge_fnb_table(source_table_id: str, request: MergeTableRequest, sell
     except:
         pass
 
-    await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
 
     return {"status": "success", "message": f"Đã ghép {source_table['name']} vào {target_table['name']}", "targetTable": target_table["name"]}
 
@@ -494,7 +494,7 @@ async def unmerge_fnb_table(table_id: str, seller_id: str = Depends(get_seller_i
             )
 
     await invalidate_fnb_tables_cache(seller_id)
-    await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
 
     return {"status": "success", "message": "Đã tách ghép bàn thành công"}
 
@@ -568,6 +568,6 @@ async def release_fnb_table(
     except:
         pass
 
-    await manager.broadcast_to_seller(seller_id, {"type": "fnb_tables_updated"})
+    await redis_client.publish(f"ws_events:{seller_id}", json.dumps({"type": "fnb_tables_updated"}))
 
     return {"status": "success", "message": f"Đã giải phóng bàn {table['name']} về trạng thái bàn trống"}
