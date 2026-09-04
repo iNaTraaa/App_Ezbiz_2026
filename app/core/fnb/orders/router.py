@@ -371,7 +371,7 @@ async def update_fnb_order_status(
             amount = order_doc.get("totalAmount", 0)
             items = order_doc.get("items", [])
             qty = sum(item.get("quantity", 0) for item in items)
-            await sync_fnb_overall_performance(seller_id, amount, qty)
+            background_tasks.add_task(sync_fnb_overall_performance, seller_id, amount, qty)
             background_tasks.add_task(sync_fnb_overall_performance, seller_id)
         else:
             background_tasks.add_task(sync_fnb_overall_performance, seller_id)

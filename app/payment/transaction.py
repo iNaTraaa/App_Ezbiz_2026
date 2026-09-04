@@ -299,10 +299,10 @@ async def sepay_webhook(
         items = order_doc.get("items", [])
         qty = sum(item.get("quantity", 0) for item in items)
         if collection_name == "orders":
-            await sync_shop_overall_performance(seller_id, amount, qty)
+            background_tasks.add_task(sync_shop_overall_performance, seller_id, amount, qty)
             background_tasks.add_task(sync_shop_overall_performance, seller_id)
         elif collection_name == "fnb_orders":
-            await sync_fnb_overall_performance(seller_id, amount, qty)
+            background_tasks.add_task(sync_fnb_overall_performance, seller_id, amount, qty)
             background_tasks.add_task(sync_fnb_overall_performance, seller_id)
 
         # Phát sóng cập nhật đơn hàng thành công qua WebSocket
@@ -442,8 +442,7 @@ async def confirm_payment_from_app(
             amount = order.get("totalAmount", 0)
             items = order.get("items", [])
             qty = sum(item.get("quantity", 0) for item in items)
-            await sync_fnb_overall_performance(clean_seller, amount, qty)
-            print("[Confirm Payment] Hoan thanh sync_fnb_overall_performance")
+            background_tasks.add_task(sync_fnb_overall_performance, clean_seller, amount, qty)
             background_tasks.add_task(sync_fnb_overall_performance, clean_seller)
         else:
             try:
@@ -457,7 +456,7 @@ async def confirm_payment_from_app(
             items = order.get("items", [])
             qty = sum(item.get("quantity", 0) for item in items)
             print(f"[Confirm Payment] Goi sync_shop_overall_performance cho seller: {clean_seller}")
-            await sync_shop_overall_performance(clean_seller, amount, qty)
+            background_tasks.add_task(sync_shop_overall_performance, clean_seller, amount, qty)
             background_tasks.add_task(sync_shop_overall_performance, clean_seller)
         
         # Phát sóng cập nhật đơn hàng thành công qua WebSocket

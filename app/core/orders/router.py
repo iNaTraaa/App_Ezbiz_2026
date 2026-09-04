@@ -108,7 +108,7 @@ async def create_order(
         amount = doc_data.get("totalAmount", 0)
         items = doc_data.get("items", [])
         qty = sum(item.get("quantity", 0) for item in items)
-        await sync_shop_overall_performance(seller_id, amount, qty)
+        background_tasks.add_task(sync_shop_overall_performance, seller_id, amount, qty)
         background_tasks.add_task(sync_shop_overall_performance, seller_id)
     
     await manager.broadcast_to_seller(seller_id, {
@@ -138,7 +138,7 @@ async def update_order_status(order_id: str, data: OrderStatusUpdate, background
         amount = order_doc.get("totalAmount", 0)
         items = order_doc.get("items", [])
         qty = sum(item.get("quantity", 0) for item in items)
-        await sync_shop_overall_performance(seller_id, amount, qty)
+        background_tasks.add_task(sync_shop_overall_performance, seller_id, amount, qty)
         background_tasks.add_task(sync_shop_overall_performance, seller_id)
     else:
         background_tasks.add_task(sync_shop_overall_performance, seller_id)
