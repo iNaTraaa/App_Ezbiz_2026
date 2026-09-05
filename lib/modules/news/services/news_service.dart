@@ -5,7 +5,7 @@ import 'dart:io';
 import 'dart:convert';
 
 class NewsService {
-  // 1. Định nghĩa danh sách các nguồn tin và nhãn hiển thị
+  // Định nghĩa danh sách các nguồn tin và nhãn hiển thị
   final List<Map<String, String>> rssSources = [
     {
       'name': 'Kinh doanh',
@@ -28,7 +28,7 @@ class NewsService {
   Future<List<NewsModel>> fetchTaxNews() async {
     List<NewsModel> allNews = [];
 
-    // 2. Tạo danh sách các tác vụ chạy song song (để tải nhanh hơn)
+    // Tạo danh sách các tác vụ chạy song song (để tải nhanh hơn)
     List<Future<List<NewsModel>>> futures = rssSources.map((source) {
       return _fetchNewsFromUrl(source['url']!, source['name']!);
     }).toList();
@@ -48,7 +48,7 @@ class NewsService {
     return allNews;
   }
 
-  // 3. Hàm xử lý riêng cho từng Link RSS
+  // Hàm xử lý riêng cho từng Link RSS
   Future<List<NewsModel>> _fetchNewsFromUrl(String url, String sourceName) async {
     try {
       final response = await http.get(Uri.parse(url));

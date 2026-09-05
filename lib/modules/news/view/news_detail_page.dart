@@ -74,7 +74,7 @@ class _NewsDetailPageState extends State<NewsDetailPage> {
           // Hiển thị vòng xoay khi đang tải
           if (isLoading)
             const Center(
-              child: CircularProgressIndicator(color: Colors.orange),
+              child: CircularProgressIndicator(color: Colors.blueAccent),
             ),
         ],
       ),
