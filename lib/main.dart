@@ -1,4 +1,5 @@
 import 'package:ezbiz/core/widgets/notify_payment_service.dart';
+import 'package:ezbiz/core/services/network_controller.dart';
 import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/home/views/splash_screen.dart';
@@ -28,6 +29,8 @@ Future<void> main() async {
       permanent: true); // Permanent: true để GetX không tự ý xóa Controller
   Get.put(PaymentQueueController(),
       permanent: true); // Khởi tạo controller hàng đợi thanh toán dưới nền
+  Get.put(NetworkController(),
+      permanent: true); // Khởi tạo controller theo dõi kết nối mạng toàn cục
   Future.delayed(const Duration(milliseconds: 1500), () {
     NotificationService.checkAndInitNotification(requestIfNotGranted: false);
   });

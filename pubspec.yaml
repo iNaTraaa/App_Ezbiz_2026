@@ -67,6 +67,8 @@ dependencies:
   get: ^4.7.3
   dio: ^5.4.0
   speech_to_text: ^7.3.0
+  connectivity_plus: ^6.1.0
+  app_settings: ^5.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -93,6 +95,7 @@ flutter:
     - lib/assets/images/logo_eb.png
     - lib/assets/images/logo_momo.png
     - lib/assets/images/gg-logo.png
+    - lib/assets/images/no_internet_connection.svg
     - lib/assets/sounds/beep.mp3
     - lib/assets/sounds/success.mp3
     - .env
