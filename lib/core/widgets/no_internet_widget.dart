@@ -15,7 +15,7 @@ class NoInternetWidget extends StatelessWidget {
     this.onRetry,
     this.title = 'Không có kết nối Internet',
     this.description =
-        'Vui lòng kiểm tra lại đường truyền Wi-Fi hoặc dữ liệu di động (3G/4G/5G) trên thiết bị của bạn.',
+        'Vui lòng kiểm tra lại đường truyền Wi-Fi hoặc dữ liệu di động trên thiết bị của bạn.',
     this.svgPath = 'lib/assets/images/no_internet_connection.svg',
     this.imageHeight = 200,
   });

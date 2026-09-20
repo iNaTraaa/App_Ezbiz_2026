@@ -71,17 +71,26 @@ class Header extends StatelessWidget {
                             style: TextStyle(fontSize: 14, color: Colors.grey),
                           ),
                           Obx(
-                            () => Text(
-                              authController.currentUser.value?.fullName ?? "",
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.black,
-                              ),
-                              // Dùng ellipsis nếu tên quá dài vượt quá màn hình
-                              overflow: TextOverflow.visible,
-                              softWrap: false,
-                            ),
+                            () {
+                              final user = authController.currentUser.value;
+                              final String name = (user?.fullName != null &&
+                                      user!.fullName!.trim().isNotEmpty)
+                                  ? user.fullName!
+                                  : (user?.email != null &&
+                                          user!.email!.trim().isNotEmpty
+                                      ? user.email!.split('@')[0]
+                                      : "Hộ kinh doanh");
+                              return Text(
+                                name,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.black,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                softWrap: false,
+                              );
+                            },
                           ),
                         ],
                       ),

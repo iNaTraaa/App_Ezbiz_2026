@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:ezbiz/modules/home/views/main_page.dart';
 import 'package:get/get.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
@@ -7,6 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class AuthController extends GetxController {
   final AuthService _authService = AuthService();
+
+  // Key lưu bộ nhớ đệm thông tin người dùng cục bộ
+  static const String _userCacheKey = 'cached_user_profile';
 
   // Biến theo dõi trạng thái đang tải
   var isLoading = false.obs;
@@ -24,19 +28,38 @@ class AuthController extends GetxController {
     checkLoginStatus();
   }
 
-  // Kiểm tra trạng thái đăng nhập qua Token lưu trong máy
+  // Kiểm tra trạng thái đăng nhập qua Token lưu trong máy và đọc/ghi cache
   Future<void> checkLoginStatus() async {
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
       isGoogleLogin.value = prefs.getBool('is_google_login') ?? false;
 
+      // 1. Đọc ngay dữ liệu từ bộ nhớ đệm SharedPreferences để hiển thị tức thì (kể cả offline)
+      _loadCachedProfile(prefs);
+
+      // 2. Cập nhật thông tin mới nhất từ máy chủ nếu có kết nối mạng
       final profile = await _authService.getProfile();
       if (profile != null) {
         currentUser.value = profile;
-      } else {
-        currentUser.value = null;
+        await prefs.setString(_userCacheKey, jsonEncode(profile.toJson()));
       }
     } catch (e) {
+      print("Không thể tải profile online (có thể do mất mạng): $e");
+    }
+  }
+
+  // Khôi phục profile từ shared preferences 
+  void _loadCachedProfile(SharedPreferences prefs) {
+    String? cachedJson = prefs.getString(_userCacheKey);
+    if (cachedJson != null && cachedJson.isNotEmpty) {
+      try {
+        final Map<String, dynamic> userMap = jsonDecode(cachedJson);
+        currentUser.value = UserModel.fromJson(userMap);
+      } catch (e) {
+        print("Lỗi load cached user profile: $e");
+        currentUser.value = null;
+      }
+    } else {
       currentUser.value = null;
     }
   }
@@ -96,6 +119,8 @@ class AuthController extends GetxController {
   // Xử lý đăng xuất
   Future<void> logout() async {
     await _authService.signOut();
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_userCacheKey);
     currentUser.value = null;
     Get.offAll(() => const LoginPage());
   }
@@ -112,6 +137,12 @@ class AuthController extends GetxController {
       return false;
     } catch (e) {
       print("Lỗi khi đổi mô hình kinh doanh: $e");
+      if (currentUser.value != null) {
+        currentUser.value!.businessType = type;
+        currentUser.refresh();
+        SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_userCacheKey, jsonEncode(currentUser.value!.toJson()));
+      }
       return false;
     } finally {
       isLoading.value = false;

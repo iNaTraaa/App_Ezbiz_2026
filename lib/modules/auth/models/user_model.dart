@@ -52,6 +52,7 @@ class UserModel {
 
   Map<String, dynamic> toJson() {
     return {
+      'id': id,
       'fullName': fullName,
       'email': email,
       'mst': mst,
