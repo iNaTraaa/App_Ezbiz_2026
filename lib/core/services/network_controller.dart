@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:app_settings/app_settings.dart';
+import 'package:ezbiz/core/views/no_internet_page.dart';
 
 class NetworkController extends GetxController {
   final Connectivity _connectivity = Connectivity();
@@ -10,6 +11,7 @@ class NetworkController extends GetxController {
 
   final RxBool isOffline = false.obs;
   bool _isFirstCheck = true;
+  bool isSplashFinished = false;
 
   @override
   void onInit() {
@@ -17,6 +19,26 @@ class NetworkController extends GetxController {
     _initConnectivity();
     _connectivitySubscription =
         _connectivity.onConnectivityChanged.listen(_updateConnectionStatus);
+  }
+
+  // Kích hoạt hiển thị thông báo sau khi SplashScreen kết thúc
+  void enableAfterSplash() {
+    isSplashFinished = true;
+    if (isOffline.value) {
+      _showOfflineSnackbar();
+    }
+  }
+
+  void checkAndRun(VoidCallback action, {String? pageTitle}) {
+    if (isOffline.value) {
+      Get.to(() => NoInternetPage(title: pageTitle ?? 'Mất kết nối Internet'));
+    } else {
+      action();
+    }
+  }
+
+  Future<void> checkNetworkManual() async {
+    await _initConnectivity();
   }
 
   Future<void> _initConnectivity() async {
@@ -46,6 +68,7 @@ class NetworkController extends GetxController {
     } else {
       if (isOffline.value) {
         isOffline.value = false;
+        _closeOfflineSnackbar();
         _showOnlineSnackbar();
       }
       _isFirstCheck = false;
@@ -53,10 +76,9 @@ class NetworkController extends GetxController {
   }
 
   void _showOfflineSnackbar() {
-    // Đóng snackbar cũ nếu đang mở
-    if (Get.isSnackbarOpen) {
-      Get.closeCurrentSnackbar();
-    }
+    if (!isSplashFinished) return; // Không hiển thị khi đang ở SplashScreen
+
+    _closeOfflineSnackbar();
 
     Get.rawSnackbar(
       snackPosition: SnackPosition.BOTTOM,
@@ -81,7 +103,6 @@ class NetworkController extends GetxController {
             ),
           ),
           const SizedBox(width: 12),
-          // Nội dung thông báo
           const Expanded(
             child: Text(
               'Mất kết nối internet',
@@ -99,7 +120,7 @@ class NetworkController extends GetxController {
             margin: const EdgeInsets.symmetric(horizontal: 10),
           ),
           InkWell(
-            onTap: _openNetworkSettings,
+            onTap: openNetworkSettings,
             borderRadius: BorderRadius.circular(6),
             child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -118,10 +139,16 @@ class NetworkController extends GetxController {
     );
   }
 
-  void _showOnlineSnackbar() {
+  void _closeOfflineSnackbar() {
     if (Get.isSnackbarOpen) {
       Get.closeCurrentSnackbar();
     }
+  }
+
+  void _showOnlineSnackbar() {
+    if (!isSplashFinished) return; 
+
+    _closeOfflineSnackbar();
 
     Get.rawSnackbar(
       snackPosition: SnackPosition.BOTTOM,
@@ -153,7 +180,7 @@ class NetworkController extends GetxController {
     );
   }
 
-  Future<void> _openNetworkSettings() async {
+  Future<void> openNetworkSettings() async {
     try {
       await AppSettings.openAppSettings(type: AppSettingsType.wifi);
     } catch (e) {
@@ -171,4 +198,3 @@ class NetworkController extends GetxController {
     super.onClose();
   }
 }
-

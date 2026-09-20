@@ -1,4 +1,6 @@
 import 'package:ezbiz/core/widgets/body_main_page.dart';
+import 'package:ezbiz/core/services/network_controller.dart';
+import 'package:ezbiz/core/views/no_internet_page.dart';
 import 'package:ezbiz/core/widgets/fab_bottom_nav_bar.dart';
 import 'package:ezbiz/core/widgets/header.dart';
 import 'package:ezbiz/modules/analysis/views/analytics_main_page.dart';
@@ -58,11 +60,30 @@ class _MainPageState extends State<MainPage> {
     const ProfilePage(),
   ];
 
+  // Hàm chuyển tab có kiểm tra mạng (bỏ qua Trang chủ - index 0)
+  void _selectTab(int index) {
+    final networkController = Get.find<NetworkController>();
+    if (index != 0 && networkController.isOffline.value) {
+      final String pageTitle =
+          _title[index].isEmpty ? 'Trang chủ' : _title[index];
+      Get.to(() => NoInternetPage(
+            title: pageTitle,
+            onSuccessRetry: () {
+              setState(() {
+                _currentIndex = index;
+              });
+            },
+          ));
+      return;
+    }
+    setState(() {
+      _currentIndex = index;
+    });
+  }
+
   // Hàm chuyển tab => AI
   void _goToChatAI() {
-    setState(() {
-      _currentIndex = 2;
-    });
+    _selectTab(2);
   }
 
   @override
@@ -93,9 +114,7 @@ class _MainPageState extends State<MainPage> {
               showGreeting:
                   _currentIndex == 0, // Chỉ hiện lời chào khi ở Tab đầu tiên
               onAvatarTap: () {
-                setState(() {
-                  _currentIndex = 4; // Tab 4 là Profile
-                });
+                _selectTab(4); // Tab 4 là Profile
               },
             ),
 
@@ -123,9 +142,7 @@ class _MainPageState extends State<MainPage> {
             if (index >= 2) {
               actualIndex = index + 1; // Dịch index để bỏ qua vị trí FAB
             }
-            setState(() {
-              _currentIndex = actualIndex;
-            });
+            _selectTab(actualIndex);
           },
         ),
       );

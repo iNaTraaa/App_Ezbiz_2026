@@ -1,3 +1,4 @@
+import 'package:ezbiz/core/services/network_controller.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/home/views/main_page.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +28,11 @@ class _SplashScreenState extends State<SplashScreen> {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     String? token = prefs.getString('user_token');
     bool isLoggedIn = prefs.getBool('is_logged_in') ?? false;
+
+    // Bật hiển thị thông báo mạng sau khi kết thúc SplashScreen
+    if (Get.isRegistered<NetworkController>()) {
+      Get.find<NetworkController>().enableAfterSplash();
+    }
 
     if (token != null && isLoggedIn) {
       // Reload dữ liệu đơn hàng sau khi đăng nhập thành công

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ezbiz/core/services/network_controller.dart';
+import 'package:ezbiz/core/views/no_internet_page.dart';
 import 'package:ezbiz/modules/warehouse/views/all_product.dart';
 import 'package:ezbiz/modules/import_export/views/inventory_history_page.dart';
 import 'package:ezbiz/modules/taxcalculator/views/tax_estimation_page.dart';
@@ -35,6 +37,19 @@ class MenuItemData {
   });
 }
 
+// Hàm hỗ trợ điều hướng trang có kiểm tra kết nối mạng
+void _navigateToPage(Widget Function() pageBuilder, String title) {
+  if (Get.isRegistered<NetworkController>() &&
+      Get.find<NetworkController>().isOffline.value) {
+    Get.to(() => NoInternetPage(
+          title: title.replaceAll('\n', ' '),
+          targetPageBuilder: pageBuilder,
+        ));
+  } else {
+    Get.to(pageBuilder);
+  }
+}
+
 // Controller quản lý danh sách và thứ tự menu hiển thị sử dụng GetX
 class HomeMenuController extends GetxController {
   // Danh sách các menu mặc định ban đầu
@@ -44,7 +59,7 @@ class HomeMenuController extends GetxController {
       title: "Kho hàng",
       icon: Icons.warehouse_outlined,
       color: Colors.pink,
-      onTap: () => Get.to(() => const AllProductsPage()),
+      onTap: () => _navigateToPage(() => const AllProductsPage(), "Kho hàng"),
       supportedTypes: ['grocery'],
     ),
     MenuItemData(
@@ -52,7 +67,8 @@ class HomeMenuController extends GetxController {
       title: "Quản lí nhập/\nxuất kho",
       icon: Icons.home_work_outlined,
       color: Colors.red,
-      onTap: () => Get.to(() => const InventoryHistoryPage()),
+      onTap: () => _navigateToPage(
+          () => const InventoryHistoryPage(), "Quản lí nhập/xuất kho"),
       supportedTypes: ['grocery'],
     ),
     MenuItemData(
@@ -60,7 +76,7 @@ class HomeMenuController extends GetxController {
       title: "Tính thuế",
       icon: Icons.calculate_outlined,
       color: Colors.green,
-      onTap: () => Get.to(() => const TaxEstimationPage()),
+      onTap: () => _navigateToPage(() => const TaxEstimationPage(), "Tính thuế"),
       supportedTypes: ['grocery', 'fnb'],
     ),
     MenuItemData(
@@ -68,7 +84,8 @@ class HomeMenuController extends GetxController {
       title: "Lập phiếu\nbán hàng",
       icon: Icons.assignment_outlined,
       color: Colors.teal,
-      onTap: () => Get.to(() => const CheckoutPage()),
+      onTap: () =>
+          _navigateToPage(() => const CheckoutPage(), "Lập phiếu bán hàng"),
       supportedTypes: ['grocery'],
     ),
     MenuItemData(
@@ -76,7 +93,8 @@ class HomeMenuController extends GetxController {
       title: "Lịch sử bán hàng",
       icon: Icons.history_outlined,
       color: Colors.blueAccent,
-      onTap: () => Get.to(() => const OrderHistoryPage()),
+      onTap: () =>
+          _navigateToPage(() => const OrderHistoryPage(), "Lịch sử bán hàng"),
       supportedTypes: ['grocery'],
     ),
     MenuItemData(
@@ -84,7 +102,8 @@ class HomeMenuController extends GetxController {
       title: "Cảnh báo\ntồn kho",
       icon: Icons.error_outline,
       color: Colors.pink,
-      onTap: () => Get.to(() => const InventoryWarningPage()),
+      onTap: () => _navigateToPage(
+          () => const InventoryWarningPage(), "Cảnh báo tồn kho"),
       supportedTypes: ['grocery'],
     ),
     MenuItemData(
@@ -92,7 +111,8 @@ class HomeMenuController extends GetxController {
       title: "Danh mục\nsản phẩm",
       icon: Icons.inventory_2_outlined,
       color: Colors.blue,
-      onTap: () => Get.to(() => const CategoryListPage()),
+      onTap: () =>
+          _navigateToPage(() => const CategoryListPage(), "Danh mục sản phẩm"),
       supportedTypes: ['grocery'],
     ),
     MenuItemData(
@@ -100,7 +120,7 @@ class HomeMenuController extends GetxController {
       title: "Tin tức",
       icon: Icons.newspaper,
       color: Colors.orange,
-      onTap: () => Get.to(() => const NewsPage()),
+      onTap: () => _navigateToPage(() => const NewsPage(), "Tin tức"),
       supportedTypes: ['grocery', 'fnb'],
     ),
     MenuItemData(
@@ -108,7 +128,8 @@ class HomeMenuController extends GetxController {
       title: "Quản lí nhà\ncung cấp",
       icon: Icons.folder_shared_outlined,
       color: Colors.purple,
-      onTap: () => Get.to(() => const SupplierListPage()),
+      onTap: () => _navigateToPage(
+          () => const SupplierListPage(), "Quản lí nhà cung cấp"),
       supportedTypes: ['grocery'],
     ),
     MenuItemData(
@@ -116,7 +137,8 @@ class HomeMenuController extends GetxController {
       title: "Thực đơn\n& Món ăn",
       icon: Icons.restaurant_menu,
       color: Colors.deepOrange,
-      onTap: () => Get.to(() => const FoodItemsPage()),
+      onTap: () =>
+          _navigateToPage(() => const FoodItemsPage(), "Thực đơn & Món ăn"),
       supportedTypes: ['fnb'],
     ),
     MenuItemData(
@@ -124,7 +146,7 @@ class HomeMenuController extends GetxController {
       title: "Bán hàng",
       icon: Icons.local_dining,
       color: Colors.teal,
-      onTap: () => Get.to(() => const FnbCheckoutPage()),
+      onTap: () => _navigateToPage(() => const FnbCheckoutPage(), "Bán hàng"),
       supportedTypes: ['fnb'],
     ),
     MenuItemData(
@@ -132,7 +154,8 @@ class HomeMenuController extends GetxController {
       title: "Lịch sử\nbán hàng ",
       icon: Icons.assignment_turned_in_outlined,
       color: Colors.blue,
-      onTap: () => Get.to(() => const FnbOrderHistoryPage()),
+      onTap: () => _navigateToPage(
+          () => const FnbOrderHistoryPage(), "Lịch sử bán hàng"),
       supportedTypes: ['fnb'],
     ),
     MenuItemData(
@@ -140,7 +163,8 @@ class HomeMenuController extends GetxController {
       title: "Danh mục\nmón ăn",
       icon: Icons.restaurant_outlined,
       color: Colors.blue,
-      onTap: () => Get.to(() => const FnbCategoryListPage()),
+      onTap: () => _navigateToPage(
+          () => const FnbCategoryListPage(), "Danh mục món ăn"),
       supportedTypes: ['fnb'],
     ),
   ];
