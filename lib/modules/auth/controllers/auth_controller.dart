@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:ezbiz/modules/home/views/main_page.dart';
 import 'package:get/get.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
@@ -116,8 +117,16 @@ class AuthController extends GetxController {
     }
   }
 
-  // Xử lý đăng xuất
+  // Xử lý đăng xuất (Xóa cả cache profile)
   Future<void> logout() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Get.closeAllSnackbars();
+    if (Get.isDialogOpen ?? false) {
+      Get.back();
+    }
+    if (Get.isBottomSheetOpen ?? false) {
+      Get.back();
+    }
     await _authService.signOut();
     SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.remove(_userCacheKey);

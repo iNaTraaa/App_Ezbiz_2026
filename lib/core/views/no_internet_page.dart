@@ -49,18 +49,17 @@ class NoInternetPage extends StatelessWidget {
               onRetry!();
               return;
             }
-            if (Get.isRegistered<NetworkController>()) {
-              await Get.find<NetworkController>().checkNetworkManual();
-              if (!Get.find<NetworkController>().isOffline.value) {
-                if (targetPageBuilder != null) {
-                  // Mở thẳng trang tính năng mục tiêu nếu đã kết nối mạng lại
-                  Get.off(targetPageBuilder!);
-                } else if (onSuccessRetry != null) {
-                  Get.back();
-                  onSuccessRetry!();
-                } else {
-                  Get.back();
-                }
+            final networkController = NetworkController.to;
+            await networkController.checkNetworkManual();
+            if (!networkController.isOffline.value) {
+              if (targetPageBuilder != null) {
+                // Mở thẳng trang tính năng mục tiêu nếu đã kết nối mạng lại
+                Get.off(targetPageBuilder!);
+              } else if (onSuccessRetry != null) {
+                Get.back();
+                onSuccessRetry!();
+              } else {
+                Get.back();
               }
             }
           },

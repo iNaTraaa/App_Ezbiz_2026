@@ -28,6 +28,9 @@ class _MainPageState extends State<MainPage> {
   void initState() {
     super.initState();
     // Khôi phục các Controller dùng chung nếu bị xóa khi Logout
+    if (!Get.isRegistered<NetworkController>()) {
+      Get.put(NetworkController(), permanent: true);
+    }
     if (!Get.isRegistered<ProductController>()) {
       Get.put(ProductController(), permanent: true);
     }
@@ -62,7 +65,7 @@ class _MainPageState extends State<MainPage> {
 
   // Hàm chuyển tab có kiểm tra mạng (bỏ qua Trang chủ - index 0)
   void _selectTab(int index) {
-    final networkController = Get.find<NetworkController>();
+    final networkController = NetworkController.to;
     if (index != 0 && networkController.isOffline.value) {
       final String pageTitle =
           _title[index].isEmpty ? 'Trang chủ' : _title[index];

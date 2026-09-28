@@ -6,6 +6,13 @@ import 'package:app_settings/app_settings.dart';
 import 'package:ezbiz/core/views/no_internet_page.dart';
 
 class NetworkController extends GetxController {
+  static NetworkController get to {
+    if (!Get.isRegistered<NetworkController>()) {
+      return Get.put(NetworkController(), permanent: true);
+    }
+    return Get.find<NetworkController>();
+  }
+
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<dynamic>? _connectivitySubscription;
 

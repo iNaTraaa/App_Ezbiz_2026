@@ -39,8 +39,7 @@ class MenuItemData {
 
 // Hàm hỗ trợ điều hướng trang có kiểm tra kết nối mạng
 void _navigateToPage(Widget Function() pageBuilder, String title) {
-  if (Get.isRegistered<NetworkController>() &&
-      Get.find<NetworkController>().isOffline.value) {
+  if (NetworkController.to.isOffline.value) {
     Get.to(() => NoInternetPage(
           title: title.replaceAll('\n', ' '),
           targetPageBuilder: pageBuilder,
