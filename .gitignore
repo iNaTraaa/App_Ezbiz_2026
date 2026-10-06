@@ -16,7 +16,7 @@
 /android/app/src/google-services.json
 google-services.json
 migrate_working_dir/
-
+.vscode
 # IntelliJ related
 *.iml
 *.ipr

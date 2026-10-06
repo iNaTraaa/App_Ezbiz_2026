@@ -99,6 +99,7 @@ flutter:
     - lib/assets/images/no_internet_connection.svg
     - lib/assets/sounds/beep.mp3
     - lib/assets/sounds/success.mp3
+    - lib/assets/images/no-img.png
     - .env
 
 flutter_launcher_icons:

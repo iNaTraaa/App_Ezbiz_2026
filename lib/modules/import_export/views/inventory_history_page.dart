@@ -22,13 +22,13 @@ class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
   final Color primaryColor = const Color(0xFF2211C2);
   final currencyFormat = NumberFormat('#,###', 'vi_VN');
 
-  late final Stream<List<InventoryTransaction>> _transactionStream;
-  final TransactionController _controller = TransactionController();
+  final TransactionController _controller = TransactionController.to;
 
   @override
   void initState() {
     super.initState();
-    _transactionStream = _controller.transactionHistory;
+    // Tải dữ liệu ngay khi vào trang lịch sử
+    _controller.fetchTransactions(isSilent: true);
   }
 
   // Hàm tính toán khoảng thời gian dựa trên filter
@@ -126,87 +126,84 @@ class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
           if (_currentFilter == TimeFilter.custom) _buildFilterBar(),
 
           Expanded(
-            child: StreamBuilder<List<InventoryTransaction>>(
-              stream: _transactionStream,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                  return const Center(
-                      child: Text("Chưa có lịch sử giao dịch nào."));
-                }
+            child: Obx(() {
+              if (_controller.isLoading.value && _controller.transactions.isEmpty) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (_controller.transactions.isEmpty) {
+                return const Center(
+                    child: Text("Chưa có lịch sử giao dịch nào."));
+              }
 
-                // 1. Lọc danh sách theo thời gian
-                final range = _getEffectiveRange();
-                final List<InventoryTransaction> allData = snapshot.data!;
-                List<InventoryTransaction> filteredTransactions =
-                    allData.where((trans) {
-                  final date = trans.timestamp;
-                  return date.isAfter(
-                          range.start.subtract(const Duration(seconds: 1))) &&
-                      date.isBefore(range.end.add(const Duration(seconds: 1)));
-                }).toList();
+              // 1. Lọc danh sách theo thời gian
+              final range = _getEffectiveRange();
+              final List<InventoryTransaction> allData = _controller.transactions;
+              List<InventoryTransaction> filteredTransactions =
+                  allData.where((trans) {
+                final date = trans.timestamp;
+                return date.isAfter(
+                        range.start.subtract(const Duration(seconds: 1))) &&
+                    date.isBefore(range.end.add(const Duration(seconds: 1)));
+              }).toList();
 
-                // Đảm bảo dữ liệu được sắp xếp mới nhất lên đầu
-                filteredTransactions
-                    .sort((a, b) => b.timestamp.compareTo(a.timestamp));
+              // Đảm bảo dữ liệu được sắp xếp mới nhất lên đầu
+              filteredTransactions
+                  .sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
-                // Tính tổng tiền Nhập/Xuất
-                double totalIn = filteredTransactions
-                    .where((t) => t.type == 'import')
-                    .fold(0, (sum, item) => sum + item.totalValue);
-                double totalOut = filteredTransactions
-                    .where((t) => t.type == 'export')
-                    .fold(0, (sum, item) => sum + item.totalValue);
+              // Tính tổng tiền Nhập/Xuất
+              double totalIn = filteredTransactions
+                  .where((t) => t.type == 'import')
+                  .fold(0, (sum, item) => sum + item.totalValue);
+              double totalOut = filteredTransactions
+                  .where((t) => t.type == 'export')
+                  .fold(0, (sum, item) => sum + item.totalValue);
 
-                // 2. THUẬT TOÁN GOM NHÓM (GROUPING)
-                List<List<InventoryTransaction>> groupedTransactions = [];
-                for (var trans in filteredTransactions) {
-                  if (groupedTransactions.isEmpty) {
-                    groupedTransactions.add([trans]);
+              // 2. THUẬT TOÁN GOM NHÓM (GROUPING)
+              List<List<InventoryTransaction>> groupedTransactions = [];
+              for (var trans in filteredTransactions) {
+                if (groupedTransactions.isEmpty) {
+                  groupedTransactions.add([trans]);
+                } else {
+                  var lastGroup = groupedTransactions.last;
+                  var referenceTrans = lastGroup.first;
+
+                  // Điều kiện gom nhóm: Cùng loại, Cùng ghi chú, Cách nhau < 2 phút
+                  if (trans.type == referenceTrans.type &&
+                      trans.note == referenceTrans.note &&
+                      referenceTrans.timestamp
+                              .difference(trans.timestamp)
+                              .inSeconds
+                              .abs() <
+                          120) {
+                    lastGroup.add(trans);
                   } else {
-                    var lastGroup = groupedTransactions.last;
-                    var referenceTrans = lastGroup.first;
-
-                    // Điều kiện gom nhóm: Cùng loại, Cùng ghi chú, Cách nhau < 2 phút
-                    if (trans.type == referenceTrans.type &&
-                        trans.note == referenceTrans.note &&
-                        referenceTrans.timestamp
-                                .difference(trans.timestamp)
-                                .inSeconds
-                                .abs() <
-                            120) {
-                      lastGroup.add(trans);
-                    } else {
-                      groupedTransactions.add([trans]);
-                    }
+                    groupedTransactions.add([trans]);
                   }
                 }
+              }
 
-                return Column(
-                  children: [
-                    // Thẻ tổng kết giá trị Nhập/Xuất
-                    _buildSummaryCard(totalIn, totalOut),
+              return Column(
+                children: [
+                  // Thẻ tổng kết giá trị Nhập/Xuất
+                  _buildSummaryCard(totalIn, totalOut),
 
-                    Expanded(
-                      child: groupedTransactions.isEmpty
-                          ? const Center(
-                              child: Text(
-                                  "Không có giao dịch trong thời gian này."))
-                          : ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
-                              itemCount: groupedTransactions.length,
-                              itemBuilder: (context, index) {
-                                final group = groupedTransactions[index];
-                                return _buildGroupedHistoryCard(group);
-                              },
-                            ),
-                    ),
-                  ],
-                );
-              },
-            ),
+                  Expanded(
+                    child: groupedTransactions.isEmpty
+                        ? const Center(
+                            child: Text(
+                                "Không có giao dịch trong thời gian này."))
+                        : ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+                            itemCount: groupedTransactions.length,
+                            itemBuilder: (context, index) {
+                              final group = groupedTransactions[index];
+                              return _buildGroupedHistoryCard(group);
+                            },
+                          ),
+                  ),
+                ],
+              );
+            }),
           ),
         ],
       ),

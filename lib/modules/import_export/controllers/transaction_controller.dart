@@ -5,13 +5,11 @@ import 'package:ezbiz/modules/import_export/services/transaction_service.dart';
 import 'package:get/get.dart';
 
 class TransactionController extends GetxController {
-  // Lấy lịch sử giao dịch (Sử dụng Generator Stream bất đồng bộ có độ trễ để tự động reload mỗi 5s)
-  Stream<List<InventoryTransaction>> get transactionHistory async* {
-    while (true) {
-      final list = await TransactionService.getTransactions();
-      yield list;
-      await Future.delayed(const Duration(seconds: 10));
+  static TransactionController get to {
+    if (!Get.isRegistered<TransactionController>()) {
+      return Get.put(TransactionController(), permanent: true);
     }
+    return Get.find<TransactionController>();
   }
 
   // State quản lý phản hồi nhanh cho Phân tích / Kho hàng
