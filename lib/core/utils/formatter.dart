@@ -1,7 +1,12 @@
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart'; // Bạn nhớ thêm package intl vào pubspec.yaml nếu muốn dùng chuẩn, hoặc dùng logic regex bên dưới
+import 'package:intl/intl.dart';
 
 class Formatter extends TextInputFormatter {
+  // Hàm tĩnh hỗ trợ format số có dấu chấm phân cách hàng nghìn (VD: 100000 -> 100.000)
+  static String format(num amount) {
+    return NumberFormat("#,###", "vi_VN").format(amount).replaceAll(",", ".");
+  }
+
   @override
   TextEditingValue formatEditUpdate(
       TextEditingValue oldValue, TextEditingValue newValue) {
@@ -19,9 +24,8 @@ class Formatter extends TextInputFormatter {
       return newValue.copyWith(text: '');
     }
 
-
-    // Sử dụng Regex để thêm dấu chấm
-    String newString = NumberFormat("#,###", "vi_VN").format(int.parse(valueToFormat)).replaceAll(",", ".");
+    num parsedValue = num.tryParse(valueToFormat) ?? 0;
+    String newString = NumberFormat("#,###", "vi_VN").format(parsedValue).replaceAll(",", ".");
     
     // Trả về giá trị mới và giữ con trỏ ở cuối dòng
     return TextEditingValue(

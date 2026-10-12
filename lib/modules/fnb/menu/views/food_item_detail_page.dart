@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:ezbiz/core/constants/app_config.dart';
 import 'package:ezbiz/core/utils/currency_format.dart';
+import 'package:ezbiz/core/utils/formatter.dart';
 import 'package:ezbiz/modules/fnb/menu/models/food_item_model.dart';
 import 'package:ezbiz/modules/fnb/menu/controllers/food_item_controller.dart';
 
@@ -35,7 +37,7 @@ class _FoodItemDetailPageState extends State<FoodItemDetailPage> {
     // Khởi tạo các controller chứa dữ liệu
     _nameController = TextEditingController(text: _currentItem.name);
     _priceController =
-        TextEditingController(text: _currentItem.price.toStringAsFixed(0));
+        TextEditingController(text: Formatter.format(_currentItem.price));
     _categoryController = TextEditingController(text: _currentItem.category);
     _descriptionController =
         TextEditingController(text: _currentItem.description);
@@ -146,7 +148,7 @@ class _FoodItemDetailPageState extends State<FoodItemDetailPage> {
       _isEditing = false;
       _newImageFile = null;
       _nameController.text = _currentItem.name;
-      _priceController.text = _currentItem.price.toStringAsFixed(0);
+      _priceController.text = Formatter.format(_currentItem.price);
       _categoryController.text = _currentItem.category;
       _descriptionController.text = _currentItem.description;
     });
@@ -185,6 +187,7 @@ class _FoodItemDetailPageState extends State<FoodItemDetailPage> {
     if (updated != null) {
       setState(() {
         _currentItem = updated;
+        _priceController.text = Formatter.format(updated.price);
         _newImageFile = null;
         _isEditing = false;
       });
@@ -450,8 +453,13 @@ class _FoodItemDetailPageState extends State<FoodItemDetailPage> {
                       TextField(
                         controller: _priceController,
                         keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          Formatter(),
+                        ],
                         decoration: InputDecoration(
-                          labelText: "Giá bán (đ)",
+                          labelText: "Giá bán",
+                          suffixText: "đ",
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12)),
                           focusedBorder: OutlineInputBorder(
