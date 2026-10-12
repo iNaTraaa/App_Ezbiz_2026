@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:latest
+    container_name: ezbiz-mongodb
+    restart: always
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: adminpassword
+    volumes:
+      - mongo_data:/data/db
+
+  redis:
+    image: redis:alpine
+    container_name: ezbiz-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # Service FastAPI Backend Server (Phục vụ HTTP APIs & WebSocket)
+  backend:
+    build: .
+    container_name: ezbiz-backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
+    restart: always
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    depends_on:
+      - redis
+      - mongodb
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - MONGO_URI=mongodb://admin:adminpassword@mongodb:27017
+
+  # Service ARQ Worker (Chạy background queue worker ngầm)
+  arq-worker:
+    build: .
+    container_name: ezbiz-arq-worker
+    command: python -m arq app.queue.worker.WorkerSettings
+    restart: always
+    env_file:
+      - .env
+    depends_on:
+      - redis
+      - mongodb
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - MONGO_URI=mongodb://admin:adminpassword@mongodb:27017
+
+volumes:
+  mongo_data:
+  redis_data:

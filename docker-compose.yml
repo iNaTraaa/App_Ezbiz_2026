@@ -9,7 +9,7 @@ services:
       - "27017:27017"
     environment:
       MONGO_INITDB_ROOT_USERNAME: admin
-      MONGO_INITDB_ROOT_PASSWORD: adminpassword
+      MONGO_INITDB_ROOT_PASSWORD: your_strong_password
     volumes:
       - mongo_data:/data/db
 
@@ -22,9 +22,8 @@ services:
     volumes:
       - redis_data:/data
 
-  # Service FastAPI Backend Server (Phục vụ HTTP APIs & WebSocket)
   backend:
-    build: .
+    image: donatra07/be_hkd_backend:latest 
     container_name: ezbiz-backend
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
     restart: always
@@ -38,11 +37,10 @@ services:
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
-      - MONGO_URI=mongodb://admin:adminpassword@mongodb:27017
+      - MONGO_URI=mongodb://admin:your_strong_password@mongodb:27017
 
-  # Service ARQ Worker (Chạy background queue worker ngầm)
   arq-worker:
-    build: .
+    image: donatra07/be_hkd_backend:latest 
     container_name: ezbiz-arq-worker
     command: python -m arq app.queue.worker.WorkerSettings
     restart: always
@@ -54,7 +52,7 @@ services:
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
-      - MONGO_URI=mongodb://admin:adminpassword@mongodb:27017
+      - MONGO_URI=mongodb://admin:your_strong_password@mongodb:27017
 
 volumes:
   mongo_data:
