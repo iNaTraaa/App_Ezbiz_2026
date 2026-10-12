@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:ezbiz/core/constants/app_config.dart';
+import 'package:ezbiz/core/utils/currency_format.dart';
 import 'package:ezbiz/modules/fnb/menu/models/food_item_model.dart';
 import 'package:ezbiz/modules/fnb/menu/controllers/food_item_controller.dart';
 
@@ -20,6 +22,7 @@ class _FoodItemDetailPageState extends State<FoodItemDetailPage> {
 
   // Thêm các biến quản lý chế độ chỉnh sửa
   bool _isEditing = false;
+  File? _newImageFile;
   late TextEditingController _nameController;
   late TextEditingController _priceController;
   late TextEditingController _categoryController;
@@ -48,7 +51,105 @@ class _FoodItemDetailPageState extends State<FoodItemDetailPage> {
   }
 
   String _formatCurrency(double amount) {
-    return NumberFormat.currency(locale: 'vi_VN', symbol: '₫').format(amount);
+    return CurrencyFormat.format(amount);
+  }
+
+  // Chọn ảnh từ camera hoặc thư viện
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final pickedFile = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 800,
+        imageQuality: 75,
+      );
+      if (pickedFile != null) {
+        setState(() {
+          _newImageFile = File(pickedFile.path);
+        });
+      }
+    } catch (e) {
+      Get.snackbar(
+        "Lỗi chọn ảnh",
+        "Không thể chọn ảnh: $e",
+        backgroundColor: Colors.redAccent,
+        colorText: Colors.white,
+      );
+    }
+  }
+
+  // Hiển thị menu chọn nguồn ảnh
+  void _showImageSourceSheet() {
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            const SizedBox(height: 15),
+            const Text(
+              "Chọn hình ảnh món ăn",
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const Divider(),
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: primaryColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(Icons.camera_alt_outlined, color: primaryColor),
+              ),
+              title: const Text("Chụp ảnh mới"),
+              onTap: () {
+                Get.back();
+                _pickImage(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: primaryColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(Icons.photo_library_outlined, color: primaryColor),
+              ),
+              title: const Text("Chọn từ thư viện"),
+              onTap: () {
+                Get.back();
+                _pickImage(ImageSource.gallery);
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Hủy chế độ chỉnh sửa và khôi phục dữ liệu ban đầu
+  void _cancelEditing() {
+    setState(() {
+      _isEditing = false;
+      _newImageFile = null;
+      _nameController.text = _currentItem.name;
+      _priceController.text = _currentItem.price.toStringAsFixed(0);
+      _categoryController.text = _currentItem.category;
+      _descriptionController.text = _currentItem.description;
+    });
   }
 
   // Phương thức lưu thông tin thay đổi lên Backend
@@ -69,14 +170,22 @@ class _FoodItemDetailPageState extends State<FoodItemDetailPage> {
       return;
     }
 
-    final price = double.tryParse(priceStr) ?? 0.0;
+    final cleanPriceStr = priceStr.replaceAll(RegExp(r'[^0-9]'), '');
+    final price = double.tryParse(cleanPriceStr) ?? 0.0;
     final FoodItemController controller = Get.find<FoodItemController>();
 
     final updated = await controller.updateFoodItemData(
-        _currentItem, name, price, category, description);
+      _currentItem,
+      name,
+      price,
+      category,
+      description,
+      newImageFile: _newImageFile,
+    );
     if (updated != null) {
       setState(() {
         _currentItem = updated;
+        _newImageFile = null;
         _isEditing = false;
       });
       Get.snackbar(
@@ -152,12 +261,20 @@ class _FoodItemDetailPageState extends State<FoodItemDetailPage> {
           onPressed: () => Get.back(),
         ),
         actions: [
-          // Nút chỉnh sửa / Lưu động
+          // Nút Hủy khi đang chỉnh sửa
+          if (_isEditing)
+            IconButton(
+              icon: const Icon(Icons.close_rounded, color: Colors.grey),
+              tooltip: "Hủy",
+              onPressed: _cancelEditing,
+            ),
+          // Nút Chỉnh sửa / Lưu
           IconButton(
             icon: Icon(
               _isEditing ? Icons.check_rounded : Icons.edit_rounded,
               color: _isEditing ? Colors.green : Colors.black,
             ),
+            tooltip: _isEditing ? "Lưu" : "Chỉnh sửa",
             onPressed: () {
               if (_isEditing) {
                 _saveChanges();
@@ -190,34 +307,102 @@ class _FoodItemDetailPageState extends State<FoodItemDetailPage> {
                 child: Center(
                   child: Hero(
                     tag: _currentItem.id,
-                    child: Container(
-                      padding: const EdgeInsets.all(20),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(30),
-                        child: _currentItem.imageUrl != null &&
-                                _currentItem.imageUrl!.isNotEmpty
-                            ? Image.network(
-                                _currentItem.imageUrl!.startsWith('http')
-                                    ? _currentItem.imageUrl!
-                                    : "${AppConfig.baseUrl}${_currentItem.imageUrl!}",
-                                width: 250,
-                                height: 250,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, _, __) => Container(
-                                  width: 250,
-                                  height: 250,
-                                  color: Colors.grey.shade100,
-                                  child: Icon(Icons.restaurant,
-                                      color: Colors.grey.shade400, size: 80),
+                    child: GestureDetector(
+                      onTap: _isEditing ? _showImageSourceSheet : null,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(20),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(30),
+                              child: _newImageFile != null
+                                  ? Image.file(
+                                      _newImageFile!,
+                                      width: 250,
+                                      height: 250,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : (_currentItem.imageUrl != null &&
+                                          _currentItem.imageUrl!.isNotEmpty
+                                      ? Image.network(
+                                          _currentItem.imageUrl!.startsWith('http')
+                                              ? _currentItem.imageUrl!
+                                              : "${AppConfig.baseUrl}${_currentItem.imageUrl!}",
+                                          width: 250,
+                                          height: 250,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (context, _, __) => Container(
+                                            width: 250,
+                                            height: 250,
+                                            color: Colors.grey.shade100,
+                                            child: Icon(Icons.restaurant,
+                                                color: Colors.grey.shade400, size: 80),
+                                          ),
+                                        )
+                                      : Container(
+                                          width: 250,
+                                          height: 250,
+                                          color: Colors.grey.shade100,
+                                          child: Icon(Icons.restaurant,
+                                              color: Colors.grey.shade400, size: 80),
+                                        )),
+                            ),
+                          ),
+
+                          // Huy hiệu nút Đổi ảnh khi ở chế độ chỉnh sửa
+                          if (_isEditing) ...[
+                            // Positioned(
+                            //   bottom: 25,
+                            //   right: 25,
+                            //   child: Container(
+                            //     padding: const EdgeInsets.all(10),
+                            //     decoration: BoxDecoration(
+                            //       color: primaryColor,
+                            //       shape: BoxShape.circle,
+                            //       boxShadow: const [
+                            //         BoxShadow(
+                            //           color: Colors.black26,
+                            //           blurRadius: 8,
+                            //           offset: Offset(0, 3),
+                            //         ),
+                            //       ],
+                            //     ),
+                            //     // child: const Icon(
+                            //     //   Icons.camera_alt_rounded,
+                            //     //   color: Colors.white,
+                            //     //   size: 20,
+                            //     // ),
+                            //   ),
+                            // ),
+                            Positioned(
+                              bottom: 28,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(0.65),
+                                  borderRadius: BorderRadius.circular(20),
                                 ),
-                              )
-                            : Container(
-                                width: 250,
-                                height: 250,
-                                color: Colors.grey.shade100,
-                                child: Icon(Icons.restaurant,
-                                    color: Colors.grey.shade400, size: 80),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.photo_camera_outlined,
+                                        color: Colors.white, size: 14),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      "Chạm để đổi ảnh",
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600),
+                                    ),
+                                  ],
+                                ),
                               ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),

@@ -266,15 +266,31 @@ class FoodItemController extends GetxController {
     }
   }
 
-  // Cập nhật thông tin món ăn qua API PUT
-  Future<FoodItem?> updateFoodItemData(FoodItem item, String name, double price, String category, String description) async {
+  // Cập nhật thông tin món ăn qua API PUT (Hỗ trợ cập nhật ảnh mới)
+  Future<FoodItem?> updateFoodItemData(
+    FoodItem item,
+    String name,
+    double price,
+    String category,
+    String description, {
+    File? newImageFile,
+  }) async {
     isLoading.value = true;
     try {
+      String? imageUrl = item.imageUrl;
+      if (newImageFile != null) {
+        final uploaded = await UploadService.uploadImage(newImageFile);
+        if (uploaded != null) {
+          imageUrl = uploaded;
+        }
+      }
+
       final updateData = {
         "name": name,
         "price": price,
         "category": category,
         "description": description,
+        "imageUrl": imageUrl,
       };
       final updated = await _service.updateFoodItem(item.id, updateData);
       if (updated != null) {
