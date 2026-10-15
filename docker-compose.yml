@@ -38,6 +38,8 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - MONGO_URI=mongodb://admin:adminpassword@mongodb:27017
+    volumes:
+      - ./app/static/uploads:/app/app/static/uploads
 
   arq-worker:
     image: donatra07/be_hkd_backend:latest 
