@@ -98,12 +98,12 @@ class _EditProductPageState extends State<EditProductPage> {
   void _showPickerSheet(String title, List<String> items,
       Function(String?) onSelect, IconData icon, VoidCallback onAddNew) {
     Get.bottomSheet(
-      Container(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
-        child: Column(
+      Material(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
@@ -142,6 +142,7 @@ class _EditProductPageState extends State<EditProductPage> {
             ),
           ],
         ),
+      ),
       ),
       isScrollControlled: true,
     );
