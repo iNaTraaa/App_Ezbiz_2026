@@ -58,5 +58,6 @@ fnb_tables_collection = mongo_db["fnb_tables"] # Chứa danh sách bàn phục v
 fnb_dashboards = mongo_db["fnb_dashboards"] # Chứa các dữ liệu tổng quan của F&B
 fnb_charts = mongo_db["fnb_charts"] # Chứa biểu đồ của F&B
 predict_tax_collection = mongo_db["preidict_Tax"] # Chứa dự đoán thuế và tổng doanh thu năm nay
+subscription_plans_collection = mongo_db["subscription_plans"] # Chứa danh sách các gói dịch vụ
 
 

@@ -45,6 +45,9 @@ class UserProfileResponse(BaseModel):
     momo_no: Optional[str] = ""
     momo_owner: Optional[str] = ""
     activeBusinessType: str = "grocery"
+    role: Optional[str] = "user"
+    isActive: Optional[bool] = True
+    subscription: Optional[dict] = None
 
 class UserProfileUpdateSchema(BaseModel):
     fullName: Optional[str] = None
@@ -84,6 +87,7 @@ async def register(data: RegisterSchema):
     hashed_password = bcrypt.hashpw(data.password.encode('utf-8'), salt).decode('utf-8')
     
     # Chuẩn bị dữ liệu tài khoản
+    now_utc = datetime.now(timezone.utc)
     user_doc = {
         "fullName": data.fullName.strip(),
         "email": email_clean,
@@ -93,8 +97,17 @@ async def register(data: RegisterSchema):
         "bank_no": "",
         "bank_owner": "",
         "activeBusinessType": data.activeBusinessType or "grocery",
-        "createdAt": datetime.now(timezone.utc),
-        "lastLogin": datetime.now(timezone.utc)
+        "role": "user",
+        "isActive": True,
+        "subscription": {
+            "planType": "trial",
+            "status": "active",
+            "startDate": now_utc,
+            "expiresAt": now_utc + timedelta(days=14),
+            "autoRenew": False
+        },
+        "createdAt": now_utc,
+        "lastLogin": now_utc
     }
     
     result = await users_collection.insert_one(user_doc)
@@ -121,6 +134,10 @@ async def login(data: LoginSchema):
     if not password_hash or not bcrypt.checkpw(data.password.encode('utf-8'), password_hash.encode('utf-8')):
         raise HTTPException(status_code=400, detail="Mật khẩu không chính xác.")
         
+    # Kiểm tra trạng thái tài khoản
+    if not user.get("isActive", True):
+        raise HTTPException(status_code=403, detail="Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.")
+
     # Cập nhật thời gian đăng nhập cuối
     await users_collection.update_one(
         {"_id": user["_id"]},
@@ -131,6 +148,7 @@ async def login(data: LoginSchema):
     token_payload = {
         "sub": str(user["_id"]),
         "email": user["email"],
+        "role": user.get("role", "user"),
         "exp": datetime.utcnow() + timedelta(days=30)
     }
     token = jwt.encode(token_payload, SECRET_KEY, algorithm="HS256")
@@ -142,7 +160,13 @@ async def login(data: LoginSchema):
             "id": str(user["_id"]),
             "email": user["email"],
             "fullName": user.get("fullName", ""),
-            "activeBusinessType": user.get("activeBusinessType", "grocery")
+            "activeBusinessType": user.get("activeBusinessType", "grocery"),
+            "role": user.get("role", "user"),
+            "isActive": user.get("isActive", True),
+            "subscription": user.get("subscription", {
+                "planType": "trial",
+                "status": "active"
+            })
         }
     }
 
@@ -162,7 +186,10 @@ async def get_profile(seller_id: str = Depends(get_seller_id)):
         "bank_owner": user.get("bank_owner", ""),
         "momo_no": user.get("momo_no", ""),
         "momo_owner": user.get("momo_owner", ""),
-        "activeBusinessType": user.get("activeBusinessType", "grocery")
+        "activeBusinessType": user.get("activeBusinessType", "grocery"),
+        "role": user.get("role", "user"),
+        "isActive": user.get("isActive", True),
+        "subscription": user.get("subscription")
     }
 
 @router.put("/profile")
@@ -205,6 +232,7 @@ async def google_login(data: GoogleLoginSchema):
     
     if not user:
         # Tự động đăng ký nếu chưa tồn tại
+        now_utc = datetime.now(timezone.utc)
         user_doc = {
             "fullName": fullName,
             "email": email_clean,
@@ -213,14 +241,32 @@ async def google_login(data: GoogleLoginSchema):
             "bank_no": "",
             "bank_owner": "",
             "activeBusinessType": "grocery",
-            "createdAt": datetime.now(timezone.utc),
-            "lastLogin": datetime.now(timezone.utc),
+            "role": "user",
+            "isActive": True,
+            "subscription": {
+                "planType": "trial",
+                "status": "active",
+                "startDate": now_utc,
+                "expiresAt": now_utc + timedelta(days=14),
+                "autoRenew": False
+            },
+            "createdAt": now_utc,
+            "lastLogin": now_utc,
             "google_id": google_user.get("sub")
         }
         result = await users_collection.insert_one(user_doc)
         user_id = str(result.inserted_id)
+        user_role = "user"
+        user_is_active = True
+        user_subscription = user_doc["subscription"]
     else:
+        if not user.get("isActive", True):
+            raise HTTPException(status_code=403, detail="Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.")
+            
         user_id = str(user["_id"])
+        user_role = user.get("role", "user")
+        user_is_active = user.get("isActive", True)
+        user_subscription = user.get("subscription")
         await users_collection.update_one(
             {"_id": user["_id"]},
             {"$set": {
@@ -233,6 +279,7 @@ async def google_login(data: GoogleLoginSchema):
     token_payload = {
         "sub": user_id,
         "email": email_clean,
+        "role": user_role,
         "exp": datetime.utcnow() + timedelta(days=30)
     }
     jwt_token = jwt.encode(token_payload, SECRET_KEY, algorithm="HS256")
@@ -244,7 +291,10 @@ async def google_login(data: GoogleLoginSchema):
             "id": user_id,
             "email": email_clean,
             "fullName": user.get("fullName", fullName) if user else fullName,
-            "activeBusinessType": (user.get("activeBusinessType", "grocery") if user else "grocery")
+            "activeBusinessType": (user.get("activeBusinessType", "grocery") if user else "grocery"),
+            "role": user_role,
+            "isActive": user_is_active,
+            "subscription": user_subscription
         }
     }
 

@@ -27,6 +27,8 @@ from app.core import (
     auth_router,
     categories_router,
     chat_router,
+    admin_router,
+    subscriptions_router,
     check_database_connections
 )
 from app.core.fnb.food_items.router import router as fnb_food_items_router
@@ -65,6 +67,8 @@ app.include_router(transactions_router, tags=["Dịch vụ Giao dịch kho"])
 app.include_router(uploads_router, tags=["Dịch vụ Upload"])
 app.include_router(categories_router, tags=["Dịch vụ Danh mục"])
 app.include_router(chat_router, tags=["Lịch sử Chat Trợ lý Thuế AI"])
+app.include_router(admin_router)
+app.include_router(subscriptions_router)
 app.include_router(otp_router, tags=["Dịch vụ OTP"])
 app.include_router(forgot_password_router, tags=["Quên mật khẩu"])
 app.include_router(transaction_router, tags=["Dịch vụ thông báo"])

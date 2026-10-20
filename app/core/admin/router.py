@@ -1,0 +1,386 @@
+import re
+from datetime import datetime, timezone, timedelta
+from typing import Optional, Literal
+from fastapi import APIRouter, HTTPException, Depends, Query
+from pydantic import BaseModel, Field
+from dateutil.relativedelta import relativedelta
+
+from app.core.database import users_collection, subscription_plans_collection
+from app.core.utils import get_id_query, require_super_admin
+
+router = APIRouter(prefix="/api/admin", tags=["Super Admin & Subscription"])
+
+class SubscriptionUpdateSchema(BaseModel):
+    planType: Literal["trial", "starter", "pro"]
+    durationMonths: int = Field(..., gt=0, le=120, description="Số tháng gia hạn (1, 3, 6, 12, ...)")
+    note: Optional[str] = ""
+
+class ToggleStatusSchema(BaseModel):
+    isActive: bool
+    reason: Optional[str] = ""
+
+class SubscriptionPlanPatchSchema(BaseModel):
+    name: Optional[str] = None
+    price: Optional[float] = None
+    durationMonths: Optional[int] = None
+    description: Optional[str] = None
+    features: Optional[list[str]] = None
+    isPopular: Optional[bool] = None
+    isActive: Optional[bool] = None
+    order: Optional[int] = None
+
+def parse_iso_or_datetime(val) -> Optional[datetime]:
+    if not val:
+        return None
+    if isinstance(val, datetime):
+        if val.tzinfo is None:
+            return val.replace(tzinfo=timezone.utc)
+        return val
+    if isinstance(val, str):
+        try:
+            dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                return dt.replace(tzinfo=timezone.utc)
+            return dt
+        except Exception:
+            return None
+    return None
+
+def compute_subscription_info(sub_dict: Optional[dict], now: datetime) -> dict:
+    if not sub_dict:
+        return {
+            "planType": "trial",
+            "status": "expired",
+            "expiresAt": None,
+            "daysRemaining": 0
+        }
+
+    plan_type = sub_dict.get("planType", "trial")
+    raw_status = sub_dict.get("status", "active")
+    raw_expires = sub_dict.get("expiresAt")
+    expires_dt = parse_iso_or_datetime(raw_expires)
+
+    if not expires_dt:
+        return {
+            "planType": plan_type,
+            "status": raw_status,
+            "expiresAt": None,
+            "daysRemaining": 0
+        }
+
+    delta = expires_dt - now
+    days_remaining = max(0, delta.days if delta.total_seconds() > 0 else 0)
+
+    # Nếu ngày hết hạn đã qua, status chuyển sang expired
+    if expires_dt <= now:
+        effective_status = "expired"
+    else:
+        effective_status = raw_status
+
+    return {
+        "planType": plan_type,
+        "status": effective_status,
+        "startDate": sub_dict.get("startDate"),
+        "expiresAt": expires_dt.isoformat(),
+        "autoRenew": sub_dict.get("autoRenew", False),
+        "daysRemaining": days_remaining
+    }
+
+@router.get("/dashboard-stats")
+async def get_dashboard_stats(admin_user: dict = Depends(require_super_admin)):
+    now = datetime.now(timezone.utc)
+    soon_threshold = now + timedelta(days=7)
+    start_of_month = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+
+    # Lấy toàn bộ users để tính toán metric chính xác
+    cursor = users_collection.find({})
+    users = await cursor.to_list(length=100000)
+
+    total_users = len(users)
+    active_users = 0
+    new_users_this_month = 0
+    
+    business_type_stats = {"fnb": 0, "grocery": 0}
+    subscription_stats = {
+        "trial": 0,
+        "starter": 0,
+        "pro": 0,
+        "expired": 0,
+        "expiringSoon": 0
+    }
+
+    for u in users:
+        # Trạng thái hoạt động
+        if u.get("isActive", True):
+            active_users += 1
+
+        # Người dùng mới trong tháng
+        created_at = parse_iso_or_datetime(u.get("createdAt"))
+        if created_at and created_at >= start_of_month:
+            new_users_this_month += 1
+
+        # Phân loại mô hình kinh doanh
+        b_type = u.get("activeBusinessType", "grocery")
+        if b_type == "fnb":
+            business_type_stats["fnb"] += 1
+        else:
+            business_type_stats["grocery"] += 1
+
+        # Thống kê gói dịch vụ
+        sub = u.get("subscription")
+        sub_info = compute_subscription_info(sub, now)
+        plan = sub_info["planType"]
+        status = sub_info["status"]
+
+        if status == "expired":
+            subscription_stats["expired"] += 1
+        else:
+            if plan in subscription_stats:
+                subscription_stats[plan] += 1
+            else:
+                subscription_stats["trial"] += 1
+
+            # Kiểm tra xem có sắp hết hạn trong 7 ngày tới không
+            expires_dt = parse_iso_or_datetime(sub_info.get("expiresAt"))
+            if expires_dt and now < expires_dt <= soon_threshold:
+                subscription_stats["expiringSoon"] += 1
+
+    return {
+        "totalUsers": total_users,
+        "activeUsers": active_users,
+        "newUsersThisMonth": new_users_this_month,
+        "businessTypeStats": business_type_stats,
+        "subscriptionStats": subscription_stats
+    }
+
+
+@router.get("/users")
+async def get_admin_users(
+    page: int = Query(1, ge=1, description="Trang hiện tại"),
+    limit: int = Query(20, ge=1, le=100, description="Số lượng mỗi trang"),
+    search: Optional[str] = Query(None, description="Tìm kiếm theo fullName, email, mst"),
+    businessType: Optional[str] = Query("all", description="fnb | grocery | all"),
+    planType: Optional[str] = Query("all", description="trial | starter | pro | all"),
+    status: Optional[str] = Query("all", description="active | expired | locked | all"),
+    admin_user: dict = Depends(require_super_admin)
+):
+    now = datetime.now(timezone.utc)
+    mongo_filter: dict = {}
+
+    # Lọc tìm kiếm
+    if search and search.strip():
+        s = re.escape(search.strip())
+        mongo_filter["$or"] = [
+            {"fullName": {"$regex": s, "$options": "i"}},
+            {"email": {"$regex": s, "$options": "i"}},
+            {"mst": {"$regex": s, "$options": "i"}}
+        ]
+
+    # Lọc mô hình kinh doanh
+    if businessType and businessType != "all":
+        mongo_filter["activeBusinessType"] = businessType
+
+    # Lọc trạng thái locked
+    if status == "locked":
+        mongo_filter["isActive"] = False
+    elif status == "active":
+        # isActive = True và gói chưa hết hạn
+        mongo_filter["isActive"] = {"$ne": False}
+        mongo_filter["$or"] = [
+            {"subscription.expiresAt": {"$gt": now}},
+            {"subscription.expiresAt": {"$gt": now.isoformat()}}
+        ]
+    elif status == "expired":
+        mongo_filter["$or"] = [
+            {"subscription.expiresAt": {"$lte": now}},
+            {"subscription.expiresAt": {"$lte": now.isoformat()}},
+            {"subscription": {"$exists": False}},
+            {"subscription": None}
+        ]
+
+    # Lọc theo planType
+    if planType and planType != "all":
+        mongo_filter["subscription.planType"] = planType
+
+    # Đếm tổng số lượng thoả mãn điều kiện
+    total_users = await users_collection.count_documents(mongo_filter)
+    total_pages = (total_users + limit - 1) // limit if total_users > 0 else 1
+
+    skip = (page - 1) * limit
+    cursor = users_collection.find(mongo_filter).sort("createdAt", -1).skip(skip).limit(limit)
+    users_raw = await cursor.to_list(length=limit)
+
+    data = []
+    for u in users_raw:
+        sub_info = compute_subscription_info(u.get("subscription"), now)
+        created_at_dt = parse_iso_or_datetime(u.get("createdAt"))
+        
+        data.append({
+            "id": str(u["_id"]),
+            "fullName": u.get("fullName", ""),
+            "email": u.get("email", ""),
+            "mst": u.get("mst", ""),
+            "businessType": u.get("activeBusinessType", "grocery"),
+            "role": u.get("role", "user"),
+            "isActive": u.get("isActive", True),
+            "createdAt": created_at_dt.isoformat() if created_at_dt else None,
+            "subscription": {
+                "planType": sub_info["planType"],
+                "status": sub_info["status"],
+                "expiresAt": sub_info["expiresAt"],
+                "daysRemaining": sub_info["daysRemaining"]
+            }
+        })
+
+    return {
+        "data": data,
+        "pagination": {
+            "page": page,
+            "limit": limit,
+            "totalUsers": total_users,
+            "totalPages": total_pages
+        }
+    }
+
+
+@router.post("/users/{user_id}/subscription")
+@router.patch("/users/{user_id}/subscription")
+async def update_user_subscription(
+    user_id: str,
+    data: SubscriptionUpdateSchema,
+    admin_user: dict = Depends(require_super_admin)
+):
+    now = datetime.now(timezone.utc)
+    query = get_id_query(user_id)
+    target_user = await users_collection.find_one(query)
+
+    if not target_user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
+
+    old_sub = target_user.get("subscription", {})
+    old_plan = old_sub.get("planType", "trial") if old_sub else "trial"
+    old_expires_dt = parse_iso_or_datetime(old_sub.get("expiresAt")) if old_sub else None
+
+    # Logic tính toán hạn mới:
+    # Nếu đang dùng gói trả phí cùng loại và còn hạn -> cộng dồn
+    # Ngược lại (trial, hết hạn, đổi gói khác) -> tính từ ngày hiện tại
+    if old_expires_dt and old_expires_dt > now and old_plan == data.planType:
+        new_expires_dt = old_expires_dt + relativedelta(months=data.durationMonths)
+    else:
+        new_expires_dt = now + relativedelta(months=data.durationMonths)
+
+    new_subscription = {
+        "planType": data.planType,
+        "status": "active",
+        "startDate": old_sub.get("startDate", now) if old_sub else now,
+        "expiresAt": new_expires_dt,
+        "autoRenew": old_sub.get("autoRenew", False) if old_sub else False,
+        "lastUpdated": now,
+        "updatedBy": str(admin_user.get("_id", "admin")),
+        "note": data.note or ""
+    }
+
+    await users_collection.update_one(
+        query,
+        {"$set": {"subscription": new_subscription}}
+    )
+
+    days_remaining = max(0, (new_expires_dt - now).days)
+
+    return {
+        "success": True,
+        "message": "Gia hạn gói cước thành công",
+        "data": {
+            "userId": str(target_user["_id"]),
+            "subscription": {
+                "planType": data.planType,
+                "status": "active",
+                "expiresAt": new_expires_dt.isoformat(),
+                "daysRemaining": days_remaining
+            }
+        }
+    }
+
+
+@router.patch("/users/{user_id}/toggle-status")
+async def toggle_user_status(
+    user_id: str,
+    data: ToggleStatusSchema,
+    admin_user: dict = Depends(require_super_admin)
+):
+    query = get_id_query(user_id)
+    target_user = await users_collection.find_one(query)
+
+    if not target_user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy người dùng")
+
+    # Không cho phép tự khóa tài khoản của chính mình (admin đang đăng nhập)
+    if str(target_user["_id"]) == str(admin_user.get("_id")):
+        raise HTTPException(status_code=400, detail="Không thể thay đổi trạng thái của chính tài khoản quản trị hiện tại.")
+
+    update_payload = {
+        "isActive": data.isActive,
+        "statusReason": data.reason or "",
+        "statusUpdatedAt": datetime.now(timezone.utc),
+        "statusUpdatedBy": str(admin_user.get("_id", "admin"))
+    }
+
+    await users_collection.update_one(query, {"$set": update_payload})
+
+    action_text = "Mở khóa" if data.isActive else "Khóa"
+    return {
+        "success": True,
+        "message": f"Đã {action_text.lower()} tài khoản người dùng thành công",
+        "isActive": data.isActive
+    }
+
+
+@router.get("/plans")
+async def get_all_plans_admin(admin_user: dict = Depends(require_super_admin)):
+    cursor = subscription_plans_collection.find({}).sort("order", 1)
+    plans = await cursor.to_list(length=100)
+    for p in plans:
+        p["id"] = str(p["_id"])
+        p.pop("_id", None)
+        if "updatedAt" in p and isinstance(p["updatedAt"], datetime):
+            p["updatedAt"] = p["updatedAt"].isoformat()
+    return {"success": True, "data": plans}
+
+
+@router.patch("/plans/{plan_id}")
+async def patch_subscription_plan(
+    plan_id: str,
+    data: SubscriptionPlanPatchSchema,
+    admin_user: dict = Depends(require_super_admin)
+):
+    # Tìm kiếm theo planId hoặc ObjectId
+    query = {"$or": [{"planId": plan_id}, get_id_query(plan_id)]}
+    existing_plan = await subscription_plans_collection.find_one(query)
+    if not existing_plan:
+        raise HTTPException(status_code=404, detail="Không tìm thấy gói dịch vụ cần chỉnh sửa")
+
+    update_fields = {k: v for k, v in data.dict(exclude_unset=True).items() if v is not None}
+    if not update_fields:
+        return {"success": True, "message": "Không có trường nào thay đổi"}
+
+    update_fields["updatedAt"] = datetime.now(timezone.utc)
+    update_fields["updatedBy"] = str(admin_user.get("_id", "admin"))
+
+    await subscription_plans_collection.update_one(
+        {"_id": existing_plan["_id"]},
+        {"$set": update_fields}
+    )
+
+    updated_plan = await subscription_plans_collection.find_one({"_id": existing_plan["_id"]})
+    updated_plan["id"] = str(updated_plan["_id"])
+    updated_plan.pop("_id", None)
+    if "updatedAt" in updated_plan and isinstance(updated_plan["updatedAt"], datetime):
+        updated_plan["updatedAt"] = updated_plan["updatedAt"].isoformat()
+
+    return {
+        "success": True,
+        "message": f"Cập nhật gói dịch vụ '{updated_plan.get('name')}' thành công",
+        "data": updated_plan
+    }
+
+
