@@ -1,6 +1,7 @@
 import json
 import re
 from datetime import datetime
+from bson import ObjectId
 from arq.cron import cron
 from pymongo.errors import DuplicateKeyError
 from dateutil.relativedelta import relativedelta
@@ -92,6 +93,10 @@ async def process_sepay_webhook_job(ctx, payload_dict: dict):
             if sub_order.get("status") == "completed":
                 print(f"ARQ Worker: Đơn gói SaaS {order_code} đã hoàn thành trước đó.")
                 return {"status": "sub_order_already_completed"}
+
+            if sub_order.get("status") == "expired":
+                print(f"ARQ Worker: Đơn gói SaaS {order_code} đã bị hủy do hết hạn 15 phút.")
+                return {"status": "sub_order_expired"}
 
             if transfer_amount < required_amount:
                 print(f"ARQ Worker: Số tiền chuyển khoản ({transfer_amount}) nhỏ hơn giá gói ({required_amount}).")
@@ -394,10 +399,32 @@ async def send_reset_otp_email_job(ctx, email: str, otp: str):
 
 async def auto_cancel_expired_orders_job(ctx):
     """
-    ARQ Cron Job chạy định kỳ mỗi 60 giây để hủy các đơn quá 30 phút chưa thanh toán.
+    ARQ Cron Job chạy định kỳ mỗi 60 giây để:
+    1. Hủy các đơn bán hàng quá 30 phút chưa thanh toán.
+    2. Hủy các đơn đăng ký gói dịch vụ SaaS (subscription_orders) quá 15 phút chưa thanh toán.
     """
     from app.core.orders.router import run_auto_cancel_expired_orders_once
     await run_auto_cancel_expired_orders_once()
+
+    # Tự động hủy/đánh dấu hết hạn các đơn mua gói SaaS quá 15 phút
+    try:
+        now_utc = datetime.now()
+        # Tìm các đơn subscription đang pending mà expiresAt <= now_utc hoặc createdAt < now_utc - 15 phút
+        cutoff_15m = now_utc - relativedelta(minutes=15)
+        res = await subscription_orders_collection.update_many(
+            {
+                "status": "pending",
+                "$or": [
+                    {"expiresAt": {"$lte": now_utc}},
+                    {"createdAt": {"$lte": cutoff_15m}}
+                ]
+            },
+            {"$set": {"status": "expired", "expiredAt": now_utc}}
+        )
+        if res.modified_count > 0:
+            print(f"ARQ Worker: Đã tự động hủy {res.modified_count} đơn hàng gói SaaS quá hạn 15 phút.")
+    except Exception as e:
+        print(f"ARQ Worker: Lỗi khi tự động hủy đơn SaaS hết hạn: {e}")
 
 
 async def startup(ctx):

@@ -20,6 +20,11 @@ class CheckoutSubscriptionRequest(BaseModel):
 
 @router.get("/plans")
 async def get_public_subscription_plans():
+    """
+    API Dành cho Khách hàng & Ứng dụng Di động:
+    Lấy danh sách các gói dịch vụ đang hoạt động (isActive = True) để hiển thị màn hình đăng ký/nâng cấp gói.
+    Không yêu cầu Token đăng nhập.
+    """
     cursor = subscription_plans_collection.find({"isActive": True}).sort("order", 1)
     plans = await cursor.to_list(length=100)
     
@@ -46,33 +51,83 @@ async def get_public_subscription_plans():
 async def get_my_subscription_status(current_user: dict = Depends(get_current_user)):
     now = datetime.now(timezone.utc)
     sub = current_user.get("subscription", {})
-    plan_type = sub.get("planType", "trial") if sub else "trial"
-    raw_status = sub.get("status", "active") if sub else "active"
-    expires_at = sub.get("expiresAt") if sub else None
+    if not sub:
+        return {
+            "success": True,
+            "data": {
+                "userId": str(current_user["_id"]),
+                "email": current_user.get("email"),
+                "fullName": current_user.get("fullName", ""),
+                "planType": "trial",
+                "status": "expired",
+                "expiresAt": None,
+                "daysRemaining": 0
+            }
+        }
+
+    plan_type = sub.get("planType", "trial")
+    raw_status = sub.get("status", "active")
+    raw_expires = sub.get("expiresAt")
+
+    expires_at = None
+    if raw_expires:
+        if isinstance(raw_expires, str):
+            try:
+                expires_at = datetime.fromisoformat(raw_expires.replace("Z", "+00:00"))
+            except Exception:
+                expires_at = None
+        elif isinstance(raw_expires, datetime):
+            expires_at = raw_expires
+
+        # Chuẩn hóa timezone-aware UTC để so sánh không bị lỗi lệch offset
+        if expires_at:
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            else:
+                expires_at = expires_at.astimezone(timezone.utc)
 
     days_remaining = 0
     if expires_at:
-        if isinstance(expires_at, str):
-            try:
-                expires_at = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
-            except Exception:
-                expires_at = None
-        if expires_at:
-            delta = expires_at - now
-            days_remaining = max(0, delta.days if delta.total_seconds() > 0 else 0)
-            if expires_at <= now:
-                raw_status = "expired"
+        delta = expires_at - now
+        days_remaining = max(0, delta.days if delta.total_seconds() > 0 else 0)
+        if expires_at <= now:
+            raw_status = "expired"
 
     return {
         "success": True,
         "data": {
             "userId": str(current_user["_id"]),
             "email": current_user.get("email"),
-            "fullName": current_user.get("fullName"),
+            "fullName": current_user.get("fullName", ""),
             "planType": plan_type,
             "status": raw_status,
             "expiresAt": expires_at.isoformat() if expires_at else None,
             "daysRemaining": days_remaining
+        }
+    }
+
+@router.get("/orders/{order_code}")
+async def get_subscription_order_status(
+    order_code: str,
+    current_user: dict = Depends(get_current_user)
+):
+    order = await subscription_orders_collection.find_one({
+        "orderCode": order_code.strip().upper(),
+        "userId": str(current_user["_id"])
+    })
+    if not order:
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng gói cước này.")
+
+    return {
+        "success": True,
+        "data": {
+            "orderCode": order.get("orderCode"),
+            "planId": order.get("planId"),
+            "planName": order.get("planName"),
+            "amount": order.get("amount"),
+            "status": order.get("status", "pending"),
+            "createdAt": order.get("createdAt").isoformat() if isinstance(order.get("createdAt"), datetime) else order.get("createdAt"),
+            "paidAt": order.get("paidAt").isoformat() if isinstance(order.get("paidAt"), datetime) else order.get("paidAt")
         }
     }
 
@@ -105,7 +160,6 @@ async def checkout_subscription(
         raise HTTPException(status_code=400, detail="Không thể tạo thanh toán cho gói có giá trị 0đ.")
 
     # Sinh mã thanh toán duy nhất (Ví dụ: SUB928374)
-    # Lấy 6 ký tự hex ngẫu nhiên hoặc timestamp
     now = datetime.now(timezone.utc)
     order_suffix = str(int(now.timestamp()))[-6:]
     order_code = f"SUB{order_suffix}"
@@ -122,11 +176,11 @@ async def checkout_subscription(
         "amount": total_amount,
         "status": "pending",  # "pending" | "completed" | "expired"
         "createdAt": now,
-        "expiresAt": now + timedelta(hours=24) # Hạn thanh toán 24h
+        "expiresAt": now + timedelta(minutes=15) # Hạn thanh toán 15 phút
     }
     await subscription_orders_collection.insert_one(sub_order_doc)
 
-    # Format: https://img.vietqr.io/image/<BANK_CODE>-<ACC_NUMBER>-compact2.png?amount=<AMOUNT>&addInfo=<ORDER_CODE>&accountName=<OWNER>
+    # Tạo đường dẫn VietQR chuẩn
     encoded_owner = urllib.parse.quote(account_owner)
     encoded_info = urllib.parse.quote(order_code)
     qr_url = f"https://img.vietqr.io/image/{bank_code}-{account_number}-compact2.png?amount={total_amount}&addInfo={encoded_info}&accountName={encoded_owner}"
@@ -148,6 +202,6 @@ async def checkout_subscription(
                 "accountOwner": account_owner,
                 "transferContent": order_code
             },
-            "expiresAt": (now + timedelta(hours=24)).isoformat()
+            "expiresAt": (now + timedelta(minutes=15)).isoformat()
         }
     }
