@@ -5,7 +5,8 @@ from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel, Field
 from dateutil.relativedelta import relativedelta
 
-from app.core.database import users_collection, subscription_plans_collection
+from app.core.database import users_collection, subscription_plans_collection, admin_bank_config_collection
+from app.auth.verify_bank import verify_bank_account, BankVerifyRequest, get_bank_list
 from app.core.utils import get_id_query, require_super_admin
 
 router = APIRouter(prefix="/api/admin", tags=["Super Admin & Subscription"])
@@ -28,6 +29,12 @@ class SubscriptionPlanPatchSchema(BaseModel):
     isPopular: Optional[bool] = None
     isActive: Optional[bool] = None
     order: Optional[int] = None
+
+class AdminBankConfigSchema(BaseModel):
+    bankCode: str = Field(..., description="Mã ngân hàng (ví dụ: MB, VCB, ICB, ACB...)")
+    accountNumber: str = Field(..., description="Số tài khoản ngân hàng")
+    accountOwner: Optional[str] = Field(None, description="Tên chủ tài khoản (nếu để trống, hệ thống sẽ tự tra cứu)")
+    verifyBeforeSave: Optional[bool] = Field(True, description="Tự động gọi verify-bank để xác thực chủ tài khoản")
 
 def parse_iso_or_datetime(val) -> Optional[datetime]:
     if not val:
@@ -382,5 +389,115 @@ async def patch_subscription_plan(
         "message": f"Cập nhật gói dịch vụ '{updated_plan.get('name')}' thành công",
         "data": updated_plan
     }
+
+
+@router.get("/banks")
+async def get_admin_supported_banks(admin_user: dict = Depends(require_super_admin)):
+    """
+    API Quản trị: Lấy danh sách ngân hàng Việt Nam từ BankLookup API để Admin chọn lựa.
+    """
+    try:
+        banks = await get_bank_list()
+        return {"success": True, "data": banks}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Lỗi lấy danh sách ngân hàng: {str(e)}")
+
+
+@router.get("/bank-config")
+async def get_admin_bank_config(admin_user: dict = Depends(require_super_admin)):
+    """
+    API Quản trị: Xem cấu hình tài khoản ngân hàng nhận tiền SaaS hiện tại của EzBiz.
+    """
+    setting = await admin_bank_config_collection.find_one({"key": "admin_bank_config"})
+    if not setting or "value" not in setting:
+        return {
+            "success": True,
+            "data": None,
+            "message": "Chưa có cấu hình tài khoản ngân hàng nhận tiền."
+        }
+    return {
+        "success": True,
+        "data": setting["value"]
+    }
+
+
+@router.put("/bank-config")
+async def update_admin_bank_config(
+    data: AdminBankConfigSchema,
+    admin_user: dict = Depends(require_super_admin)
+):
+    """
+    API Quản trị: Cập nhật tài khoản ngân hàng nhận tiền SaaS của Admin.
+    Hỗ trợ tự động gọi BankLookup verify_bank_account để kiểm tra tên chủ tài khoản thật.
+    """
+    bank_code = data.bankCode.strip().upper()
+    account_number = data.accountNumber.strip()
+    account_owner = data.accountOwner.strip().upper() if data.accountOwner else ""
+    bank_short_name = bank_code
+    bank_full_name = ""
+
+    # Tra cứu thông tin chi tiết ngân hàng từ danh sách BankLookup
+    try:
+        all_banks = await get_bank_list()
+        for b in all_banks:
+            # So sánh code hoặc shortName
+            if (b.get("code") or "").upper() == bank_code or (b.get("shortName") or "").upper() == bank_code:
+                bank_short_name = b.get("shortName") or bank_code
+                bank_full_name = b.get("name") or ""
+                break
+    except Exception as e:
+        print(f"Admin bank config: Không thể tải danh sách bank để đối chiếu tên: {e}")
+
+    # Xác thực tài khoản với BankLookup nếu verifyBeforeSave = True
+    if data.verifyBeforeSave:
+        try:
+            verify_res = await verify_bank_account(BankVerifyRequest(
+                bank_code=bank_code,
+                account_number=account_number
+            ))
+            if verify_res.get("success"):
+                detected_owner = verify_res.get("account_name")
+                if detected_owner and detected_owner != "Không rõ":
+                    account_owner = detected_owner.upper()
+            else:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Không thể xác thực số tài khoản {account_number} tại ngân hàng {bank_code}. Lỗi: {verify_res.get('msg')}"
+                )
+        except HTTPException:
+            raise
+        except Exception as e:
+            print(f"Admin bank verify error: {e}")
+            if not account_owner:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Không thể tự động tra cứu tên chủ tài khoản, vui lòng nhập thủ công accountOwner."
+                )
+
+    if not account_owner:
+        raise HTTPException(status_code=400, detail="Vui lòng cung cấp hoặc xác thực tên chủ tài khoản.")
+
+    config_value = {
+        "bankCode": bank_code,
+        "bankShortName": bank_short_name,
+        "bankFullName": bank_full_name,
+        "accountNumber": account_number,
+        "accountOwner": account_owner,
+        "updatedAt": datetime.now(timezone.utc).isoformat(),
+        "updatedBy": str(admin_user.get("_id", "admin"))
+    }
+
+    await admin_bank_config_collection.update_one(
+        {"key": "admin_bank_config"},
+        {"$set": {"key": "admin_bank_config", "value": config_value}},
+        upsert=True
+    )
+
+    return {
+        "success": True,
+        "message": "Cấu hình tài khoản ngân hàng nhận tiền Subscription thành công!",
+        "data": config_value
+    }
+
 
 

@@ -1,8 +1,22 @@
-from datetime import datetime
-from fastapi import APIRouter
-from app.core.database import subscription_plans_collection
+import urllib.parse
+from datetime import datetime, timezone, timedelta
+from typing import Optional, Literal
+from fastapi import APIRouter, HTTPException, Depends
+from pydantic import BaseModel, Field
 
-router = APIRouter(prefix="/api/subscriptions", tags=["Gói Dịch Vụ "])
+from app.core.database import (
+    subscription_plans_collection,
+    subscription_orders_collection,
+    admin_bank_config_collection,
+    users_collection,
+)
+from app.core.utils import get_current_user
+
+router = APIRouter(prefix="/api/subscriptions", tags=["Gói Dịch Vụ SaaS (Khách hàng & Mobile)"])
+
+class CheckoutSubscriptionRequest(BaseModel):
+    planId: Literal["starter", "pro"] = Field(..., description="Mã gói dịch vụ muốn mua (starter | pro)")
+    durationMonths: int = Field(1, ge=1, le=24, description="Số tháng đăng ký (ví dụ: 1, 3, 6, 12)")
 
 @router.get("/plans")
 async def get_public_subscription_plans():
@@ -28,3 +42,112 @@ async def get_public_subscription_plans():
         "data": result
     }
 
+@router.get("/my-status")
+async def get_my_subscription_status(current_user: dict = Depends(get_current_user)):
+    now = datetime.now(timezone.utc)
+    sub = current_user.get("subscription", {})
+    plan_type = sub.get("planType", "trial") if sub else "trial"
+    raw_status = sub.get("status", "active") if sub else "active"
+    expires_at = sub.get("expiresAt") if sub else None
+
+    days_remaining = 0
+    if expires_at:
+        if isinstance(expires_at, str):
+            try:
+                expires_at = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+            except Exception:
+                expires_at = None
+        if expires_at:
+            delta = expires_at - now
+            days_remaining = max(0, delta.days if delta.total_seconds() > 0 else 0)
+            if expires_at <= now:
+                raw_status = "expired"
+
+    return {
+        "success": True,
+        "data": {
+            "userId": str(current_user["_id"]),
+            "email": current_user.get("email"),
+            "fullName": current_user.get("fullName"),
+            "planType": plan_type,
+            "status": raw_status,
+            "expiresAt": expires_at.isoformat() if expires_at else None,
+            "daysRemaining": days_remaining
+        }
+    }
+
+@router.post("/checkout")
+async def checkout_subscription(
+    req: CheckoutSubscriptionRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    # Kiểm tra gói dịch vụ
+    plan = await subscription_plans_collection.find_one({"planId": req.planId, "isActive": True})
+    if not plan:
+        raise HTTPException(status_code=404, detail="Gói dịch vụ không tồn tại hoặc tạm ngưng cung cấp.")
+
+    # Lấy cấu hình tài khoản ngân hàng của Admin
+    setting = await admin_bank_config_collection.find_one({"key": "admin_bank_config"})
+    if not setting or "value" not in setting:
+        raise HTTPException(
+            status_code=500,
+            detail="Hệ thống chưa cấu hình tài khoản ngân hàng nhận thanh toán. Vui lòng liên hệ Admin."
+        )
+    bank_cfg = setting["value"]
+    bank_code = bank_cfg.get("bankShortName") or bank_cfg.get("bankCode")
+    account_number = bank_cfg.get("accountNumber")
+    account_owner = bank_cfg.get("accountOwner", "EZBIZ")
+
+    # Tính toán tổng số tiền thanh toán
+    unit_price = int(plan.get("price", 0))
+    total_amount = unit_price * req.durationMonths
+    if total_amount <= 0:
+        raise HTTPException(status_code=400, detail="Không thể tạo thanh toán cho gói có giá trị 0đ.")
+
+    # Sinh mã thanh toán duy nhất (Ví dụ: SUB928374)
+    # Lấy 6 ký tự hex ngẫu nhiên hoặc timestamp
+    now = datetime.now(timezone.utc)
+    order_suffix = str(int(now.timestamp()))[-6:]
+    order_code = f"SUB{order_suffix}"
+
+    # Lưu đơn hàng gói cước vào MongoDB (collection subscription_orders)
+    sub_order_doc = {
+        "orderCode": order_code,
+        "userId": str(current_user["_id"]),
+        "userEmail": current_user.get("email"),
+        "userName": current_user.get("fullName", ""),
+        "planId": req.planId,
+        "planName": plan.get("name"),
+        "durationMonths": req.durationMonths,
+        "amount": total_amount,
+        "status": "pending",  # "pending" | "completed" | "expired"
+        "createdAt": now,
+        "expiresAt": now + timedelta(hours=24) # Hạn thanh toán 24h
+    }
+    await subscription_orders_collection.insert_one(sub_order_doc)
+
+    # Format: https://img.vietqr.io/image/<BANK_CODE>-<ACC_NUMBER>-compact2.png?amount=<AMOUNT>&addInfo=<ORDER_CODE>&accountName=<OWNER>
+    encoded_owner = urllib.parse.quote(account_owner)
+    encoded_info = urllib.parse.quote(order_code)
+    qr_url = f"https://img.vietqr.io/image/{bank_code}-{account_number}-compact2.png?amount={total_amount}&addInfo={encoded_info}&accountName={encoded_owner}"
+
+    return {
+        "success": True,
+        "message": "Tạo yêu cầu thanh toán thành công",
+        "data": {
+            "orderCode": order_code,
+            "planId": req.planId,
+            "planName": plan.get("name"),
+            "durationMonths": req.durationMonths,
+            "amount": total_amount,
+            "qrUrl": qr_url,
+            "bankInfo": {
+                "bankCode": bank_code,
+                "bankName": bank_cfg.get("bankFullName", bank_code),
+                "accountNumber": account_number,
+                "accountOwner": account_owner,
+                "transferContent": order_code
+            },
+            "expiresAt": (now + timedelta(hours=24)).isoformat()
+        }
+    }

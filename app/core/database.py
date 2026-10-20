@@ -59,5 +59,7 @@ fnb_dashboards = mongo_db["fnb_dashboards"] # Chứa các dữ liệu tổng qua
 fnb_charts = mongo_db["fnb_charts"] # Chứa biểu đồ của F&B
 predict_tax_collection = mongo_db["preidict_Tax"] # Chứa dự đoán thuế và tổng doanh thu năm nay
 subscription_plans_collection = mongo_db["subscription_plans"] # Chứa danh sách các gói dịch vụ
+subscription_orders_collection = mongo_db["subscription_orders"] # Chứa đơn hàng thanh toán các gói subcriptions
+admin_bank_config_collection = mongo_db["admin_bank_config"] # Cấu hình tài khoản ngân hàng admin
 
 

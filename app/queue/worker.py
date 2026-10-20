@@ -3,6 +3,7 @@ import re
 from datetime import datetime
 from arq.cron import cron
 from pymongo.errors import DuplicateKeyError
+from dateutil.relativedelta import relativedelta
 from app.queue.settings import arq_redis_settings
 
 from app.core.database import (
@@ -10,6 +11,8 @@ from app.core.database import (
     sepay_transactions_collection,
     orders_collection,
     fnb_orders_collection,
+    subscription_orders_collection,
+    users_collection,
 )
 from app.payment.transaction import find_order_by_code
 from app.core.fnb.orders.router import release_tables_for_order
@@ -64,13 +67,127 @@ async def process_sepay_webhook_job(ctx, payload_dict: dict):
     # Tìm mã đơn hàng từ trường code hoặc trích xuất từ nội dung chuyển khoản
     code_raw = payload_dict.get("code")
     order_code = code_raw.strip() if code_raw else None
+    search_text = f"{payload_dict.get('content', '')} {payload_dict.get('description', '') or ''}"
     
     if not order_code:
-        search_text = f"{payload_dict.get('content', '')} {payload_dict.get('description', '') or ''}"
-        match = re.search(r"\b(EZ\d{4,16})\b", search_text, re.IGNORECASE)
-        if match:
-            order_code = match.group(1).upper()
-            print(f"ARQ Worker: Trích xuất được mã đơn hàng từ nội dung: {order_code}")
+        # 1. Thử tìm mã đơn hàng SaaS Subscription (SUB\d+)
+        sub_match = re.search(r"\b(SUB\d{4,16})\b", search_text, re.IGNORECASE)
+        if sub_match:
+            order_code = sub_match.group(1).upper()
+            print(f"ARQ Worker: Trích xuất được mã đơn hàng SaaS: {order_code}")
+        else:
+            # 2. Thử tìm mã đơn hàng thông thường (EZ\d+)
+            match = re.search(r"\b(EZ\d{4,16})\b", search_text, re.IGNORECASE)
+            if match:
+                order_code = match.group(1).upper()
+                print(f"ARQ Worker: Trích xuất được mã đơn hàng từ nội dung: {order_code}")
+
+    if order_code and order_code.startswith("SUB"):
+        sub_order = await subscription_orders_collection.find_one({"orderCode": order_code})
+        if sub_order:
+            print(f"ARQ Worker: Tìm thấy đơn hàng mua gói SaaS {order_code} của User {sub_order.get('userId')}")
+            transfer_amount = int(payload_dict.get("transferAmount", 0))
+            required_amount = int(sub_order.get("amount", 0))
+
+            if sub_order.get("status") == "completed":
+                print(f"ARQ Worker: Đơn gói SaaS {order_code} đã hoàn thành trước đó.")
+                return {"status": "sub_order_already_completed"}
+
+            if transfer_amount < required_amount:
+                print(f"ARQ Worker: Số tiền chuyển khoản ({transfer_amount}) nhỏ hơn giá gói ({required_amount}).")
+                return {"status": "sub_order_insufficient_amount"}
+
+            # Cập nhật trạng thái đơn hàng SaaS thành completed
+            now_dt = datetime.now()
+            await subscription_orders_collection.update_one(
+                {"_id": sub_order["_id"]},
+                {"$set": {
+                    "status": "completed",
+                    "paidAt": now_dt,
+                    "sepayTransactionId": transaction_id
+                }}
+            )
+
+            # Cập nhật/gia hạn gói cước cho User
+            user_id = sub_order.get("userId")
+            target_user = await users_collection.find_one(
+                {"_id": ObjectId(user_id) if ObjectId.is_valid(user_id) else user_id}
+            )
+
+            if target_user:
+                plan_id = sub_order.get("planId", "starter")
+                duration_months = sub_order.get("durationMonths", 1)
+                old_sub = target_user.get("subscription", {})
+                old_plan = old_sub.get("planType", "trial") if old_sub else "trial"
+                raw_expires = old_sub.get("expiresAt") if old_sub else None
+
+                old_expires_dt = None
+                if raw_expires:
+                    if isinstance(raw_expires, datetime):
+                        old_expires_dt = raw_expires
+                    elif isinstance(raw_expires, str):
+                        try:
+                            old_expires_dt = datetime.fromisoformat(raw_expires.replace("Z", "+00:00"))
+                        except Exception:
+                            old_expires_dt = None
+
+                # Tính hạn sử dụng mới
+                if old_expires_dt and old_expires_dt > now_dt and old_plan == plan_id:
+                    new_expires_dt = old_expires_dt + relativedelta(months=duration_months)
+                else:
+                    new_expires_dt = now_dt + relativedelta(months=duration_months)
+
+                new_sub_data = {
+                    "planType": plan_id,
+                    "status": "active",
+                    "startDate": old_sub.get("startDate", now_dt) if old_sub else now_dt,
+                    "expiresAt": new_expires_dt.isoformat() if hasattr(new_expires_dt, 'isoformat') else str(new_expires_dt),
+                    "autoRenew": False,
+                    "lastPaymentDate": now_dt.isoformat()
+                }
+
+                await users_collection.update_one(
+                    {"_id": target_user["_id"]},
+                    {"$set": {"subscription": new_sub_data}}
+                )
+                print(f"ARQ Worker: Kích hoạt thành công gói {plan_id} ({duration_months} tháng) cho User {user_id}")
+
+                # Bắn thông báo realtime qua WebSocket tới User
+                try:
+                    await redis_client.publish(
+                        f"ws_events:{user_id}",
+                        json.dumps({
+                            "type": "SUBSCRIPTION_ACTIVATED",
+                            "orderCode": order_code,
+                            "planId": plan_id,
+                            "planName": sub_order.get("planName"),
+                            "expiresAt": new_sub_data["expiresAt"],
+                            "message": f"Thanh toán thành công! Gói cước {sub_order.get('planName')} đã được kích hoạt."
+                        })
+                    )
+                except Exception as e:
+                    print(f"ARQ Worker: Lỗi publish ws_events cho gói cước: {e}")
+
+            # Lưu lịch sử giao dịch SePay
+            await _safe_insert_sepay_tx({
+                "_id": transaction_id,
+                "id": payload_dict.get("id"),
+                "gateway": payload_dict.get("gateway"),
+                "transactionDate": payload_dict.get("transactionDate"),
+                "accountNumber": payload_dict.get("accountNumber"),
+                "subAccount": payload_dict.get("subAccount"),
+                "code": payload_dict.get("code"),
+                "content": payload_dict.get("content"),
+                "transferType": transfer_type,
+                "description": payload_dict.get("description"),
+                "transferAmount": payload_dict.get("transferAmount"),
+                "accumulated": payload_dict.get("accumulated"),
+                "referenceCode": payload_dict.get("referenceCode"),
+                "processed_at": now_dt,
+                "status": "success_subscription",
+                "order_code": order_code
+            })
+            return {"status": "success_subscription", "order_code": order_code}
 
     if not order_code:
         print(f"ARQ Worker: Không tìm thấy mã đơn hàng từ giao dịch ID: {transaction_id}")
