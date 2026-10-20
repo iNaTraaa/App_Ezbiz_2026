@@ -12,7 +12,7 @@ from app.core.database import (
 )
 from app.core.utils import get_current_user
 
-router = APIRouter(prefix="/api/subscriptions", tags=["Gói Dịch Vụ SaaS (Khách hàng & Mobile)"])
+router = APIRouter(prefix="/api/subscriptions", tags=["Gói Dịch Vụ Subscription"])
 
 class CheckoutSubscriptionRequest(BaseModel):
     planId: Literal["starter", "pro"] = Field(..., description="Mã gói dịch vụ muốn mua (starter | pro)")
@@ -20,11 +20,6 @@ class CheckoutSubscriptionRequest(BaseModel):
 
 @router.get("/plans")
 async def get_public_subscription_plans():
-    """
-    API Dành cho Khách hàng & Ứng dụng Di động:
-    Lấy danh sách các gói dịch vụ đang hoạt động (isActive = True) để hiển thị màn hình đăng ký/nâng cấp gói.
-    Không yêu cầu Token đăng nhập.
-    """
     cursor = subscription_plans_collection.find({"isActive": True}).sort("order", 1)
     plans = await cursor.to_list(length=100)
     
@@ -151,7 +146,7 @@ async def checkout_subscription(
     bank_cfg = setting["value"]
     bank_code = bank_cfg.get("bankShortName") or bank_cfg.get("bankCode")
     account_number = bank_cfg.get("accountNumber")
-    account_owner = bank_cfg.get("accountOwner", "EZBIZ")
+    account_owner = bank_cfg.get("accountOwner")
 
     # Tính toán tổng số tiền thanh toán
     unit_price = int(plan.get("price", 0))
