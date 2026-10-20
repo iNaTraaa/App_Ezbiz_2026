@@ -1,3 +1,7 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
+import 'package:ezbiz/modules/profile/models/subscription_checkout_model.dart';
+import 'package:ezbiz/modules/profile/views/subscription_payment_page.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -91,166 +95,250 @@ class _SubscriptionPlanPageState extends State<SubscriptionPlanPage> {
   }
 
   void _onSelectPlan(SubscriptionPlanModel plan) {
+    int duration = plan.durationMonths > 0 ? plan.durationMonths : 1;
+    if (plan.planId.toLowerCase() == "trial") duration = 0;
+
     Get.bottomSheet(
-      Container(
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+      StatefulBuilder(
+        builder: (context, setSheetState) {
+          bool isSubmitting = false;
+
+          return Container(
+            padding: const EdgeInsets.all(24),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
             ),
-            const SizedBox(height: 20),
-            Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: plan.isPopular
-                        ? const Color(0xFF0284C7).withOpacity(0.12)
-                        : const Color(0xFF2211C2).withOpacity(0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.workspace_premium_rounded,
-                    color: plan.isPopular
-                        ? const Color(0xFF0284C7)
-                        : const Color(0xFF2211C2),
-                    size: 28,
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        plan.name,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
-                        ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: plan.isPopular
+                            ? const Color(0xFF0284C7).withOpacity(0.12)
+                            : const Color(0xFF2211C2).withOpacity(0.1),
+                        shape: BoxShape.circle,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        plan.price == 0
-                            ? "Miễn phí"
-                            : "${_formatPrice(plan.price)} ${_formatPeriod(plan)}",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: plan.isPopular
-                              ? const Color(0xFF0284C7)
-                              : Colors.black87,
-                        ),
+                      child: Icon(
+                        Icons.workspace_premium_rounded,
+                        color: plan.isPopular
+                            ? const Color(0xFF0284C7)
+                            : const Color(0xFF2211C2),
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            plan.name,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            plan.price == 0
+                                ? "Miễn phí"
+                                : "${_formatPrice(plan.price)} ${_formatPeriod(plan)}",
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: plan.isPopular
+                                  ? const Color(0xFF0284C7)
+                                  : Colors.black87,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                const Divider(),
+                const SizedBox(height: 14),
+                Text(
+                  "Thông tin đơn hàng",
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey.shade800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text("Gói dịch vụ:",
+                              style: TextStyle(color: Colors.black54, fontSize: 13)),
+                          Text(plan.name,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 13)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text("Thời hạn:",
+                              style: TextStyle(color: Colors.black54, fontSize: 13)),
+                          Text(
+                            plan.durationMonths > 0
+                                ? "${plan.durationMonths} Tháng"
+                                : "14 Ngày dùng thử",
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text("Hình thức kích hoạt:",
+                              style: TextStyle(color: Colors.black54, fontSize: 13)),
+                          Text(
+                            plan.price == 0
+                                ? "Kích hoạt ngay"
+                                : "Quét VietQR tự động",
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: plan.price == 0 ? Colors.green : const Color(0xFF0284C7),
+                                fontSize: 13),
+                          ),
+                        ],
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            if (plan.price == 0) {
+                              // Gói dùng thử
+                              Get.back();
+                              Get.snackbar(
+                                "Thành công",
+                                "Tài khoản của bạn đã được kích hoạt gói dùng thử 14 ngày.",
+                                backgroundColor: Colors.green,
+                                colorText: Colors.white,
+                                margin: const EdgeInsets.all(15),
+                              );
+                              return;
+                            }
+
+                            setSheetState(() => isSubmitting = true);
+                            Get.dialog(
+                              const Center(
+                                child: CircularProgressIndicator(color: Color(0xFF0284C7)),
+                              ),
+                              barrierDismissible: false,
+                            );
+
+                            final checkout = await SubscriptionService.createCheckout(
+                              planId: plan.planId,
+                              durationMonths: duration,
+                            );
+
+                            Get.back(); // Đóng loading dialog
+
+                            if (checkout != null) {
+                              Get.back(); // Đóng bottom sheet
+
+                              // Lấy userId hiện tại từ AuthController hoặc SharedPreferences
+                              String userId = "";
+                              if (Get.isRegistered<AuthController>()) {
+                                userId = Get.find<AuthController>().currentUser.value?.id ?? "";
+                              }
+                              if (userId.isEmpty) {
+                                SharedPreferences prefs = await SharedPreferences.getInstance();
+                                userId = prefs.getString('user_id') ?? prefs.getString('userId') ?? "";
+                              }
+                              if (userId.isEmpty) {
+                                final status = await SubscriptionService.fetchMyStatus();
+                                if (status != null) {
+                                  userId = status.userId;
+                                }
+                              }
+
+                              // Mở màn hình thanh toán VietQR và lắng nghe WebSocket
+                              final result = await Get.to(() => SubscriptionPaymentPage(
+                                checkoutData: checkout,
+                                userId: userId,
+                              ));
+
+                              if (result == true) {
+                                // Tải lại thông tin sau khi thanh toán thành công
+                                _loadPlans();
+                              }
+                            } else {
+                              setSheetState(() => isSubmitting = false);
+                              Get.snackbar(
+                                "Lỗi thanh toán",
+                                "Không thể tạo mã thanh toán. Vui lòng thử lại sau!",
+                                backgroundColor: Colors.redAccent,
+                                colorText: Colors.white,
+                                margin: const EdgeInsets.all(15),
+                              );
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: plan.isPopular
+                          ? const Color(0xFF0284C7)
+                          : const Color(0xFF0F172A),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16)),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      plan.price == 0
+                          ? "Bắt Đầu Dùng Thử Ngay"
+                          : "Tiến Hành Thanh Toán (${_formatPrice(plan.price)}đ)",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            const Divider(),
-            const SizedBox(height: 14),
-            Text(
-              "Thông tin đăng ký",
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey.shade800,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text("Gói dịch vụ:",
-                          style:
-                              TextStyle(color: Colors.black54, fontSize: 13)),
-                      Text(plan.name,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 13)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text("Phương thức:",
-                          style:
-                              TextStyle(color: Colors.black54, fontSize: 13)),
-                      Text(
-                        plan.price == 0
-                            ? "Kích hoạt ngay"
-                            : "Chuyển khoản SePay / VietQR",
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: () {
-                  Get.back();
-                  Get.snackbar(
-                    "Đăng ký thành công",
-                    "Hệ thống đang chuẩn bị kích hoạt gói ${plan.name}.",
-                    backgroundColor: const Color(0xFF0284C7),
-                    colorText: Colors.white,
-                    margin: const EdgeInsets.all(15),
-                    duration: const Duration(seconds: 3),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: plan.isPopular
-                      ? const Color(0xFF0284C7)
-                      : const Color(0xFF0F172A),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  elevation: 0,
-                ),
-                child: Text(
-                  plan.price == 0
-                      ? "Xác Nhận Dùng Thử"
-                      : "Xác Nhận Đăng Ký (${_formatPrice(plan.price)}đ)",
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
       isScrollControlled: true,
     );
