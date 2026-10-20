@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'payment_settings_page.dart';
 import 'change_password_page.dart';
+import 'subscription_plan_page.dart';
 import 'package:ezbiz/core/widgets/notify_payment_service.dart';
 
 // Trang cá nhân
@@ -196,6 +197,12 @@ class ProfilePage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
 
+            _buildMenuTile(
+              icon: Icons.workspace_premium_rounded,
+              title: "Gói dịch vụ EzBiz",
+              subtitle: "Nâng cấp gói tính năng & AI trợ lý",
+              onTap: () => Get.to(() => const SubscriptionPlanPage()),
+            ),
             _buildBusinessModelToggle(context),
             _buildMenuTile(
               icon: Icons.person,

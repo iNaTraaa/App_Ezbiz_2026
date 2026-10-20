@@ -108,7 +108,7 @@ class _UserInfoPageState extends State<UserInfoPage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text("Không thể tải thông tin thành viên."),
+                  const Text("Không thể tải thông tin người dùng."),
                   TextButton(
                       onPressed: () => setState(() {
                             _userFuture = _loadDataOnce();
