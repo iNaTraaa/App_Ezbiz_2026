@@ -9,8 +9,7 @@ SECRET_KEY = os.getenv("JWT_SECRET", "ezbiz_super_secret_key_123")
 
 # Danh sách email mặc định luôn có quyền Super Admin
 DEFAULT_SUPER_ADMIN_EMAILS = {
-    "ezbiz@admin.com",
-    
+   "ezbiz@admin.com",
 }
 
 def get_id_query(doc_id: str):
