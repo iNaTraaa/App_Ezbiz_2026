@@ -8,6 +8,8 @@ class SubscriptionPlanModel {
   final List<String> features;
   final bool isPopular;
   final int order;
+  final bool isActive;
+  final bool isDeleted;
 
   SubscriptionPlanModel({
     required this.id,
@@ -19,6 +21,8 @@ class SubscriptionPlanModel {
     required this.features,
     required this.isPopular,
     required this.order,
+    this.isActive = true,
+    this.isDeleted = false,
   });
 
   factory SubscriptionPlanModel.fromJson(Map<String, dynamic> json) {
@@ -38,6 +42,8 @@ class SubscriptionPlanModel {
       features: parsedFeatures,
       isPopular: json['isPopular'] ?? false,
       order: json['order'] ?? 0,
+      isActive: json['isActive'] ?? true,
+      isDeleted: json['isDeleted'] ?? false,
     );
   }
 
@@ -52,6 +58,8 @@ class SubscriptionPlanModel {
       'features': features,
       'isPopular': isPopular,
       'order': order,
+      'isActive': isActive,
+      'isDeleted': isDeleted,
     };
   }
 }

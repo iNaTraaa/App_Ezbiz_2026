@@ -16,7 +16,7 @@ class SubscriptionService {
     };
   }
 
-  // Lấy danh sách các gói dịch vụ từ API
+  // Lấy danh sách các gói subscription 
   static Future<List<SubscriptionPlanModel>> fetchPlans() async {
     try {
       final headers = await _getHeaders();
@@ -28,6 +28,7 @@ class SubscriptionService {
         if (decoded['success'] == true && decoded['data'] is List) {
           final list = (decoded['data'] as List)
               .map((item) => SubscriptionPlanModel.fromJson(item))
+              .where((plan) => plan.isActive && !plan.isDeleted)
               .toList();
           list.sort((a, b) => a.order.compareTo(b.order));
           return list;
