@@ -88,6 +88,22 @@ async def get_my_subscription_status(current_user: dict = Depends(get_current_us
         if expires_at <= now:
             raw_status = "expired"
 
+    has_active_plan = (raw_status == "active" and days_remaining > 0)
+
+    # Lấy thông tin chi tiết của gói cước từ database
+    plan_doc = await subscription_plans_collection.find_one({"planId": plan_type})
+    current_plan_details = None
+    if plan_doc:
+        current_plan_details = {
+            "planId": plan_doc.get("planId"),
+            "name": plan_doc.get("name"),
+            "price": plan_doc.get("price", 0),
+            "durationMonths": plan_doc.get("durationMonths", 1),
+            "description": plan_doc.get("description", ""),
+            "features": plan_doc.get("features", []),
+            "isPopular": plan_doc.get("isPopular", False)
+        }
+
     return {
         "success": True,
         "data": {
@@ -97,7 +113,9 @@ async def get_my_subscription_status(current_user: dict = Depends(get_current_us
             "planType": plan_type,
             "status": raw_status,
             "expiresAt": expires_at.isoformat() if expires_at else None,
-            "daysRemaining": days_remaining
+            "daysRemaining": days_remaining,
+            "hasActivePlan": has_active_plan,
+            "currentPlanDetails": current_plan_details
         }
     }
 
