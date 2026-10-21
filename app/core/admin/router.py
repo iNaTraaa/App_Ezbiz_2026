@@ -20,6 +20,17 @@ class ToggleStatusSchema(BaseModel):
     isActive: bool
     reason: Optional[str] = ""
 
+class SubscriptionPlanCreateSchema(BaseModel):
+    planId: str = Field(..., description="Mã định danh gói duy nhất (ví dụ: enterprise, vip...)")
+    name: str = Field(..., description="Tên hiển thị của gói")
+    price: float = Field(..., ge=0, description="Giá gói tính theo VNĐ")
+    durationMonths: int = Field(1, ge=0, description="Thời hạn sử dụng mặc định (tháng)")
+    description: Optional[str] = Field("", description="Mô tả ngắn về gói")
+    features: list[str] = Field(default_factory=list, description="Danh sách các tính năng/quyền lợi của gói")
+    isPopular: Optional[bool] = Field(False, description="Đánh dấu là gói phổ biến/nổi bật")
+    isActive: Optional[bool] = Field(True, description="Kích hoạt bán ngay lập tức")
+    order: Optional[int] = Field(10, description="Thứ tự hiển thị trên bảng giá")
+
 class SubscriptionPlanPatchSchema(BaseModel):
     name: Optional[str] = None
     price: Optional[float] = None
@@ -343,8 +354,12 @@ async def toggle_user_status(
 
 
 @router.get("/plans")
-async def get_all_plans_admin(admin_user: dict = Depends(require_super_admin)):
-    cursor = subscription_plans_collection.find({}).sort("order", 1)
+async def get_all_plans_admin(
+    include_deleted: bool = Query(False, description="Bao gồm cả các gói đã xóa mềm"),
+    admin_user: dict = Depends(require_super_admin)
+):
+    query = {} if include_deleted else {"isDeleted": {"$ne": True}}
+    cursor = subscription_plans_collection.find(query).sort("order", 1)
     plans = await cursor.to_list(length=100)
     for p in plans:
         p["id"] = str(p["_id"])
@@ -352,6 +367,49 @@ async def get_all_plans_admin(admin_user: dict = Depends(require_super_admin)):
         if "updatedAt" in p and isinstance(p["updatedAt"], datetime):
             p["updatedAt"] = p["updatedAt"].isoformat()
     return {"success": True, "data": plans}
+
+
+@router.post("/plans")
+async def create_subscription_plan(
+    data: SubscriptionPlanCreateSchema,
+    admin_user: dict = Depends(require_super_admin)
+):
+    clean_plan_id = data.planId.strip().lower()
+    existing = await subscription_plans_collection.find_one({"planId": clean_plan_id})
+    if existing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Mã gói dịch vụ '{clean_plan_id}' đã tồn tại. Vui lòng chọn mã khác."
+        )
+
+    now = datetime.now(timezone.utc)
+    plan_doc = {
+        "planId": clean_plan_id,
+        "name": data.name.strip(),
+        "price": data.price,
+        "durationMonths": data.durationMonths,
+        "description": data.description.strip(),
+        "features": data.features,
+        "isPopular": data.isPopular,
+        "isActive": data.isActive,
+        "isDeleted": False,
+        "order": data.order,
+        "createdAt": now,
+        "updatedAt": now,
+        "createdBy": str(admin_user.get("_id", "admin"))
+    }
+
+    result = await subscription_plans_collection.insert_one(plan_doc)
+    plan_doc["id"] = str(result.inserted_id)
+    plan_doc.pop("_id", None)
+    plan_doc["createdAt"] = plan_doc["createdAt"].isoformat()
+    plan_doc["updatedAt"] = plan_doc["updatedAt"].isoformat()
+
+    return {
+        "success": True,
+        "message": f"Tạo mới gói dịch vụ '{data.name}' thành công!",
+        "data": plan_doc
+    }
 
 
 @router.patch("/plans/{plan_id}")
@@ -389,6 +447,42 @@ async def patch_subscription_plan(
         "message": f"Cập nhật gói dịch vụ '{updated_plan.get('name')}' thành công",
         "data": updated_plan
     }
+
+
+@router.delete("/plans/{plan_id}")
+async def soft_delete_subscription_plan(
+    plan_id: str,
+    admin_user: dict = Depends(require_super_admin)
+):
+    query = {"$or": [{"planId": plan_id}, get_id_query(plan_id)]}
+    existing_plan = await subscription_plans_collection.find_one(query)
+    if not existing_plan:
+        raise HTTPException(status_code=404, detail="Không tìm thấy gói dịch vụ cần xóa")
+
+    if existing_plan.get("isDeleted"):
+        return {
+            "success": True,
+            "message": f"Gói dịch vụ '{existing_plan.get('name')}' đã được xóa mềm trước đó."
+        }
+
+    now = datetime.now(timezone.utc)
+    await subscription_plans_collection.update_one(
+        {"_id": existing_plan["_id"]},
+        {
+            "$set": {
+                "isDeleted": True,
+                "isActive": False,
+                "deletedAt": now,
+                "deletedBy": str(admin_user.get("_id", "admin"))
+            }
+        }
+    )
+
+    return {
+        "success": True,
+        "message": f"Đã xóa mềm gói dịch vụ '{existing_plan.get('name')}'. Gói sẽ không còn xuất hiện trên Mobile App, những người dùng đã mua trước đó vẫn được tiếp tục sử dụng đến khi hết hạn."
+    }
+
 
 
 @router.get("/banks")
