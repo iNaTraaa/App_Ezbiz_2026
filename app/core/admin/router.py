@@ -393,9 +393,6 @@ async def patch_subscription_plan(
 
 @router.get("/banks")
 async def get_admin_supported_banks(admin_user: dict = Depends(require_super_admin)):
-    """
-    API Quản trị: Lấy danh sách ngân hàng Việt Nam từ BankLookup API để Admin chọn lựa.
-    """
     try:
         banks = await get_bank_list()
         return {"success": True, "data": banks}
@@ -405,9 +402,6 @@ async def get_admin_supported_banks(admin_user: dict = Depends(require_super_adm
 
 @router.get("/bank-config")
 async def get_admin_bank_config(admin_user: dict = Depends(require_super_admin)):
-    """
-    API Quản trị: Xem cấu hình tài khoản ngân hàng nhận tiền SaaS hiện tại của EzBiz.
-    """
     setting = await admin_bank_config_collection.find_one({"key": "admin_bank_config"})
     if not setting or "value" not in setting:
         return {
@@ -426,10 +420,6 @@ async def update_admin_bank_config(
     data: AdminBankConfigSchema,
     admin_user: dict = Depends(require_super_admin)
 ):
-    """
-    API Quản trị: Cập nhật tài khoản ngân hàng nhận tiền SaaS của Admin.
-    Hỗ trợ tự động gọi BankLookup verify_bank_account để kiểm tra tên chủ tài khoản thật.
-    """
     bank_code = data.bankCode.strip().upper()
     account_number = data.accountNumber.strip()
     account_owner = data.accountOwner.strip().upper() if data.accountOwner else ""
