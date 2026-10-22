@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from bson import ObjectId
 from arq.cron import cron
 from pymongo.errors import DuplicateKeyError
@@ -103,7 +103,7 @@ async def process_sepay_webhook_job(ctx, payload_dict: dict):
                 return {"status": "sub_order_insufficient_amount"}
 
             # Cập nhật trạng thái đơn hàng SaaS thành completed
-            now_dt = datetime.now()
+            now_dt = datetime.now(timezone.utc)
             await subscription_orders_collection.update_one(
                 {"_id": sub_order["_id"]},
                 {"$set": {
@@ -136,7 +136,14 @@ async def process_sepay_webhook_job(ctx, payload_dict: dict):
                         except Exception:
                             old_expires_dt = None
 
-                # Tính hạn sử dụng mới
+                # Chuẩn hóa old_expires_dt thành timezone-aware UTC
+                if old_expires_dt:
+                    if old_expires_dt.tzinfo is None:
+                        old_expires_dt = old_expires_dt.replace(tzinfo=timezone.utc)
+                    else:
+                        old_expires_dt = old_expires_dt.astimezone(timezone.utc)
+
+                # Tính hạn sử dụng mới (so sánh an toàn vì cả 2 đều là UTC aware)
                 if old_expires_dt and old_expires_dt > now_dt and old_plan == plan_id:
                     new_expires_dt = old_expires_dt + relativedelta(months=duration_months)
                 else:
@@ -408,7 +415,7 @@ async def auto_cancel_expired_orders_job(ctx):
 
     # Tự động hủy/đánh dấu hết hạn các đơn mua gói SaaS quá 15 phút
     try:
-        now_utc = datetime.now()
+        now_utc = datetime.now(timezone.utc)
         # Tìm các đơn subscription đang pending mà expiresAt <= now_utc hoặc createdAt < now_utc - 15 phút
         cutoff_15m = now_utc - relativedelta(minutes=15)
         res = await subscription_orders_collection.update_many(
