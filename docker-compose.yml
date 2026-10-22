@@ -18,7 +18,7 @@ services:
     container_name: ezbiz-redis
     restart: always
     ports:
-      - "6379:6379"
+      - "7777:7777"
     volumes:
       - redis_data:/data
 
