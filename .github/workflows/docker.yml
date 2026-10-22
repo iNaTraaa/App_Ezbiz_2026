@@ -44,7 +44,7 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT}}
           script: |
-            cd /EZBIZ/BE_HKD_2025_2026 || cd ~/EZBIZ/BE_HKD_2025_2026
+            cd ~/EZBIZ/BE_HKD_2025_2026
             docker compose pull backend arq-worker
             docker compose up -d backend arq-worker
             docker image prune -f
