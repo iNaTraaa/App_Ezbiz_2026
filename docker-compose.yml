@@ -16,6 +16,7 @@ services:
   redis:
     image: redis:alpine
     container_name: ezbiz-redis
+    command: redis-server --port 7777
     restart: always
     ports:
       - "7777:7777"
@@ -36,7 +37,7 @@ services:
       - mongodb
     environment:
       - REDIS_HOST=redis
-      - REDIS_PORT=6379
+      - REDIS_PORT=7777
       - MONGO_URI=mongodb://admin:adminpassword@mongodb:27017
     volumes:
       - ./app/static/uploads:/app/app/static/uploads
@@ -53,7 +54,7 @@ services:
       - mongodb
     environment:
       - REDIS_HOST=redis
-      - REDIS_PORT=6379
+      - REDIS_PORT=7777
       - MONGO_URI=mongodb://admin:adminpassword@mongodb:27017
 
 volumes:
