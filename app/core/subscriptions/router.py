@@ -1,6 +1,5 @@
 import urllib.parse
 from datetime import datetime, timezone, timedelta
-from typing import Optional, Literal
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 
@@ -15,8 +14,8 @@ from app.core.utils import get_current_user
 router = APIRouter(prefix="/api/subscriptions", tags=["Gói Dịch Vụ Subscription"])
 
 class CheckoutSubscriptionRequest(BaseModel):
-    planId: Literal["starter", "pro"] = Field(..., description="Mã gói dịch vụ muốn mua (starter | pro)")
-    durationMonths: int = Field(1, ge=1, le=24, description="Số tháng đăng ký (ví dụ: 1, 3, 6, 12)")
+    planId: str = Field(..., min_length=1, description="Mã gói dịch vụ muốn mua")
+    durationMonths: int = Field(1, description="Số tháng đăng ký")
 
 @router.get("/plans")
 async def get_public_subscription_plans():
