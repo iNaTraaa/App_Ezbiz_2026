@@ -11,3 +11,9 @@ WEBHOOK_SEPAY=7c2dedf1ed780f22424023ddf414f515bbc47c2cf72d3909ec77a127752d5cf6
 
 ======================================
 Run: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload  
+
+
+
+======================================
+Python 3.11
+sudo apt install python3.11 python3.11-venv python3.11-dev
