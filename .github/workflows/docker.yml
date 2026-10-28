@@ -4,6 +4,14 @@ on:
   push:
     branches:
       - master
+    paths:
+      - 'app/**'
+      - 'data/**'
+      - 'model/**'
+      - 'Dockerfile'
+      - 'requirements.txt'
+      - 'docker-compose.yml'
+      - '.github/workflows/docker.yml'
 
 jobs:
   build-and-push:
