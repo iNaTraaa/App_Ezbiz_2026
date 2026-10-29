@@ -9,7 +9,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 
 enum SubscriptionViewMode {
-  currentActivePlan, 
+  currentActivePlan,
   pricingTable,
 }
 
@@ -44,16 +44,16 @@ class _SubscriptionPlanPageState extends State<SubscriptionPlanPage> {
       final status = await SubscriptionService.fetchMyStatus();
       if (!mounted) return;
 
+      _myStatus = status;
+
       if (status != null &&
           status.hasActivePlan &&
           status.currentPlanDetails != null) {
         setState(() {
-          _myStatus = status;
           _viewMode = SubscriptionViewMode.currentActivePlan;
           _isLoading = false;
         });
       } else {
-        _myStatus = status;
         await _fetchPricingPlans(switchToPricing: true);
       }
     } catch (e) {
@@ -62,13 +62,56 @@ class _SubscriptionPlanPageState extends State<SubscriptionPlanPage> {
     }
   }
 
+  // Kiểm tra gói có trùng với gói người dùng đang sử dụng hay không
+  bool _isCurrentPlan(SubscriptionPlanModel plan) {
+    if (_myStatus == null || !_myStatus!.hasActivePlan) {
+      return false;
+    }
+
+    final currentDetails = _myStatus!.currentPlanDetails;
+    final currentPlanId = currentDetails?.planId.trim().toLowerCase() ?? '';
+    final currentPlanType = _myStatus!.planType.trim().toLowerCase();
+    final currentPlanName = currentDetails?.name.trim().toLowerCase() ?? '';
+
+    final planId = plan.planId.trim().toLowerCase();
+    final id = plan.id.trim().toLowerCase();
+    final planName = plan.name.trim().toLowerCase();
+
+    // Khớp theo planId hoặc id
+    if (currentPlanId.isNotEmpty &&
+        (planId == currentPlanId || id == currentPlanId)) {
+      return true;
+    }
+
+    // Khớp theo planType (ví dụ 'trial', 'pro',...)
+    if (currentPlanType.isNotEmpty &&
+        (planId == currentPlanType || id == currentPlanType)) {
+      return true;
+    }
+
+    // Khớp theo tên gói nếu cùng tên
+    if (currentPlanName.isNotEmpty && planName == currentPlanName) {
+      return true;
+    }
+
+    // Nếu người dùng đã có gói dịch vụ đang hoạt động, không hiển thị lại gói dùng thử (trial)
+    if (planId == 'trial' || plan.price == 0) {
+      return true;
+    }
+
+    return false;
+  }
+
   // Fetch danh sách gói dịch vụ
   Future<void> _fetchPricingPlans({bool switchToPricing = false}) async {
     final data = await SubscriptionService.fetchPlans();
     if (!mounted) return;
 
+    // Lọc bỏ gói người dùng đang sử dụng khỏi danh sách hiển thị
+    final filteredPlans = data.where((plan) => !_isCurrentPlan(plan)).toList();
+
     setState(() {
-      _plans = data;
+      _plans = filteredPlans;
       if (switchToPricing) {
         _viewMode = SubscriptionViewMode.pricingTable;
       }
@@ -169,7 +212,7 @@ class _SubscriptionPlanPageState extends State<SubscriptionPlanPage> {
       durationMonths: durationMonths > 0 ? durationMonths : 1,
     );
 
-    Get.back(); 
+    Get.back();
 
     if (checkout != null) {
       String userId = "";
