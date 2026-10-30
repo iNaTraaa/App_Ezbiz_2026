@@ -1,3 +1,5 @@
+import 'package:http/http.dart' as http;
+import 'package:ezbiz/core/services/app_http_client.dart';
 import 'package:ezbiz/core/widgets/notify_payment_service.dart';
 import 'package:ezbiz/core/services/network_controller.dart';
 import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
@@ -35,7 +37,10 @@ Future<void> main() async {
     NotificationService.checkAndInitNotification(requestIfNotGranted: false);
   });
 
-  runApp(const MyApp());
+  http.runWithClient(
+    () => runApp(const MyApp()),
+    () => AppHttpClient(),
+  );
 }
 
 class MyApp extends StatefulWidget {
@@ -63,6 +68,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // Kiểm tra trạng thái tài khoản khi người dùng quay lại ứng dụng
+      if (Get.isRegistered<AuthController>()) {
+        Get.find<AuthController>().checkLoginStatus();
+      }
+
       // Thêm một khoảng nghỉ 1 giây để Android cập nhật xong bảng quyền
       Future.delayed(const Duration(seconds: 1), () async {
         final bool isGranted =

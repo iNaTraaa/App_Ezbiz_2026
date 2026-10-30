@@ -32,9 +32,16 @@ class AuthController extends GetxController {
   bool _isShowingLockedDialog = false;
 
   // Hiển thị dialog thông báo tài khoản bị khóa
-  void showAccountLockedDialog() {
+  void showAccountLockedDialog({String? message}) {
     if (_isShowingLockedDialog) return;
     _isShowingLockedDialog = true;
+
+    // Ngay lập tức xóa token và phiên làm việc trong máy
+    _clearSession();
+
+    final displayMessage = (message != null && message.trim().isNotEmpty)
+        ? message
+        : "Tài khoản của bạn đã bị khóa";
 
     Get.closeAllSnackbars();
 
@@ -61,9 +68,9 @@ class AuthController extends GetxController {
               ),
             ],
           ),
-          content: const Text(
-            "Tài khoản của bạn đã bị khóa",
-            style: TextStyle(fontSize: 15, color: Colors.black87),
+          content: Text(
+            displayMessage,
+            style: const TextStyle(fontSize: 15, color: Colors.black87),
           ),
           actions: [
             SizedBox(
@@ -98,6 +105,21 @@ class AuthController extends GetxController {
     );
   }
 
+  // Xóa phiên đăng nhập cục bộ
+  Future<void> _clearSession() async {
+    try {
+      SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.remove('user_token');
+      await prefs.remove('user_id');
+      await prefs.remove('is_google_login');
+      await prefs.setBool('is_logged_in', false);
+      await prefs.remove(_userCacheKey);
+      currentUser.value = null;
+    } catch (e) {
+      print("Lỗi _clearSession: $e");
+    }
+  }
+
   // Kiểm tra trạng thái đăng nhập qua Token lưu trong máy và đọc/ghi cache
   // Trả về true nếu tài khoản đang hoạt động, false nếu bị khóa hoặc chưa đăng nhập
   Future<bool> checkLoginStatus() async {
@@ -105,14 +127,14 @@ class AuthController extends GetxController {
       SharedPreferences prefs = await SharedPreferences.getInstance();
       isGoogleLogin.value = prefs.getBool('is_google_login') ?? false;
 
-      // 1. Đọc ngay dữ liệu từ bộ nhớ đệm SharedPreferences để hiển thị tức thì (kể cả offline)
+      // Đọc ngay dữ liệu từ bộ nhớ đệm SharedPreferences để hiển thị tức thì (kể cả offline)
       _loadCachedProfile(prefs);
       if (currentUser.value != null && currentUser.value!.isActive == false) {
         showAccountLockedDialog();
         return false;
       }
 
-      // 2. Cập nhật thông tin mới nhất từ máy chủ nếu có kết nối mạng
+      // Cập nhật thông tin mới nhất từ máy chủ nếu có kết nối mạng
       final profile = await _authService.getProfile();
       if (profile != null) {
         currentUser.value = profile;
