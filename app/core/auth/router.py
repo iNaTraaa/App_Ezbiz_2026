@@ -267,7 +267,7 @@ async def google_login(data: GoogleLoginSchema):
         user_subscription = user_doc["subscription"]
     else:
         if not user.get("isActive", True):
-            raise HTTPException(status_code=403, detail="Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.")
+            raise HTTPException(status_code=403, detail="ACCOUNT_LOCKED")
             
         user_id = str(user["_id"])
         user_role = user.get("role", "user")

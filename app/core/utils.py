@@ -28,21 +28,34 @@ async def get_seller_id(
     """
     Dependency lấy seller_id từ JWT token hoặc X-Seller-ID header.
     Hỗ trợ chuyển đổi mượt mà không gây breaking changes.
+    Kiểm tra trạng thái tài khoản người dùng (isActive).
     """
+    seller_id = None
     if authorization and authorization.lower().startswith("bearer "):
         try:
             token = authorization.split(" ", 1)[1].strip()
             payload = jwt.decode(token, SECRET_KEY, algorithms=["HS256"])
             seller_id = payload.get("sub")
-            if seller_id:
-                return seller_id
         except Exception:
             pass
             
-    if x_seller_id:
-        return x_seller_id.strip()
+    if not seller_id and x_seller_id:
+        seller_id = x_seller_id.strip()
         
-    raise HTTPException(status_code=401, detail="Thiếu thông tin xác thực (JWT Token hoặc X-Seller-ID)")
+    if not seller_id:
+        raise HTTPException(status_code=401, detail="Thiếu thông tin xác thực")
+
+    user = await users_collection.find_one(get_id_query(seller_id), {"isActive": 1})
+    if not user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thông tin tài khoản")
+
+    if not user.get("isActive", True):
+        raise HTTPException(
+            status_code=403,
+            detail="Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên."
+        )
+
+    return seller_id
 
 async def get_current_user(
     authorization: Optional[str] = Header(None),
