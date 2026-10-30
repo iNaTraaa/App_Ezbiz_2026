@@ -199,7 +199,11 @@ class _RegisterPageState extends State<RegisterPage> {
       if (success) {
         // Cập nhật thông tin tài khoản trong AuthController
         if (Get.isRegistered<AuthController>()) {
-          await Get.find<AuthController>().checkLoginStatus();
+          final isValid = await Get.find<AuthController>().checkLoginStatus();
+          if (!isValid) {
+            setState(() => _isLoading = false);
+            return;
+          }
         }
 
         // Reload dữ liệu đơn hàng sau khi đăng nhập thành công
@@ -356,7 +360,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _handleRegister(),
                       ),
-                    const SizedBox(height: 15),
+                      const SizedBox(height: 15),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
@@ -487,9 +491,7 @@ class _RegisterPageState extends State<RegisterPage> {
         duration: const Duration(milliseconds: 200),
         height: 56,
         decoration: BoxDecoration(
-          color: isSelected
-              ? const Color(0xFF2D1F3D)
-              : const Color(0xFFFDFCFE),
+          color: isSelected ? const Color(0xFF2D1F3D) : const Color(0xFFFDFCFE),
           borderRadius: BorderRadius.circular(30),
           border: Border.all(
             color: isSelected ? Colors.white : Colors.transparent,
@@ -511,8 +513,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 style: GoogleFonts.poppins(
                   color: isSelected ? Colors.white : Colors.grey[600],
                   fontSize: 13,
-                  fontWeight:
-                      isSelected ? FontWeight.w600 : FontWeight.normal,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
                 ),
                 overflow: TextOverflow.ellipsis,
               ),

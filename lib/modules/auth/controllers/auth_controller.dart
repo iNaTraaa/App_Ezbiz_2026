@@ -29,27 +29,109 @@ class AuthController extends GetxController {
     checkLoginStatus();
   }
 
+  bool _isShowingLockedDialog = false;
+
+  // Hiển thị dialog thông báo tài khoản bị khóa
+  void showAccountLockedDialog() {
+    if (_isShowingLockedDialog) return;
+    _isShowingLockedDialog = true;
+
+    Get.closeAllSnackbars();
+
+    Get.dialog(
+      PopScope(
+        canPop: false,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+          title: Row(
+            children: const [
+              Icon(Icons.lock_person_rounded,
+                  color: Colors.redAccent, size: 28),
+              SizedBox(width: 10),
+              Text(
+                "Thông báo",
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+          content: const Text(
+            "Tài khoản của bạn đã bị khóa",
+            style: TextStyle(fontSize: 15, color: Colors.black87),
+          ),
+          actions: [
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  elevation: 0,
+                ),
+                onPressed: () async {
+                  _isShowingLockedDialog = false;
+                  await logout();
+                },
+                child: const Text(
+                  "Đăng xuất",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      barrierDismissible: false,
+    );
+  }
+
   // Kiểm tra trạng thái đăng nhập qua Token lưu trong máy và đọc/ghi cache
-  Future<void> checkLoginStatus() async {
+  // Trả về true nếu tài khoản đang hoạt động, false nếu bị khóa hoặc chưa đăng nhập
+  Future<bool> checkLoginStatus() async {
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
       isGoogleLogin.value = prefs.getBool('is_google_login') ?? false;
 
       // 1. Đọc ngay dữ liệu từ bộ nhớ đệm SharedPreferences để hiển thị tức thì (kể cả offline)
       _loadCachedProfile(prefs);
+      if (currentUser.value != null && currentUser.value!.isActive == false) {
+        showAccountLockedDialog();
+        return false;
+      }
 
       // 2. Cập nhật thông tin mới nhất từ máy chủ nếu có kết nối mạng
       final profile = await _authService.getProfile();
       if (profile != null) {
         currentUser.value = profile;
         await prefs.setString(_userCacheKey, jsonEncode(profile.toJson()));
+
+        // Kiểm tra nếu tài khoản bị khóa (khác isActive)
+        if (profile.isActive == false) {
+          showAccountLockedDialog();
+          return false;
+        }
       }
+      return true;
     } catch (e) {
       print("Không thể tải profile online (có thể do mất mạng): $e");
+      return true;
     }
   }
 
-  // Khôi phục profile từ shared preferences 
+  // Khôi phục profile từ shared preferences
   void _loadCachedProfile(SharedPreferences prefs) {
     String? cachedJson = prefs.getString(_userCacheKey);
     if (cachedJson != null && cachedJson.isNotEmpty) {
@@ -88,8 +170,10 @@ class AuthController extends GetxController {
       bool success = await _authService.signInWithGoogle();
 
       if (success) {
-        await checkLoginStatus();
-        Get.offAll(() => const MainPage());
+        final isValid = await checkLoginStatus();
+        if (isValid) {
+          Get.offAll(() => const MainPage());
+        }
       } else {
         print("Đăng nhập Google bị hủy hoặc không thành công");
       }
@@ -107,8 +191,10 @@ class AuthController extends GetxController {
       String result = await _authService.login(email, password);
 
       if (result == "success") {
-        await checkLoginStatus();
-        Get.offAll(() => const MainPage());
+        final isValid = await checkLoginStatus();
+        if (isValid) {
+          Get.offAll(() => const MainPage());
+        }
       } else {
         Get.snackbar("Lỗi", result, snackPosition: SnackPosition.TOP);
       }
@@ -150,7 +236,8 @@ class AuthController extends GetxController {
         currentUser.value!.businessType = type;
         currentUser.refresh();
         SharedPreferences prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_userCacheKey, jsonEncode(currentUser.value!.toJson()));
+        await prefs.setString(
+            _userCacheKey, jsonEncode(currentUser.value!.toJson()));
       }
       return false;
     } finally {

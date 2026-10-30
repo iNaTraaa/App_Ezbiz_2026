@@ -1,4 +1,5 @@
 import 'package:ezbiz/core/services/network_controller.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/home/views/main_page.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +36,16 @@ class _SplashScreenState extends State<SplashScreen> {
     }
 
     if (token != null && isLoggedIn) {
+      // Kiểm tra nếu tài khoản đã bị khóa trong AuthController
+      if (Get.isRegistered<AuthController>()) {
+        final auth = Get.find<AuthController>();
+        if (auth.currentUser.value != null &&
+            auth.currentUser.value!.isActive == false) {
+          auth.showAccountLockedDialog();
+          return;
+        }
+      }
+
       // Reload dữ liệu đơn hàng sau khi đăng nhập thành công
       if (Get.isRegistered<OrderHistoryController>()) {
         Get.find<OrderHistoryController>().reloadAfterLogin();

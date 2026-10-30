@@ -1,5 +1,29 @@
 import 'dart:convert';
 
+class UserSubscriptionModel {
+  String? planType;
+  String? status;
+
+  UserSubscriptionModel({
+    this.planType,
+    this.status,
+  });
+
+  factory UserSubscriptionModel.fromJson(Map<String, dynamic> json) {
+    return UserSubscriptionModel(
+      planType: json['planType'],
+      status: json['status'],
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'planType': planType,
+      'status': status,
+    };
+  }
+}
+
 class UserModel {
   String? id;
   String? fullName;
@@ -12,6 +36,9 @@ class UserModel {
   String? bankName;
   String? bankNo;
   String? bankOwner;
+  String? role;
+  bool? isActive;
+  UserSubscriptionModel? subscription;
   String? get uid => id;
 
   UserModel({
@@ -26,6 +53,9 @@ class UserModel {
     this.bankName,
     this.bankNo,
     this.bankOwner,
+    this.role,
+    this.isActive,
+    this.subscription,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -37,16 +67,22 @@ class UserModel {
       aiProfile: json['ai_profile'] is Map
           ? jsonEncode(json['ai_profile'])
           : json['ai_profile'],
-      businessType: json['business_type'] ??
+      businessType: json['activeBusinessType'] ??
+          json['business_type'] ??
           json['businessType'] ??
           json['business_model'] ??
-          json['businessModel'] ??
-          json['activeBusinessType'],
+          json['businessModel'],
       momoNo: json['momo_no'],
       momoOwner: json['momo_owner'],
       bankName: json['bank_name'],
       bankNo: json['bank_no'],
       bankOwner: json['bank_owner'],
+      role: json['role'],
+      isActive: json['isActive'] != null ? (json['isActive'] == true) : true,
+      subscription: json['subscription'] != null && json['subscription'] is Map
+          ? UserSubscriptionModel.fromJson(
+              Map<String, dynamic>.from(json['subscription']))
+          : null,
     );
   }
 
@@ -64,6 +100,9 @@ class UserModel {
       'bank_name': bankName,
       'bank_no': bankNo,
       'bank_owner': bankOwner,
+      'role': role,
+      'isActive': isActive,
+      'subscription': subscription?.toJson(),
     };
   }
 
@@ -75,16 +114,22 @@ class UserModel {
       fullName: data['fullName'] ?? '',
       mst: data['mst'] ?? '',
       aiProfile: data['ai_profile'],
-      businessType: data['business_type'] ??
+      businessType: data['activeBusinessType'] ??
+          data['business_type'] ??
           data['businessType'] ??
           data['business_model'] ??
-          data['businessModel'] ??
-          data['activeBusinessType'],
+          data['businessModel'],
       momoNo: data['momo_no'],
       momoOwner: data['momo_owner'],
       bankName: data['bank_name'],
       bankNo: data['bank_no'],
       bankOwner: data['bank_owner'],
+      role: data['role'],
+      isActive: data['isActive'] != null ? (data['isActive'] == true) : true,
+      subscription: data['subscription'] != null && data['subscription'] is Map
+          ? UserSubscriptionModel.fromJson(
+              Map<String, dynamic>.from(data['subscription']))
+          : null,
     );
   }
 

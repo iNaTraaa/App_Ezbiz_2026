@@ -87,11 +87,14 @@ class _LoginPageState extends State<LoginPage> {
 
   // Hàm lưu sự kiện và chuyển trang
   Future<void> _saveSessionAndNavigate() async {
-
-    // Cập nhật thông tin tài khoản trong AuthController
+    // Cập nhật thông tin tài khoản trong AuthController và kiểm tra trạng thái hoạt động
     bool isRegistered = Get.isRegistered<AuthController>();
     if (isRegistered) {
-      await Get.find<AuthController>().checkLoginStatus();
+      final isValid = await Get.find<AuthController>().checkLoginStatus();
+      if (!isValid) {
+        setState(() => _isLoading = false);
+        return; // Đã hiển thị dialog tài khoản bị khóa trong AuthController
+      }
     }
 
     // Reload dữ liệu đơn hàng sau khi đăng nhập

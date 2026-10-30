@@ -11,7 +11,7 @@ class AuthService {
     scopes: ['email', 'profile'],
   );
 
-  // Đăng ký tài khoản mới bằng email và mật khẩu qua Backend FastAPI
+  // Đăng ký tài khoản mới bằng email và mật khẩu
   Future<String> register(UserModel user, String password) async {
     if (password.length < 6) {
       return "Mật khẩu phải có ít nhất 6 ký tự!";
