@@ -47,7 +47,10 @@ class UserProfileResponse(BaseModel):
     activeBusinessType: str = "grocery"
     role: Optional[str] = "user"
     isActive: Optional[bool] = True
-    subscription: Optional[dict] = None
+    subscription: Optional[dict] = {
+        "planType": "trial",
+        "status": "active"
+    }
 
 class UserProfileUpdateSchema(BaseModel):
     fullName: Optional[str] = None
@@ -163,10 +166,10 @@ async def login(data: LoginSchema):
             "activeBusinessType": user.get("activeBusinessType", "grocery"),
             "role": user.get("role", "user"),
             "isActive": user.get("isActive", True),
-            "subscription": user.get("subscription", {
+            "subscription": user.get("subscription") or {
                 "planType": "trial",
                 "status": "active"
-            })
+            }
         }
     }
 
@@ -189,7 +192,10 @@ async def get_profile(seller_id: str = Depends(get_seller_id)):
         "activeBusinessType": user.get("activeBusinessType", "grocery"),
         "role": user.get("role", "user"),
         "isActive": user.get("isActive", True),
-        "subscription": user.get("subscription")
+        "subscription": user.get("subscription") or {
+            "planType": "trial",
+            "status": "active"
+        }
     }
 
 @router.put("/profile")
@@ -266,7 +272,10 @@ async def google_login(data: GoogleLoginSchema):
         user_id = str(user["_id"])
         user_role = user.get("role", "user")
         user_is_active = user.get("isActive", True)
-        user_subscription = user.get("subscription")
+        user_subscription = user.get("subscription") or {
+            "planType": "trial",
+            "status": "active"
+        }
         await users_collection.update_one(
             {"_id": user["_id"]},
             {"$set": {
