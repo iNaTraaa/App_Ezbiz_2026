@@ -46,31 +46,30 @@ class AppHttpClient extends http.BaseClient {
   }
 
   void _handleLockedResponse(int statusCode, dynamic decoded) {
-    String? detail;
+
+    String? backendMessage;
     if (decoded is Map) {
-      detail = (decoded['detail'] ?? decoded['message'] ?? decoded['error'])
-          ?.toString();
+      backendMessage = (decoded['detail'])?.toString();
     } else if (decoded is String) {
-      detail = decoded;
+      backendMessage = decoded;
     }
 
-    final detailLower = detail?.toLowerCase() ?? '';
-    final isLocked = statusCode == 403 &&
-        (detail == 'ACCOUNT_LOCKED');
+    final detailLower = backendMessage?.toLowerCase() ?? '';
+    final bool isLocked = (statusCode == 403);
 
     if (isLocked) {
-      final String message = (detail != null &&
-              detail != 'ACCOUNT_LOCKED' &&
-              detail.trim().isNotEmpty)
-          ? detail
-          : "Tài khoản của bạn đã bị khóa";
+      final String displayMessage = (backendMessage != null &&
+              backendMessage != 'ACCOUNT_LOCKED' &&
+              backendMessage.trim().isNotEmpty)
+          ? backendMessage
+          : "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.";
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (Get.isRegistered<AuthController>()) {
-          Get.find<AuthController>().showAccountLockedDialog(message: message);
+          Get.find<AuthController>()
+              .showAccountLockedDialog(message: displayMessage);
         }
       });
     }
   }
 }
-
