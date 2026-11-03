@@ -350,13 +350,13 @@ class _SubscriptionPaymentPageState extends State<SubscriptionPaymentPage> {
                       padding: const EdgeInsets.all(8),
                       child: Image.network(
                         checkout.qrUrl,
-                        width: 230,
+                        width: 260,
                         height: 230,
                         fit: BoxFit.contain,
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) return child;
                           return Container(
-                            width: 230,
+                            width: 260,
                             height: 230,
                             color: Colors.grey.shade100,
                             child: const Center(
