@@ -5,9 +5,8 @@ import 'package:http/http.dart' as http;
 
 class ChatAIService {
   static const String _defaultUrl = "https://api.xah.io/v1/chat/completions";
-  static const String _defaultModel = "nhatnam201104/gemini-3.7";
+  static const String _defaultModel = "tuanxedich28/gpt-5.6-luna-high";
 
-  /// System Prompt ràng buộc phạm vi AI chỉ hoạt động trong tư vấn Pháp luật Việt Nam
   static const String defaultLegalSystemPrompt = '''
 BẠN LÀ TRỢ LÝ AI CHUYÊN TƯ VẤN PHÁP LUẬT TẠI VIỆT NAM (EZBIZ LEGAL & TAX AI).
 
@@ -38,10 +37,9 @@ BẠN LÀ TRỢ LÝ AI CHUYÊN TƯ VẤN PHÁP LUẬT TẠI VIỆT NAM (EZBIZ LE
 ''';
 
   static String get apiKey {
-    return dotenv.env['API_GEMINI'] ?? '';
+    return dotenv.env['API_GEMINI'] ?? dotenv.env['GEMINI_KEY'] ?? '';
   }
 
-  /// Gửi tin nhắn tới Gemini API với System Prompt giới hạn phạm vi Pháp luật Việt Nam
   static Future<String?> sendMessage({
     required List<Map<String, String>> messages,
     String? systemPrompt,
@@ -57,7 +55,6 @@ BẠN LÀ TRỢ LÝ AI CHUYÊN TƯ VẤN PHÁP LUẬT TẠI VIỆT NAM (EZBIZ LE
     try {
       final List<Map<String, String>> fullMessages = [];
 
-      // Xây dựng System Prompt kết hợp ràng buộc Pháp luật Việt Nam và ngữ cảnh bổ sung (nếu có)
       String effectiveSystemPrompt = defaultLegalSystemPrompt;
       if (systemPrompt != null && systemPrompt.trim().isNotEmpty) {
         effectiveSystemPrompt +=
@@ -81,9 +78,6 @@ BẠN LÀ TRỢ LÝ AI CHUYÊN TƯ VẤN PHÁP LUẬT TẠI VIỆT NAM (EZBIZ LE
         requestBody['temperature'] = temperature;
       }
 
-      debugPrint(
-          '[ChatAIService] Sending request to $_defaultUrl with model ${requestBody['model']}...');
-
       final response = await http.post(
         Uri.parse(_defaultUrl),
         headers: {
@@ -105,17 +99,11 @@ BẠN LÀ TRỢ LÝ AI CHUYÊN TƯ VẤN PHÁP LUẬT TẠI VIỆT NAM (EZBIZ LE
             return message['content'].toString();
           }
         }
-        debugPrint(
-            '[ChatAIService] Unexpected response structure: ${response.body}');
         return null;
       } else {
-        debugPrint(
-            '[ChatAIService] API error: ${response.statusCode} - ${response.body}');
         return null;
       }
-    } catch (e, stackTrace) {
-      debugPrint('[ChatAIService] Exception during API call: $e');
-      debugPrint(stackTrace.toString());
+    } catch (e) {
       return null;
     }
   }
