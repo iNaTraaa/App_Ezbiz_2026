@@ -578,7 +578,7 @@ class TaxAiController extends ChangeNotifier {
     }
   }
 
-  /// Cuộn nhảy tức thì xuống đáy khi mở trang hoặc đổi session (không dùng animate để tránh giật/trắng màn hình)
+  // Cuộn xuống đáy khi mở trang hoặc đổi session
   void jumpToBottomInstantly() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!scrollController.hasClients) return;
