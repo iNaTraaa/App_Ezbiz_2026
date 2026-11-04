@@ -134,7 +134,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       ),
       itemCount: _controller.messages.length,
       itemBuilder: (context, index) => ChatMessageBubble(
-        key: ValueKey(_controller.messages[index]['time'] ?? index),
+        key: ValueKey('${_controller.messages[index]['time']}_$index'),
         message: _controller.messages[index],
       ),
     );

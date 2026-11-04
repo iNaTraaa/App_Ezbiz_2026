@@ -151,7 +151,7 @@ class TaxAiController extends ChangeNotifier {
     _isAutoScroll = true;
     _isLoading = false;
     notifyListeners();
-    scrollToBottom();
+    jumpToBottomInstantly();
   }
 
   // Gửi tin nhắn
@@ -576,6 +576,28 @@ class TaxAiController extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Cuộn nhảy tức thì xuống đáy khi mở trang hoặc đổi session (không dùng animate để tránh giật/trắng màn hình)
+  void jumpToBottomInstantly() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!scrollController.hasClients) return;
+
+      void step(int attemptsLeft) {
+        if (!scrollController.hasClients) return;
+        final maxExtent = scrollController.position.maxScrollExtent;
+        if (scrollController.position.pixels < maxExtent) {
+          scrollController.jumpTo(maxExtent);
+        }
+        if (attemptsLeft > 0) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            step(attemptsLeft - 1);
+          });
+        }
+      }
+
+      step(5);
+    });
   }
 
   void scrollToBottom() {
