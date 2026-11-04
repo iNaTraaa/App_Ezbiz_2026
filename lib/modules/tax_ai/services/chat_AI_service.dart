@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 class ChatAIService {
   static const String _defaultUrl = "https://api.xah.io/v1/chat/completions";
-  static const String _defaultModel = "thanhnhan9023/gemini-3.7-flash-high";
+  static const String _defaultModel = "nhatnam201104/gemini-3.7";
 
   /// System Prompt ràng buộc phạm vi AI chỉ hoạt động trong tư vấn Pháp luật Việt Nam
   static const String defaultLegalSystemPrompt = '''
@@ -38,7 +38,7 @@ BẠN LÀ TRỢ LÝ AI CHUYÊN TƯ VẤN PHÁP LUẬT TẠI VIỆT NAM (EZBIZ LE
 ''';
 
   static String get apiKey {
-    return dotenv.env['API_GEMINI'] ??'';
+    return dotenv.env['API_GEMINI'] ?? '';
   }
 
   /// Gửi tin nhắn tới Gemini API với System Prompt giới hạn phạm vi Pháp luật Việt Nam
