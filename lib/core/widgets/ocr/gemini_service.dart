@@ -64,7 +64,7 @@ class GeminiOcrService {
           'Content-Type': 'application/json; charset=utf-8',
         },
         body: jsonEncode({
-          'model': 'gemini-2.5-flash-lite',
+          "model":"thanhnhan9023/gemini-3.7-flash-high",
           'messages': [
             {
               'role': 'user',

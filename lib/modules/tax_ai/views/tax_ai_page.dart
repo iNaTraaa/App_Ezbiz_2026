@@ -10,6 +10,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
+import 'package:ezbiz/modules/tax_ai/services/chat_AI_service.dart';
 
 // Các trạng thái của chat
 enum ChatState { idle, thinking, streaming, completed, error }
@@ -124,7 +125,9 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     await _initSpeech();
     await _loadSessionHistory();
     await _loadUserProfile();
-    _connectWebSocket();
+
+    // [LOCAL AI WS] Mở comment nếu muốn kết nối WebSocket AI Local
+    // _connectWebSocket();
   }
 
   // Xử lý kết nối với websocket
@@ -224,6 +227,10 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
 
     await _loadUserProfile();
 
+    /* =========================================================================
+     * [LOCAL AI WS] Đoạn code bắt tín hiệu qua WebSocket / API Local
+     * Mở comment đoạn này nếu muốn chuyển lại dùng AI Local:
+     *
     if (!_isSocketConnected || _channel == null) {
       _handleConnectionFailureInChat();
       return;
@@ -252,6 +259,70 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     } catch (e) {
       debugPrint("Send Exception: $e");
       _handleConnectionFailureInChat();
+    }
+     * ========================================================================= */
+
+    // [GEMINI API] Sử dụng ChatAIService với GEMINI_KEY từ .env
+    _setChatState(ChatState.thinking);
+
+    try {
+      // 1. Chuyển đổi lịch sử chat phù hợp định dạng role 'user' / 'assistant'
+      final rawHistory = _getRecentHistory();
+      final List<Map<String, String>> chatMessages = [];
+      for (final item in rawHistory) {
+        final role = (item['role']?.toString().toLowerCase() == 'ai')
+            ? 'assistant'
+            : 'user';
+        final content = item['content']?.toString() ?? '';
+        if (content.isNotEmpty) {
+          chatMessages.add({
+            'role': role,
+            'content': content,
+          });
+        }
+      }
+
+      // Thêm câu hỏi hiện tại của người dùng
+      chatMessages.add({
+        'role': 'user',
+        'content': query,
+      });
+
+      // 2. Xây dựng System Prompt với vai trò chuyên gia thuế HKD & thông tin hồ sơ
+      String systemPrompt =
+          "Bạn là trợ lý AI thông minh chuyên về thuế, hóa đơn, kế toán và quy định pháp lý cho Hộ kinh doanh cá thể tại Việt Nam (EzBiz Tax AI).\n"
+          "Nhiệm vụ của bạn: giải đáp thắc mắc, hướng dẫn kê khai nộp thuế, phân loại thuế suất doanh thu, chi phí, hóa đơn điện tử chính xác theo quy định pháp luật Việt Nam hiện hành.\n"
+          "Phong cách trả lời: chuyên nghiệp, tận tâm, ngắn gọn, dễ hiểu, định dạng Markdown rõ ràng.";
+
+      if (_aiProfile.trim().isNotEmpty) {
+        systemPrompt += "\n\nThông tin hồ sơ hộ kinh doanh hiện tại:\n$_aiProfile";
+      }
+
+      // 3. Gửi request tới ChatAIService
+      final responseText = await ChatAIService.sendMessage(
+        messages: chatMessages,
+        systemPrompt: systemPrompt,
+      );
+
+      // Nếu yêu cầu đã bị hủy trong quá trình chờ phản hồi
+      if (_currentRequestId != newRequestId) return;
+
+      if (responseText == null || responseText.trim().isEmpty) {
+        _handleConnectionFailureInChat();
+        return;
+      }
+
+      // 4. Bắt đầu hiển thị câu trả lời dạng hiệu ứng gõ chữ (typewriter)
+      _setChatState(ChatState.streaming);
+      _addEmptyAiMessage();
+      _aiResponseBuffer = _cleanText(responseText);
+      _isApiDone = true;
+      _startTypewriter();
+    } catch (e) {
+      debugPrint("ChatAIService error: $e");
+      if (_currentRequestId == newRequestId) {
+        _handleConnectionFailureInChat();
+      }
     }
   }
 
@@ -311,7 +382,9 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
   Future<void> _handleBackgroundCancellation(
       String userId, String? msgId) async {
     try {
-      // Gọi API Stop
+      /* =======================================================================
+       * [LOCAL AI] Gọi API Stop ngầm tới server AI Local
+       *
       final uri = Uri.parse('$_apiUrl/chat/stop');
 
       http
@@ -325,6 +398,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
       }).catchError((err) {
         debugPrint("Lỗi gọi API Stop ngầm: $err");
       });
+       * ======================================================================= */
 
       // b. Cập nhật ẩn tin nhắn (Soft Delete)
       if (msgId != null) {
@@ -336,8 +410,11 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
         );
       }
 
-      // c. Reset socket
+      /* =======================================================================
+       * [LOCAL AI WS] Reset socket local
+       *
       _reconnectWebSocket();
+       * ======================================================================= */
     } catch (e) {
       debugPrint("Lỗi xử lý hủy ngầm: $e");
     }
@@ -362,7 +439,8 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
     // _saveMessage(_connectionErrorMessage, false);
     _scrollToBottom();
 
-    if (!_isSocketConnected) _reconnectWebSocket();
+    // [LOCAL AI WS] Uncomment nếu dùng lại WebSocket local
+    // if (!_isSocketConnected) _reconnectWebSocket();
   }
 
   // Nhận data và kiểm tra id

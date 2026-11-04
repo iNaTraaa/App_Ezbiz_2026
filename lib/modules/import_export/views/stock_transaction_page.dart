@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:ezbiz/core/utils/currency_format.dart';
-import 'package:ezbiz/core/utils/ocr_service.dart';
 import 'package:ezbiz/core/utils/ocr_result_model.dart';
 import 'package:ezbiz/core/widgets/ocr/gemini_service.dart';
 import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
