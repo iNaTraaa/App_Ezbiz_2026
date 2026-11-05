@@ -70,6 +70,7 @@ class TaxAiController extends ChangeNotifier {
 
   // Khởi tạo controller
   Future<void> init() async {
+    if (_sessionHistory.isNotEmpty || _messages.isNotEmpty) return;
     _isLoading = true;
     notifyListeners();
 

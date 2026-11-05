@@ -14,7 +14,10 @@ class ChatAiPage extends StatefulWidget {
   State<ChatAiPage> createState() => _ChatAiPageState();
 }
 
-class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
+class _ChatAiPageState extends State<ChatAiPage>
+    with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   late final TaxAiController _controller;
 
   // Animation cho overlay lịch sử chat
@@ -142,6 +145,7 @@ class _ChatAiPageState extends State<ChatAiPage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, child) {

@@ -65,6 +65,7 @@ class _MainPageState extends State<MainPage> {
 
   // Hàm chuyển tab có kiểm tra mạng (bỏ qua Trang chủ - index 0)
   void _selectTab(int index) {
+    FocusScope.of(context).unfocus();
     final networkController = NetworkController.to;
     if (index != 0 && networkController.isOffline.value) {
       final String pageTitle =
@@ -103,9 +104,9 @@ class _MainPageState extends State<MainPage> {
           ? (isFnb ? "Thực Đơn" : "Nhà Kho")
           : _title[_currentIndex];
 
-      final Widget currentScreen = _currentIndex == 3
-          ? (isFnb ? const FoodItemsPage(isEmbedded: true) : const ProductBody())
-          : _screens[_currentIndex];
+
+
+
 
       return Scaffold(
         // Dùng Column để đặt Header trên cùng
@@ -122,7 +123,21 @@ class _MainPageState extends State<MainPage> {
             ),
 
             // Nội dung trang chiếm phần diện tích còn lại
-            Expanded(child: currentScreen),
+            // Nội dung trang chiếm phần diện tích còn lại (dùng IndexedStack để giữ nguyên trạng thái các tab khi chuyển đổi)
+            Expanded(
+              child: IndexedStack(
+                index: _currentIndex,
+                children: [
+                  _screens[0],
+                  _screens[1],
+                  _screens[2],
+                  isFnb
+                      ? const FoodItemsPage(isEmbedded: true)
+                      : _screens[3],
+                  _screens[4],
+                ],
+              ),
+            ),
           ],
         ),
 
