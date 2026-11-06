@@ -9,8 +9,6 @@ import 'payment_settings_page.dart';
 import 'change_password_page.dart';
 import 'subscription_plan_page.dart';
 import 'package:ezbiz/core/widgets/notify_payment_service.dart';
-
-// Trang cá nhân
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
 
@@ -400,6 +398,33 @@ class ProfilePage extends StatelessWidget {
     }
   }
 
+  Widget _buildSubscriptionTag() {
+    return Obx(() {
+      final planType = authController.currentUser.value?.subscription?.planType;
+      if (planType == null || planType.trim().isEmpty) {
+        return const SizedBox.shrink();
+      }
+
+      return Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: primaryColor.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: primaryColor.withOpacity(0.2)),
+        ),
+        child: Text(
+          planType,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: primaryColor,
+          ),
+        ),
+      );
+    });
+  }
+
   Widget _buildHeader() {
     return Column(
       children: [
@@ -419,8 +444,8 @@ class ProfilePage extends StatelessWidget {
             child: Icon(Icons.storefront, size: 45, color: primaryColor),
           ),
         ),
-        const SizedBox(height: 15),
-        // Hiển thị tên người dùng từ AuthController (đã load sẵn khi đăng nhập)
+        const SizedBox(height: 12),
+        _buildSubscriptionTag(),
         Obx(() => Text(
               authController.currentUser.value?.fullName ?? "Người dùng EzBiz",
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),

@@ -11,7 +11,11 @@ class UserSubscriptionModel {
 
   factory UserSubscriptionModel.fromJson(Map<String, dynamic> json) {
     return UserSubscriptionModel(
-      planType: json['planType'],
+      planType: json['planType'] ??
+          json['plan_type'] ??
+          json['planId'] ??
+          json['plan_id'] ??
+          json['type'],
       status: json['status'],
     );
   }
@@ -79,9 +83,16 @@ class UserModel {
       bankOwner: json['bank_owner'],
       role: json['role'],
       isActive: json['isActive'] != null ? (json['isActive'] == true) : true,
-      subscription: json['subscription'] != null && json['subscription'] is Map
-          ? UserSubscriptionModel.fromJson(
-              Map<String, dynamic>.from(json['subscription']))
+      subscription: json['subscription'] != null
+          ? (json['subscription'] is Map
+              ? UserSubscriptionModel.fromJson(
+                  Map<String, dynamic>.from(json['subscription']))
+              : (json['subscription'] is String &&
+                      json['subscription'].toString().trim().startsWith('{')
+                  ? UserSubscriptionModel.fromJson(
+                      Map<String, dynamic>.from(jsonDecode(json['subscription'])))
+                  : UserSubscriptionModel(
+                      planType: json['subscription'].toString())))
           : null,
     );
   }
@@ -126,14 +137,20 @@ class UserModel {
       bankOwner: data['bank_owner'],
       role: data['role'],
       isActive: data['isActive'] != null ? (data['isActive'] == true) : true,
-      subscription: data['subscription'] != null && data['subscription'] is Map
-          ? UserSubscriptionModel.fromJson(
-              Map<String, dynamic>.from(data['subscription']))
+      subscription: data['subscription'] != null
+          ? (data['subscription'] is Map
+              ? UserSubscriptionModel.fromJson(
+                  Map<String, dynamic>.from(data['subscription']))
+              : (data['subscription'] is String &&
+                      data['subscription'].toString().trim().startsWith('{')
+                  ? UserSubscriptionModel.fromJson(
+                      Map<String, dynamic>.from(jsonDecode(data['subscription'])))
+                  : UserSubscriptionModel(
+                      planType: data['subscription'].toString())))
           : null,
     );
   }
-
-  // Chuyển từ Object sang Map để lưu lên Firestore
+  
   Map<String, dynamic> toMap() {
     return toJson();
   }

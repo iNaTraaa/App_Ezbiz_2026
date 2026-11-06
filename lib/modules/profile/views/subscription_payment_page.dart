@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -159,6 +160,9 @@ class _SubscriptionPaymentPageState extends State<SubscriptionPaymentPage> {
       _isSuccess = true;
     });
     _countdownTimer?.cancel();
+    if (Get.isRegistered<AuthController>()) {
+      Get.find<AuthController>().checkLoginStatus();
+    }
 
     Get.dialog(
       Dialog(

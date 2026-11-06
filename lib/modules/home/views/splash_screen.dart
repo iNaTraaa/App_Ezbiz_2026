@@ -36,9 +36,9 @@ class _SplashScreenState extends State<SplashScreen> {
     }
 
     if (token != null && isLoggedIn) {
-      // Kiểm tra nếu tài khoản đã bị khóa trong AuthController
       if (Get.isRegistered<AuthController>()) {
         final auth = Get.find<AuthController>();
+        await auth.checkLoginStatus();
         if (auth.currentUser.value != null &&
             auth.currentUser.value!.isActive == false) {
           auth.showAccountLockedDialog();
