@@ -29,7 +29,7 @@ class SubscriptionPlanCreateSchema(BaseModel):
     features: list[str] = Field(default_factory=list, description="Danh sách các tính năng/quyền lợi của gói")
     isPopular: Optional[bool] = Field(False, description="Đánh dấu là gói phổ biến/nổi bật")
     isActive: Optional[bool] = Field(True, description="Kích hoạt bán ngay lập tức")
-    order: Optional[int] = Field(10, description="Thứ tự hiển thị trên bảng giá")
+    order: Optional[int] = Field(None, description="Thứ tự hiển thị trên bảng giá. Nếu để trống hoặc trùng, hệ thống sẽ tự động gán vị trí tiếp theo.")
 
 class SubscriptionPlanPatchSchema(BaseModel):
     name: Optional[str] = None
@@ -40,6 +40,9 @@ class SubscriptionPlanPatchSchema(BaseModel):
     isPopular: Optional[bool] = None
     isActive: Optional[bool] = None
     order: Optional[int] = None
+
+class PlansReorderSchema(BaseModel):
+    planIds: list[str] = Field(..., min_items=1, description="Danh sách các mã planId hoặc ObjectId theo thứ tự mong muốn từ trên xuống dưới (vị trí 1, 2, 3...)")
 
 class AdminBankConfigSchema(BaseModel):
     bankCode: str = Field(..., description="Mã ngân hàng (ví dụ: MB, VCB, ICB, ACB...)")
@@ -353,13 +356,22 @@ async def toggle_user_status(
     }
 
 
+async def get_next_plan_order() -> int:
+    highest = await subscription_plans_collection.find(
+        {"isDeleted": {"$ne": True}}
+    ).sort("order", -1).limit(1).to_list(1)
+    if highest and "order" in highest[0] and isinstance(highest[0].get("order"), int):
+        return highest[0]["order"] + 1
+    return 1
+
+
 @router.get("/plans")
 async def get_all_plans_admin(
     include_deleted: bool = Query(False, description="Bao gồm cả các gói đã xóa mềm"),
     admin_user: dict = Depends(require_super_admin)
 ):
     query = {} if include_deleted else {"isDeleted": {"$ne": True}}
-    cursor = subscription_plans_collection.find(query).sort("order", 1)
+    cursor = subscription_plans_collection.find(query).sort([("order", 1), ("createdAt", 1)])
     plans = await cursor.to_list(length=100)
     for p in plans:
         p["id"] = str(p["_id"])
@@ -382,6 +394,18 @@ async def create_subscription_plan(
             detail=f"Mã gói dịch vụ '{clean_plan_id}' đã tồn tại. Vui lòng chọn mã khác."
         )
 
+    # Tự động gán vị trí order thông minh tránh xung đột
+    assigned_order = data.order
+    if assigned_order is None or assigned_order <= 0:
+        assigned_order = await get_next_plan_order()
+    else:
+        conflict = await subscription_plans_collection.find_one({
+            "isDeleted": {"$ne": True},
+            "order": assigned_order
+        })
+        if conflict:
+            assigned_order = await get_next_plan_order()
+
     now = datetime.now(timezone.utc)
     plan_doc = {
         "planId": clean_plan_id,
@@ -393,7 +417,7 @@ async def create_subscription_plan(
         "isPopular": data.isPopular,
         "isActive": data.isActive,
         "isDeleted": False,
-        "order": data.order,
+        "order": assigned_order,
         "createdAt": now,
         "updatedAt": now,
         "createdBy": str(admin_user.get("_id", "admin"))
@@ -407,8 +431,39 @@ async def create_subscription_plan(
 
     return {
         "success": True,
-        "message": f"Tạo mới gói dịch vụ '{data.name}' thành công!",
+        "message": f"Tạo mới gói dịch vụ '{data.name}' thành công (vị trí {assigned_order})!",
         "data": plan_doc
+    }
+
+
+@router.put("/plans/reorder")
+async def reorder_subscription_plans(
+    data: PlansReorderSchema,
+    admin_user: dict = Depends(require_super_admin)
+):
+    now = datetime.now(timezone.utc)
+    for idx, pid in enumerate(data.planIds, start=1):
+        clean_pid = pid.strip()
+        query = {"$or": [{"planId": clean_pid}, get_id_query(clean_pid)]}
+        await subscription_plans_collection.update_one(
+            query,
+            {"$set": {"order": idx, "updatedAt": now, "updatedBy": str(admin_user.get("_id", "admin"))}}
+        )
+
+    cursor = subscription_plans_collection.find({"isDeleted": {"$ne": True}}).sort([("order", 1), ("createdAt", 1)])
+    plans = await cursor.to_list(length=100)
+    for p in plans:
+        p["id"] = str(p["_id"])
+        p.pop("_id", None)
+        if "updatedAt" in p and isinstance(p["updatedAt"], datetime):
+            p["updatedAt"] = p["updatedAt"].isoformat()
+        if "createdAt" in p and isinstance(p["createdAt"], datetime):
+            p["createdAt"] = p["createdAt"].isoformat()
+
+    return {
+        "success": True,
+        "message": f"Cập nhật thứ tự {len(data.planIds)} gói dịch vụ thành công!",
+        "data": plans
     }
 
 
@@ -509,6 +564,21 @@ async def restore_subscription_plan(
         }
 
     now = datetime.now(timezone.utc)
+    current_order = existing_plan.get("order")
+    reassigned_order = None
+
+    if current_order is not None and isinstance(current_order, int):
+        # Kiểm tra xem có gói nào chưa bị xóa mềm đang chiếm vị trí current_order không
+        conflict = await subscription_plans_collection.find_one({
+            "isDeleted": {"$ne": True},
+            "order": current_order,
+            "_id": {"$ne": existing_plan["_id"]}
+        })
+        if conflict:
+            reassigned_order = await get_next_plan_order()
+    else:
+        reassigned_order = await get_next_plan_order()
+
     update_payload = {
         "isDeleted": False,
         "isActive": activate,
@@ -516,6 +586,8 @@ async def restore_subscription_plan(
         "restoredAt": now,
         "restoredBy": str(admin_user.get("_id", "admin"))
     }
+    if reassigned_order is not None:
+        update_payload["order"] = reassigned_order
 
     await subscription_plans_collection.update_one(
         {"_id": existing_plan["_id"]},
@@ -536,9 +608,15 @@ async def restore_subscription_plan(
         restored_plan["restoredAt"] = restored_plan["restoredAt"].isoformat()
 
     status_note = "và đã mở bán lại trên Mobile App" if activate else "nhưng đang tạm ẩn (isActive: false)"
+    if reassigned_order is not None and current_order is not None:
+        order_msg = f" (Do vị trí cũ #{current_order} đã có gói khác sử dụng nên tự động xếp vào cuối - vị trí #{reassigned_order})"
+    else:
+        final_order = restored_plan.get("order", current_order)
+        order_msg = f" (vị trí #{final_order})"
+
     return {
         "success": True,
-        "message": f"Khôi phục gói dịch vụ '{existing_plan.get('name')}' thành công {status_note}!",
+        "message": f"Khôi phục gói dịch vụ '{existing_plan.get('name')}' thành công {status_note}!{order_msg}",
         "data": restored_plan
     }
 

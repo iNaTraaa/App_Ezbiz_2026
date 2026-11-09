@@ -19,7 +19,7 @@ class CheckoutSubscriptionRequest(BaseModel):
 
 @router.get("/plans")
 async def get_public_subscription_plans():
-    cursor = subscription_plans_collection.find({"isActive": True, "isDeleted": {"$ne": True}}).sort("order", 1)
+    cursor = subscription_plans_collection.find({"isActive": True, "isDeleted": {"$ne": True}}).sort([("order", 1), ("createdAt", 1)])
     plans = await cursor.to_list(length=100)
     
     result = []

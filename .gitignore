@@ -12,3 +12,4 @@ app/static/uploads/*
 .kilo/
 *docs
 *gehihi
+.vscode/
