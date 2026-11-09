@@ -484,6 +484,66 @@ async def soft_delete_subscription_plan(
     }
 
 
+@router.post("/plans/{plan_id}/restore")
+async def restore_subscription_plan(
+    plan_id: str,
+    activate: bool = Query(True, description="Tự động mở bán lại gói sau khi khôi phục (isActive: True)"),
+    admin_user: dict = Depends(require_super_admin)
+):
+    query = {"$or": [{"planId": plan_id}, get_id_query(plan_id)]}
+    existing_plan = await subscription_plans_collection.find_one(query)
+    if not existing_plan:
+        raise HTTPException(status_code=404, detail="Không tìm thấy gói dịch vụ cần khôi phục")
+
+    if not existing_plan.get("isDeleted"):
+        return {
+            "success": True,
+            "message": f"Gói dịch vụ '{existing_plan.get('name')}' hiện không ở trạng thái bị xóa mềm.",
+            "data": {
+                "id": str(existing_plan["_id"]),
+                "planId": existing_plan.get("planId"),
+                "name": existing_plan.get("name"),
+                "isActive": existing_plan.get("isActive", True),
+                "isDeleted": False
+            }
+        }
+
+    now = datetime.now(timezone.utc)
+    update_payload = {
+        "isDeleted": False,
+        "isActive": activate,
+        "updatedAt": now,
+        "restoredAt": now,
+        "restoredBy": str(admin_user.get("_id", "admin"))
+    }
+
+    await subscription_plans_collection.update_one(
+        {"_id": existing_plan["_id"]},
+        {
+            "$set": update_payload,
+            "$unset": {"deletedAt": "", "deletedBy": ""}
+        }
+    )
+
+    restored_plan = await subscription_plans_collection.find_one({"_id": existing_plan["_id"]})
+    restored_plan["id"] = str(restored_plan["_id"])
+    restored_plan.pop("_id", None)
+    if "updatedAt" in restored_plan and isinstance(restored_plan["updatedAt"], datetime):
+        restored_plan["updatedAt"] = restored_plan["updatedAt"].isoformat()
+    if "createdAt" in restored_plan and isinstance(restored_plan["createdAt"], datetime):
+        restored_plan["createdAt"] = restored_plan["createdAt"].isoformat()
+    if "restoredAt" in restored_plan and isinstance(restored_plan["restoredAt"], datetime):
+        restored_plan["restoredAt"] = restored_plan["restoredAt"].isoformat()
+
+    status_note = "và đã mở bán lại trên Mobile App" if activate else "nhưng đang tạm ẩn (isActive: false)"
+    return {
+        "success": True,
+        "message": f"Khôi phục gói dịch vụ '{existing_plan.get('name')}' thành công {status_note}!",
+        "data": restored_plan
+    }
+
+
+
 
 @router.get("/banks")
 async def get_admin_supported_banks(admin_user: dict = Depends(require_super_admin)):
