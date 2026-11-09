@@ -462,7 +462,7 @@ async def reorder_subscription_plans(
 
     return {
         "success": True,
-        "message": f"Cập nhật thứ tự {len(data.planIds)} gói dịch vụ thành công!",
+        "message": f"Cập nhật thứ tự gói dịch vụ thành công!",
         "data": plans
     }
 
