@@ -1,0 +1,168 @@
+name: Build and Release Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - '**.md'
+      - 'README.md'
+      - 'docs/**'
+
+jobs:
+  build-and-release:
+    name: Build & Publish Release APK
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write # Cho phép tạo tag, tạo release và upload file cài đặt APK
+
+    steps:
+      - name: Free Disk Space (Ubuntu Runner)
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android/sdk/ndk
+          sudo rm -rf /opt/ghc
+          sudo rm -rf "/usr/local/share/boost"
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          echo "Disk space after cleanup:"
+          df -h
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restore Configuration Files
+        env:
+          FIREBASE_OPTIONS_BASE64: ${{ secrets.FIREBASE_OPTIONS_BASE64 }}
+          GOOGLE_SERVICES_BASE64: ${{ secrets.GOOGLE_SERVICES_BASE64 }}
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          echo "$FIREBASE_OPTIONS_BASE64" | base64 --decode > lib/firebase_options.dart
+          echo "$GOOGLE_SERVICES_BASE64" | base64 --decode > android/app/google-services.json
+          echo "$ENV_FILE" > .env
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Release APK
+        run: |
+          # Build APK dạng release
+          flutter build apk --release
+
+      - name: Auto increment version
+        id: auto_version
+        run: |
+          echo "=== DEBUG INFO ==="
+          echo "Listing all tags:"
+          git tag -l
+          echo ""
+          
+          # Fetch tất cả tags từ remote
+          echo "Fetching tags from remote..."
+          git fetch --tags
+          echo ""
+          
+          echo "Listing all tags after fetch:"
+          git tag -l
+          echo ""
+          
+          # Đọc version hiện tại từ pubspec.yaml
+          CURRENT_VERSION=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d ' \r')
+          CURRENT_BUILD=$(grep 'version: ' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 2 | tr -d ' \r')
+          
+          echo "Version from pubspec.yaml: $CURRENT_VERSION+$CURRENT_BUILD"
+          
+          # Lấy tất cả tags, lọc ra version dạng X.Y.Z, sắp xếp và lấy cao nhất
+          LATEST_TAG=$(git tag -l | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          echo "LATEST_TAG before check: '$LATEST_TAG'"
+          
+          if [ -z "$LATEST_TAG" ]; then
+            LATEST_TAG="0.0.0"
+            echo "No tags found, using default: $LATEST_TAG"
+          fi
+          
+          echo ""
+          echo "Version trong pubspec.yaml: $CURRENT_VERSION"
+          echo "Tag cao nhất trên GitHub: $LATEST_TAG"
+          
+          # So sánh version: lấy version cao hơn làm base
+          IFS='.' read -r -a cur <<< "$CURRENT_VERSION"
+          IFS='.' read -r -a tag <<< "$LATEST_TAG"
+          
+          BASE_VERSION=$CURRENT_VERSION
+          for i in 0 1 2; do
+            c=${cur[$i]:-0}
+            t=${tag[$i]:-0}
+            echo "Comparing: cur[$i]=$c vs tag[$i]=$t"
+            if [ "$t" -gt "$c" ]; then
+              BASE_VERSION=$LATEST_TAG
+              echo "Tag is higher, using: $BASE_VERSION"
+              break
+            elif [ "$c" -gt "$t" ]; then
+              echo "pubspec is higher, using: $BASE_VERSION"
+              break
+            fi
+          done
+          
+          echo ""
+          echo "Base version (cao hơn): $BASE_VERSION"
+          
+          # Luôn tăng patch version (+1)
+          IFS='.' read -r -a base <<< "$BASE_VERSION"
+          NEW_VERSION="${base[0]}.${base[1]}.$((${base[2]:-0} + 1))"
+          NEW_BUILD=$((CURRENT_BUILD + 1))
+          
+          echo ""
+          echo "Version mới: $BASE_VERSION → $NEW_VERSION (build: $NEW_BUILD)"
+          
+          # Cập nhật pubspec.yaml với version mới
+          sed -i "s/^version: .*/version: $NEW_VERSION+$NEW_BUILD/" pubspec.yaml
+          echo "Đã cập nhật pubspec.yaml: version: $NEW_VERSION+$NEW_BUILD"
+          
+          # Commit thay đổi (với [skip ci] để tránh infinite loop)
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add pubspec.yaml
+          git commit -m "chore: bump version to $NEW_VERSION [skip ci]" || echo "No changes to commit"
+          git push || echo "No changes to push"
+          
+          # Set output
+          echo "VERSION=$NEW_VERSION" >> $GITHUB_ENV
+          echo "TAG_NAME=$NEW_VERSION" >> $GITHUB_ENV
+          echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
+          echo ""
+          echo "=== FINAL RESULT ==="
+          echo "Mã phiên bản mới: $NEW_VERSION"
+          echo "Tên tag sẽ tạo: $NEW_VERSION"
+
+      - name: Create GitHub Release and Upload APK
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ env.TAG_NAME }}
+          name: ${{ env.TAG_NAME }}
+          body: |
+            Bản cập nhật tự động cho phiên bản ${{ env.VERSION }}.
+            - Nhánh nguồn: master
+            - Thời gian build: ${{ github.event.head_commit.timestamp || 'N/A' }}
+          draft: false
+          prerelease: false
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

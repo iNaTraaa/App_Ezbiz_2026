@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 
 class Fab extends StatelessWidget {
   final VoidCallback onPressed;
@@ -68,28 +70,35 @@ class BottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BottomAppBar(
-      color: const Color(0xFFE8F1FF),
-      shape: const CircularNotchedRectangle(), // Tạo khe lõm cho FAB
-      notchMargin: 5.0, // Khoảng cách khe lõm
-      elevation: 0,
-      child: SizedBox(
-        height: 60,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _buildNavItem(Icons.home_outlined, 0, currentIndex == 0),
-            _buildNavItem(Icons.bar_chart_outlined, 1, currentIndex == 1),
-            const SizedBox(
-                width: 40), // Khoảng trống cho nút FAB ở giữa (tab Chat AI)
-            _buildNavItem(Icons.inventory_2_outlined, 2,
-                currentIndex == 3), // Nhà kho - tab thực tế là 3
-            _buildNavItem(Icons.person_outline, 3,
-                currentIndex == 4), // Cá nhân - tab thực tế là 4
-          ],
+    return Obx(() {
+      final authController = Get.find<AuthController>();
+      final user = authController.currentUser.value;
+      final isFnb = user?.businessType?.toLowerCase() == 'fnb';
+      final IconData warehouseIcon = isFnb ? Icons.restaurant_menu : Icons.inventory_2_outlined;
+
+      return BottomAppBar(
+        color: const Color(0xFFE8F1FF),
+        shape: const CircularNotchedRectangle(), // Tạo khe lõm cho FAB
+        notchMargin: 5.0, // Khoảng cách khe lõm
+        elevation: 0,
+        child: SizedBox(
+          height: 60,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildNavItem(Icons.home_outlined, 0, currentIndex == 0),
+              _buildNavItem(Icons.bar_chart_outlined, 1, currentIndex == 1),
+              const SizedBox(
+                  width: 40), // Khoảng trống cho nút FAB ở giữa (tab Chat AI)
+              _buildNavItem(warehouseIcon, 2,
+                  currentIndex == 3), // Nhà kho / Thực đơn - tab thực tế là 3
+              _buildNavItem(Icons.person_outline, 3,
+                  currentIndex == 4), // Cá nhân - tab thực tế là 4
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   Widget _buildNavItem(IconData icon, int navIndex, bool isActive) {

@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 class InventoryTransaction {
   String id;
   String productId;
@@ -11,6 +9,7 @@ class InventoryTransaction {
   DateTime timestamp;
   String note;
   int stockAfter;
+  String? orderId;
 
   InventoryTransaction({
     required this.id,
@@ -23,9 +22,10 @@ class InventoryTransaction {
     required this.timestamp,
     required this.note,
     required this.stockAfter,
+    this.orderId,
   });
 
-  // Chuyển dữ liệu để lưu lên Firebase
+  // Chuyển dữ liệu để lưu
   Map<String, dynamic> toMap() {
     return {
       'productId': productId,
@@ -37,12 +37,18 @@ class InventoryTransaction {
       'totalValue': totalValue,
       'timestamp': timestamp,
       'note': note,
+      'orderId': orderId,
     };
   }
 
-  // Đọc dữ liệu từ Firebase về
   factory InventoryTransaction.fromMap(
       Map<String, dynamic> data, String docId) {
+    DateTime parsedDate = DateTime.now();
+    if (data['timestamp'] != null) {
+      if (data['timestamp'] is String) {
+        parsedDate = DateTime.parse(data['timestamp']);
+      }
+    }
     return InventoryTransaction(
       id: docId,
       productId: data['productId'] ?? '',
@@ -52,10 +58,9 @@ class InventoryTransaction {
       stockAfter: data['stockAfter'] ?? 0,
       priceAtTime: (data['priceAtTime'] ?? 0).toDouble(),
       totalValue: (data['totalValue'] ?? 0).toDouble(),
-      timestamp: data['timestamp'] != null
-          ? (data['timestamp'] as Timestamp).toDate()
-          : DateTime.now(),
+      timestamp: parsedDate,
       note: data['note'] ?? '',
+      orderId: data['orderId'] ?? data['order_id'],
     );
   }
 }

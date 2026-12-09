@@ -1,14 +1,16 @@
+import 'package:http/http.dart' as http;
+import 'package:ezbiz/core/services/app_http_client.dart';
 import 'package:ezbiz/core/widgets/notify_payment_service.dart';
+import 'package:ezbiz/core/services/network_controller.dart';
 import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/home/views/splash_screen.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:notification_listener_service/notification_listener_service.dart';
-import 'firebase_options.dart';
+import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,21 +19,28 @@ Future<void> main() async {
   await dotenv.load(fileName: ".env");
 
   // Khởi tạo Firebase
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  // await Firebase.initializeApp(
+  //   options: DefaultFirebaseOptions.currentPlatform,
+  // );
 
   // Đăng kí các controller dùng chung cho app
-  Get.put(AuthController());
+  Get.put(AuthController(), permanent: true);
   Get.put(ProductController(),
       permanent: true); // Permanent: true để GetX không tự ý xóa Controller
   Get.put(OrderHistoryController(),
       permanent: true); // Permanent: true để GetX không tự ý xóa Controller
+  Get.put(PaymentQueueController(),
+      permanent: true); // Khởi tạo controller hàng đợi thanh toán dưới nền
+  Get.put(NetworkController(),
+      permanent: true); // Khởi tạo controller theo dõi kết nối mạng toàn cục
   Future.delayed(const Duration(milliseconds: 1500), () {
-    NotificationService.checkAndInitNotification();
+    NotificationService.checkAndInitNotification(requestIfNotGranted: false);
   });
 
-  runApp(const MyApp());
+  http.runWithClient(
+    () => runApp(const MyApp()),
+    () => AppHttpClient(),
+  );
 }
 
 class MyApp extends StatefulWidget {
@@ -59,6 +68,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // Kiểm tra trạng thái tài khoản khi người dùng quay lại ứng dụng
+      if (Get.isRegistered<AuthController>()) {
+        Get.find<AuthController>().checkLoginStatus();
+      }
+
       // Thêm một khoảng nghỉ 1 giây để Android cập nhật xong bảng quyền
       Future.delayed(const Duration(seconds: 1), () async {
         final bool isGranted =

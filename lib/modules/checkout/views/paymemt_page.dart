@@ -1,24 +1,28 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/modules/checkout/models/cart_model.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/checkout/views/success_page.dart';
-import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
 import 'package:ezbiz/modules/profile/views/payment_settings_page.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
 import 'package:ezbiz/modules/profile/controllers/user_controller.dart';
 import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
+import 'package:ezbiz/modules/checkout/services/order_service.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:ezbiz/modules/checkout/controllers/payment_queue_controller.dart';
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 
 class PaymentPage extends StatefulWidget {
   final List<CartItem> cartItems;
-  const PaymentPage({super.key, required this.cartItems});
+  // Callback dùng để xóa giỏ hàng ở CheckoutPage khi nhấn "Tạo đơn mới"
+  final VoidCallback? onNewOrder;
+
+  const PaymentPage({super.key, required this.cartItems, this.onNewOrder});
 
   @override
   State<PaymentPage> createState() => _PaymentPageState();
@@ -32,7 +36,8 @@ class _PaymentPageState extends State<PaymentPage> {
   String? _currentOrderCode;
   String? _currentOrderId;
   bool _isLoading = true;
-  StreamSubscription<DocumentSnapshot>? _orderSubscription;
+  bool _canPop = false; // Chặn quay lại
+  StreamSubscription? _orderSubscription;
 
   @override
   void initState() {
@@ -43,13 +48,16 @@ class _PaymentPageState extends State<PaymentPage> {
   @override
   void dispose() {
     _orderSubscription?.cancel();
+    if (PaymentQueueController.to.activePayingOrderId == _currentOrderId) {
+      PaymentQueueController.to.activePayingOrderId = null;
+    }
     super.dispose();
   }
 
   // Tạo đơn hàng và bắt đầu lắng nghe trạng thái
   Future<void> _preparePayment() async {
     try {
-      String? uid = FirebaseAuth.instance.currentUser?.uid;
+      String? uid = Get.find<AuthController>().currentUser.value?.id;
       if (uid == null) return;
 
       UserModel? fetchedUser = await UserController().getUserInfo(uid);
@@ -65,9 +73,12 @@ class _PaymentPageState extends State<PaymentPage> {
         return;
       }
 
-      String code = "EZ${Random().nextInt(9000) + 1000}";
+      String formattedDate = DateFormat('yyMMddHHmmss').format(DateTime.now());
+      int randomSuffix = Random().nextInt(100);
+      String code =
+          "EZ$formattedDate${randomSuffix.toString().padLeft(2, '0')}";
 
-      // --- CẬP NHẬT: Map danh sách sản phẩm sang OrderItem ---
+      // Map danh sách sản phẩm sang OrderItem
       List<OrderItem> orderItems = widget.cartItems
           .map((item) => OrderItem(
                 productId: item.product.id,
@@ -77,20 +88,23 @@ class _PaymentPageState extends State<PaymentPage> {
               ))
           .toList();
 
-      // --- CẬP NHẬT: Truyền tham số 'items' vào OrderModel ---
+      // Truyền tham số items vào OrderModel
       OrderModel newOrder = OrderModel(
         orderCode: code,
-        customerId: "Khách Hàng: ${Random().nextInt(1000)}",
+        customerId: "Khách Hàng: ${Random().nextInt(9999)}",
         sellerId: uid,
-        items: orderItems, // Đã thêm items ở đây
+        items: orderItems,
         totalAmount: totalAmount,
         status: 'pending_confirmation',
         createdAt: DateTime.now(),
       );
 
-      String? orderId = await OrderController().createOrder(newOrder);
+      String? orderId = await Get.find<OrderController>().createOrder(newOrder);
 
       if (orderId != null) {
+        // Trừ kho ngay khi bắt đầu vào trang thanh toán để giữ chỗ hàng
+        await ProductController().decreaseStockAfterPayment(widget.cartItems);
+
         setState(() {
           user = fetchedUser;
           _currentOrderCode = code;
@@ -106,77 +120,112 @@ class _PaymentPageState extends State<PaymentPage> {
     }
   }
 
-  // Tự động chuyển trang khi thấy status là 'completed'
+  // Tự động chuyển trang khi thấy status là 'completed' qua reactive OrderController
   void _listenToOrder(String orderId) {
-    _orderSubscription = FirebaseFirestore.instance
-        .collection('orders')
-        .doc(orderId)
-        .snapshots()
-        .listen((snapshot) async {
-      if (snapshot.exists) {
-        final data = snapshot.data() as Map<String, dynamic>;
-        String status = data['status'] ?? '';
+    PaymentQueueController.to.activePayingOrderId = orderId;
+    print(">>> [_listenToOrder] Khởi chạy bộ lắng nghe đơn hàng ID: $orderId");
 
-        if (status == 'completed') {
-          // --- CẬP NHẬT: Dùng factory fromJson để tự động nạp đủ items ---
-          OrderModel completedOrder =
-              OrderModel.fromJson(data, docId: snapshot.id);
+    // Kiểm tra ngay lập tức trạng thái hiện tại trong danh sách
+    final immediateOrder = Get.find<OrderController>()
+        .orders
+        .firstWhereOrNull((o) => o.id == orderId);
+    if (immediateOrder != null && immediateOrder.status == 'completed') {
+      print(
+          ">>> [_listenToOrder] Đơn hàng $orderId đã hoàn thành từ trước. Chuyển hướng ngay!");
+      _orderSubscription?.cancel();
+      setState(() {
+        _canPop = true;
+      });
+      Get.off(
+        () => SuccessPage(order: immediateOrder),
+        transition: Transition.fade,
+        duration: const Duration(milliseconds: 800),
+      );
+      return;
+    }
 
-          try {
-            // Thực hiện trừ kho hàng loạt
-            await ProductController()
-                .decreaseStockAfterPayment(widget.cartItems);
+    _orderSubscription?.cancel();
+    _orderSubscription =
+        Get.find<OrderController>().orders.listen((list) async {
+      final currentOrder = list.firstWhereOrNull((o) => o.id == orderId);
+      print(
+          ">>> [_listenToOrder] Nhận cập nhật danh sách đơn hàng. Tìm thấy đơn $orderId có status: ${currentOrder?.status}");
 
-            // Chuẩn bị dữ liệu lịch sử giao dịch
-            String combinedNames =
-                widget.cartItems.map((e) => e.product.name).join(", ");
-            int totalQty =
-                widget.cartItems.fold(0, (sum, item) => sum + item.quantity);
-            int currentStock = widget.cartItems.first.product.stock;
-            int quantitySold = widget.cartItems.first.quantity;
-            InventoryTransaction transactionData = InventoryTransaction(
-              id: completedOrder.orderCode ?? "EZ",
-              productId: widget.cartItems.isNotEmpty
-                  ? widget.cartItems.first.product.id
-                  : "MULTI",
-              productName: combinedNames,
-              type: "export",
-              quantity: totalQty,
-              priceAtTime:
-                  completedOrder.totalAmount / (totalQty > 0 ? totalQty : 1),
-              totalValue: completedOrder.totalAmount,
-              timestamp: DateTime.now(),
-              note: "Bán hàng thành công - Mã đơn: ${completedOrder.orderCode}",
-              stockAfter: currentStock - quantitySold,
-            );
-
-            // Lưu lịch sử giao dịch
-            String? uid = FirebaseAuth.instance.currentUser?.uid;
-            if (uid != null) {
-              await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(uid)
-                  .collection('transactions')
-                  .add(transactionData.toMap());
-            }
-
-            // Chuyển sang trang Success
-            Get.off(
-              () => SuccessPage(order: completedOrder),
-              transition: Transition.fade,
-              duration: const Duration(milliseconds: 800),
-            );
-          } catch (e) {
-            debugPrint("Lỗi khi xử lý sau thanh toán: $e");
-            Get.snackbar("Cảnh báo",
-                "Thanh toán thành công nhưng cập nhật dữ liệu gặp lỗi.", backgroundColor: Colors.redAccent);
-          }
-        }
+      if (currentOrder != null && currentOrder.status == 'completed') {
+        print(
+            ">>> [_listenToOrder] Đơn hàng $orderId đã chuyển sang completed. Chuyển hướng thành công!");
+        _orderSubscription?.cancel();
+        setState(() {
+          _canPop = true;
+        });
+        Get.off(
+          () => SuccessPage(order: currentOrder),
+          transition: Transition.fade,
+          duration: const Duration(milliseconds: 800),
+        );
       }
     });
   }
 
-  // --- Các hàm Dialog và Build Widget giữ nguyên bên dưới ---
+  Future<bool> _showCancelConfirmationDialog() async {
+    bool confirm = await Get.dialog<bool>(
+          Dialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.warning_amber_rounded,
+                      color: Colors.orange, size: 50),
+                  const SizedBox(height: 16),
+                  const Text(
+                    "Hủy thanh toán?",
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    "Bạn có chắc muốn quay lại không? Đơn hàng hiện tại trên hệ thống sẽ bị xóa (Giỏ hàng của bạn vẫn được giữ nguyên).",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Get.back(result: false),
+                          child: const Text("Không"),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.red),
+                          onPressed: () => Get.back(result: true),
+                          child: const Text(
+                            "Đồng ý",
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ) ??
+        false;
+
+    return confirm;
+  }
+
+  // Các hàm Dialog và Build Widget giữ nguyên bên dưới
   void _showMissingPaymentInfoDialog() {
     Get.dialog(
       Dialog(
@@ -293,10 +342,17 @@ class _PaymentPageState extends State<PaymentPage> {
         const Center(child: CircularProgressIndicator(color: Colors.white)),
         barrierDismissible: false);
     try {
-      await FirebaseFirestore.instance
-          .collection('orders')
-          .doc(_currentOrderId)
-          .update({'status': 'completed'});
+      final success = await Get.find<OrderController>()
+          .updateOrderStatus(_currentOrderId!, 'completed');
+      if (!success) {
+        throw Exception("API trả về lỗi");
+      }
+      
+      // Gọi cập nhật doanh thu trực tiếp cho tài khoản thường để tránh độ trễ hiển thị
+      if (Get.isRegistered<OrderHistoryController>()) {
+        Get.find<OrderHistoryController>().fetchPerformance();
+      }
+
       if (Get.isDialogOpen!) Get.back();
     } catch (e) {
       if (Get.isDialogOpen!) Get.back();
@@ -319,31 +375,59 @@ class _PaymentPageState extends State<PaymentPage> {
 
     return DefaultTabController(
       length: (hasMoMo && hasBank) ? 2 : 1,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text("Thanh toán: $_currentOrderCode"),
-          bottom: TabBar(
-            indicatorColor: ezBizColor,
-            tabs: [
-              if (hasMoMo) const Tab(text: "Ví MoMo", icon: Icon(Icons.wallet)),
-              if (hasBank)
-                const Tab(text: "Ngân hàng", icon: Icon(Icons.account_balance)),
+      child: PopScope(
+        canPop: _canPop,
+        onPopInvokedWithResult: (didPop, result) async {
+          if (didPop) return;
+
+          bool shouldPop = await _showCancelConfirmationDialog();
+          if (shouldPop) {
+            if (_currentOrderId != null) {
+              try {
+                // Hoàn trả lại kho do người dùng hủy đơn hàng thanh toán
+                await ProductController()
+                    .increaseStockAfterCancellation(widget.cartItems);
+
+                await OrderService.deleteOrder(_currentOrderId!);
+                await Get.find<OrderController>().fetchOrders();
+              } catch (e) {
+                print("Lỗi khi xóa đơn hàng nháp: $e");
+              }
+            }
+            setState(() {
+              _canPop = true;
+            });
+            Get.back();
+          }
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text("Thanh toán: $_currentOrderCode"),
+            bottom: TabBar(
+              indicatorColor: ezBizColor,
+              tabs: [
+                if (hasMoMo)
+                  const Tab(text: "Ví MoMo", icon: Icon(Icons.wallet)),
+                if (hasBank)
+                  const Tab(
+                      text: "Ngân hàng", icon: Icon(Icons.account_balance)),
+              ],
+            ),
+          ),
+          body: Column(
+            children: [
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    if (hasMoMo) _buildPaymentTab("MoMo", _buildMoMoQR()),
+                    if (hasBank) _buildPaymentTab("VietQR", _buildVietQR()),
+                  ],
+                ),
+              ),
+              _buildAutoStatus(),
+              _buildBottomAction(),
             ],
           ),
-        ),
-        body: Column(
-          children: [
-            Expanded(
-              child: TabBarView(
-                children: [
-                  if (hasMoMo) _buildPaymentTab("MoMo", _buildMoMoQR()),
-                  if (hasBank) _buildPaymentTab("VietQR", _buildVietQR()),
-                ],
-              ),
-            ),
-            _buildAutoStatus(),
-            _buildBottomAction(),
-          ],
         ),
       ),
     );
@@ -413,6 +497,33 @@ class _PaymentPageState extends State<PaymentPage> {
     );
   }
 
+  // Hàm xử lý khi người bán nhấn Tạo đơn mới
+  // Đơn hàng hiện tại sẽ được chuyển vào hàng đợi và giỏ hàng cũ được xóa
+  void _handleCreateNewOrder() {
+    if (_currentOrderId == null || user == null || _currentOrderCode == null) {
+      Get.snackbar("Lỗi", "Đơn hàng chưa được tạo thành công",
+          backgroundColor: Colors.redAccent, colorText: Colors.white);
+      return;
+    }
+
+    // Kích hoạt callback để xóa sạch giỏ hàng ở màn hình quét CheckoutPage
+    widget.onNewOrder?.call();
+
+    // Quay lại màn hình CheckoutPage để quét đơn mới
+    setState(() {
+      _canPop = true;
+    });
+    Get.back();
+    Get.snackbar(
+      "Đã đưa vào hàng đợi",
+      "Đơn hàng $_currentOrderCode đã được theo dõi thanh toán tự động dưới nền.",
+      backgroundColor: Colors.blue,
+      colorText: Colors.white,
+      duration: const Duration(seconds: 4),
+      icon: const Icon(Icons.queue, color: Colors.white),
+    );
+  }
+
   Widget _buildBottomAction() {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 15, 20, 30),
@@ -420,32 +531,62 @@ class _PaymentPageState extends State<PaymentPage> {
           color: Colors.white,
           boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)]),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          // Hiển thị số tiền cần thanh toán
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text("Cần thanh toán",
-                  style: TextStyle(color: Colors.grey)),
+                  style: TextStyle(color: Colors.grey, fontSize: 12)),
               Text(
                   NumberFormat.currency(locale: 'vi_VN', symbol: '₫')
                       .format(totalAmount),
                   style: TextStyle(
-                      fontSize: 22,
+                      fontSize: 18,
                       fontWeight: FontWeight.bold,
                       color: ezBizColor)),
             ],
           ),
-          ElevatedButton(
-            onPressed: _showConfirmPaymentDialog,
-            style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12))),
-            child: const Text("ĐÃ THANH TOÁN",
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold)),
+          const SizedBox(width: 12),
+          // Nhóm các nút bấm thao tác bên phải
+          Expanded(
+            child: Row(
+              children: [
+                // Nút tạo đơn hàng mới và quay lại bán tiếp
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _handleCreateNewOrder,
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.blue,
+                        side: const BorderSide(color: Colors.blue, width: 1.5),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12))),
+                    child: const Text("TẠO ĐƠN KHÁC",
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Nút xác nhận thanh toán thủ công
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: _showConfirmPaymentDialog,
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.orange,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12))),
+                    child: const Text("XÁC NHẬN",
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import '../services/auth_service.dart';
-import '../services/otp_service.dart';
+import '../services/forgot_password_service.dart';
 import 'otp_screen.dart';
 import 'reset_password.dart';
 class ForgotPasswordPage extends StatefulWidget {
@@ -13,7 +12,6 @@ class ForgotPasswordPage extends StatefulWidget {
 
 class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   final _emailController = TextEditingController();
-  final _authService = AuthService();
   bool _isLoading = false;
 
   void _showSnackbar(String title, String message, Color color, IconData icon) {
@@ -41,33 +39,57 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
     setState(() => _isLoading = true);
 
-    // Kiểm tra email có tồn tại trên hệ thống không
-    bool exists = await _authService.checkEmailExists(email);
-    if (!exists) {
-      setState(() => _isLoading = false);
-      _showSnackbar(
-        "Lỗi",
-        "Email này chưa được đăng ký tài khoản!",
-        Colors.red,
-        Icons.error,
-      );
-      return;
-    }
-
-    // Gửi OTP
-    bool sent = await OtpService.resendOtp(email);
+    // Flow mới: server tự kiểm tra email tồn tại, không cần check-email trước
+    final (sent, message) = await ForgotPasswordService.sendOtp(email);
     setState(() => _isLoading = false);
 
     if (sent) {
+      // Đóng snackbar trước để không chặn
+      Get.closeAllSnackbars();
+
+      // Hiện thông báo thành công để user biết OTP đang được gửi về email
+      _showSnackbar(
+        "Thành công",
+        "Mã OTP đã được gửi. Vui lòng kiểm tra email!",
+        Colors.green,
+        Icons.check_circle_outline,
+      );
+
+      // Chờ 0.5s để user kịp thấy thông báo trước khi chuyển trang
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      // Kiểm tra widget còn mounted trước khi điều hướng
+      if (!mounted) return;
+
+      // Đóng snackbar trước khi điều hướng
+      Get.closeAllSnackbars();
+
       // Chuyển sang OTP Screen và đợi xác thực thành công
       final bool? isVerified = await Get.to(
         () => OtpScreen(email: email, isForgotPassword: true),
+        transition: Transition.rightToLeftWithFade,
+        duration: const Duration(milliseconds: 300),
       );
+
+      // Kiểm tra vẫn mounted sau khi trở về từ OtpScreen
+      if (!mounted) return;
 
       if (isVerified == true) {
         // Nếu xác thực OTP đúng, chuyển sang trang đổi mật khẩu mới
-        Get.to(() => ResetPasswordPage(email: email));
+        Get.to(
+          () => ResetPasswordPage(email: email),
+          transition: Transition.rightToLeftWithFade,
+          duration: const Duration(milliseconds: 300),
+        );
       }
+    } else {
+      // Hiển thị lỗi từ server (email không tồn tại / spam 60s ...)
+      _showSnackbar(
+        "Lỗi",
+        message,
+        Colors.red,
+        Icons.error,
+      );
     }
   }
 

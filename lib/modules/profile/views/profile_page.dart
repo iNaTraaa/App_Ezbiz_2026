@@ -7,9 +7,8 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'payment_settings_page.dart';
 import 'change_password_page.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-
-// Trang cá nhân
+import 'subscription_plan_page.dart';
+import 'package:ezbiz/core/widgets/notify_payment_service.dart';
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
 
@@ -37,6 +36,7 @@ class ProfilePage extends StatelessWidget {
 
       // Xóa tất cả controller để reset dữ liệu
       Get.deleteAll(force: true);
+      Get.put(AuthController(), permanent: true);
 
       // Giả lập delay ngắn để trải nghiệm mượt mà hơn
       await Future.delayed(const Duration(milliseconds: 500));
@@ -196,6 +196,13 @@ class ProfilePage extends StatelessWidget {
             const SizedBox(height: 10),
 
             _buildMenuTile(
+              icon: Icons.workspace_premium_rounded,
+              title: "Gói dịch vụ EzBiz",
+              subtitle: "Nâng cấp gói tính năng & AI trợ lý",
+              onTap: () => Get.to(() => const SubscriptionPlanPage()),
+            ),
+            _buildBusinessModelToggle(context),
+            _buildMenuTile(
               icon: Icons.person,
               title: "Thông tin người dùng",
               subtitle: "Thông tin cá nhân cửa hàng",
@@ -212,21 +219,30 @@ class ProfilePage extends StatelessWidget {
               subtitle: "Cấu hình thanh toán của bạn",
               onTap: () => Get.to(() => const PaymentSettingsPage()),
             ),
-            Builder(
-              builder: (context) {
-                final user = FirebaseAuth.instance.currentUser;
-                final isEmailUser =
-                    user?.providerData.any((p) => p.providerId == 'password') ??
-                        false;
-                if (!isEmailUser) return const SizedBox.shrink();
-                return _buildMenuTile(
-                  icon: Icons.verified_user,
-                  title: "Đổi mật khẩu",
-                  subtitle: "Thay đổi mật khẩu tài khoản",
-                  onTap: () => Get.to(() => const ChangePasswordPage()),
-                );
+            _buildMenuTile(
+              icon: Icons.notifications_active_rounded,
+              title: "Cấp quyền đọc thông báo",
+              subtitle: "Cho phép ứng dụng nhận dạng giao dịch thanh toán",
+              onTap: () async {
+                if (await NotificationService.isPermissionGranted()) {
+                  Get.snackbar("Thông báo", "Quyền đọc thông báo đã được cấp",
+                      backgroundColor: Colors.green, colorText: Colors.white);
+                  return;
+                }
+                NotificationService.checkAndInitNotification(
+                    requestIfNotGranted: true);
               },
             ),
+            Obx(() {
+              final isGoogle = authController.isGoogleLogin.value;
+              if (isGoogle) return const SizedBox.shrink();
+              return _buildMenuTile(
+                icon: Icons.verified_user,
+                title: "Đổi mật khẩu",
+                subtitle: "Thay đổi mật khẩu tài khoản",
+                onTap: () => Get.to(() => const ChangePasswordPage()),
+              );
+            }),
 
             const SizedBox(height: 40),
             // Sử dụng hàm xác nhận khi nhấn nút
@@ -236,6 +252,177 @@ class ProfilePage extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _buildBusinessModelToggle(BuildContext context) {
+    return Obx(() {
+      final user = authController.currentUser.value;
+      final currentType = user?.businessType ?? '';
+      final isFnb = currentType.toLowerCase() == 'fnb';
+
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: primaryColor.withOpacity(0.1),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isFnb ? Icons.restaurant_menu : Icons.storefront,
+              color: primaryColor,
+              size: 24,
+            ),
+          ),
+          title: const Text(
+            "Mô hình kinh doanh",
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
+          subtitle: Text(
+            'Hiện tại: ' + (isFnb ? "FnB (Ẩm thực)" : "Tạp hóa (Bán lẻ)"),
+            style: TextStyle(
+              fontSize: 13,
+              color: isFnb ? Colors.orange[800] : Colors.grey,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          trailing: ElevatedButton(
+            onPressed: () {
+              _showSwitchBusinessModelDialog(context, isFnb);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primaryColor,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: const Text(
+              "Chuyển đổi",
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  void _showSwitchBusinessModelDialog(BuildContext context, bool currentIsFnb) {
+    String targetModel = currentIsFnb ? "Tạp hóa" : "FnB";
+
+    Get.dialog(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text("Xác nhận"),
+        content: Text(
+            "Bạn có muốn chuyển đổi sang mô hình kinh doanh $targetModel không?"),
+        actions: [
+          TextButton(
+            child: const Text("Hủy"),
+            onPressed: () => Get.back(),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primaryColor,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () {
+              Get.back();
+              _handleSwitchBusinessModel(currentIsFnb ? "Grocery" : "FnB");
+            },
+            child:
+                const Text("Chuyển đổi", style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _handleSwitchBusinessModel(String targetType) async {
+    try {
+      Get.dialog(
+        const Center(child: CircularProgressIndicator(color: Colors.white)),
+        barrierDismissible: false,
+      );
+
+      final success = await authController.changeBusinessType(targetType);
+
+      Get.back(); // Đóng loading dialog
+
+      if (success) {
+        Get.snackbar(
+          "Thành công",
+          "Đã chuyển sang mô hình ${targetType == 'FnB' ? 'FnB (Ẩm thực)' : 'Tạp hóa (Bán lẻ)'}",
+          backgroundColor: Colors.green,
+          colorText: Colors.white,
+          snackPosition: SnackPosition.TOP,
+        );
+      } else {
+        Get.snackbar(
+          "Thất bại",
+          "Không thể chuyển mô hình. Vui lòng thử lại sau.",
+          backgroundColor: Colors.redAccent,
+          colorText: Colors.white,
+          snackPosition: SnackPosition.TOP,
+        );
+      }
+    } catch (e) {
+      Get.back();
+      Get.snackbar(
+        "Lỗi",
+        "Có lỗi xảy ra: $e",
+        backgroundColor: Colors.redAccent,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.TOP,
+      );
+    }
+  }
+
+  Widget _buildSubscriptionTag() {
+    return Obx(() {
+      final planType = authController.currentUser.value?.subscription?.planType;
+      if (planType == null || planType.trim().isEmpty) {
+        return const SizedBox.shrink();
+      }
+
+      return Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: primaryColor.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: primaryColor.withOpacity(0.2)),
+        ),
+        child: Text(
+          planType,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: primaryColor,
+          ),
+        ),
+      );
+    });
   }
 
   Widget _buildHeader() {
@@ -257,8 +444,8 @@ class ProfilePage extends StatelessWidget {
             child: Icon(Icons.storefront, size: 45, color: primaryColor),
           ),
         ),
-        const SizedBox(height: 15),
-        // Hiển thị tên người dùng từ AuthController (đã load sẵn khi đăng nhập)
+        const SizedBox(height: 12),
+        _buildSubscriptionTag(),
         Obx(() => Text(
               authController.currentUser.value?.fullName ?? "Người dùng EzBiz",
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),

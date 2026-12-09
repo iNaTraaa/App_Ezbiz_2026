@@ -1,11 +1,12 @@
+import 'package:ezbiz/modules/auth/controllers/auth_controller.dart';
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:ezbiz/modules/auth/views/login.dart';
 import 'package:ezbiz/modules/home/views/main_page.dart';
+// import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:icon_animated/icon_animated.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezbiz/modules/auth/models/user_model.dart';
 import '../services/auth_service.dart';
 import '../services/otp_service.dart';
@@ -31,6 +32,9 @@ class _RegisterPageState extends State<RegisterPage> {
   // Biến trạng thái ẩn/hiện mật khẩu
   bool _isObscurePass = true;
   bool _isObscureConfirmPass = true;
+
+  // Loại hình kinh doanh: 'grocery' (Tạp hóa) hoặc 'fnb' (FnB)
+  String _selectedBusinessType = 'grocery';
 
   @override
   void dispose() {
@@ -133,7 +137,18 @@ class _RegisterPageState extends State<RegisterPage> {
 
         if (isVerified == true) {
           setState(() => _isLoading = true);
-          UserModel newUser = UserModel(fullName: name, email: email, mst: "");
+          UserModel newUser = UserModel(
+            fullName: name,
+            email: email,
+            mst: "",
+            businessType: _selectedBusinessType,
+          );
+
+          // Debug: kiểm tra giá trị businessType trước khi gửi (dùng debugPrint)
+          // debugPrint('[Register] _selectedBusinessType: $_selectedBusinessType');
+          // debugPrint(
+          //     '[Register] user.businessType: ${newUser.businessType}');
+
           String result = await _authService.register(newUser, password);
 
           if (result == "Đăng ký thành công!" || result == "SUCCESS") {
@@ -180,11 +195,22 @@ class _RegisterPageState extends State<RegisterPage> {
   Future<void> _handleGoogleSignIn() async {
     setState(() => _isLoading = true);
     try {
-      UserCredential? userCredential = await _authService.signInWithGoogle();
-      if (userCredential != null) {
-        SharedPreferences prefs = await SharedPreferences.getInstance();
-        await prefs.setString('user_token', userCredential.user?.uid ?? "");
-        await prefs.setBool('is_logged_in', true);
+      bool success = await _authService.signInWithGoogle();
+      if (success) {
+        // Cập nhật thông tin tài khoản trong AuthController
+        if (Get.isRegistered<AuthController>()) {
+          final isValid = await Get.find<AuthController>().checkLoginStatus();
+          if (!isValid) {
+            setState(() => _isLoading = false);
+            return;
+          }
+        }
+
+        // Reload dữ liệu đơn hàng sau khi đăng nhập thành công
+        if (Get.isRegistered<OrderHistoryController>()) {
+          Get.find<OrderHistoryController>().reloadAfterLogin();
+        }
+
         setState(() => _isLoading = false);
         Get.offAll(() => const MainPage());
       } else {
@@ -334,7 +360,19 @@ class _RegisterPageState extends State<RegisterPage> {
                         textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _handleRegister(),
                       ),
-
+                      const SizedBox(height: 15),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          ' Chọn loại hình kinh doanh',
+                          style: GoogleFonts.poppins(
+                            color: Colors.white,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildBusinessTypeSelector(),
                       const SizedBox(height: 20),
                       // Chuyển sang đăng nhập
                       GestureDetector(
@@ -418,6 +456,74 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
+  // Widget chọn 1 trong 2 loại hình kinh doanh
+  Widget _buildBusinessTypeSelector() {
+    return Row(
+      children: [
+        Expanded(
+          child: _buildBusinessTypeOption(
+            value: 'grocery',
+            label: 'Tạp hóa',
+            icon: Icons.storefront_outlined,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildBusinessTypeOption(
+            value: 'fnb',
+            label: 'FnB (Ăn uống)',
+            icon: Icons.restaurant_outlined,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBusinessTypeOption({
+    required String value,
+    required String label,
+    required IconData icon,
+  }) {
+    final bool isSelected = _selectedBusinessType == value;
+    return GestureDetector(
+      onTap: () => setState(() => _selectedBusinessType = value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: 56,
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFF2D1F3D) : const Color(0xFFFDFCFE),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(
+            color: isSelected ? Colors.white : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              color: isSelected ? Colors.white : Colors.grey[600],
+              size: 20,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                style: GoogleFonts.poppins(
+                  color: isSelected ? Colors.white : Colors.grey[600],
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMainButton() {
     return GestureDetector(
       onTap: _isLoading ? null : _handleRegister,
@@ -468,9 +574,11 @@ class _RegisterPageState extends State<RegisterPage> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Image.network(
-              'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/1200px-Google_%22G%22_logo.svg.png',
+            Image.asset(
+              'lib/assets/images/gg-logo.png',
               height: 25,
+              errorBuilder: (context, error, stackTrace) =>
+                  const Icon(Icons.account_circle),
             ),
             const SizedBox(width: 15),
             Text('Tiếp tục với Google',

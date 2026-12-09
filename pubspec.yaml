@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.0.5+5
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -34,14 +34,10 @@ dependencies:
   flutter_icon_snackbar: ^1.2.1
   icon_animated: ^1.2.1
   shared_preferences: ^2.2.2
-  firebase_core: ^3.15.2
-  firebase_auth: ^5.0.0
   google_sign_in: 6.2.1 
-  cloud_firestore: ^5.6.12
   pinput: ^6.0.1
   mobile_scanner: ^7.1.4
   image_picker: ^1.2.1
-  firebase_storage: ^12.4.10
   url_launcher: ^6.2.5
   intl: ^0.20.2
   pdf: ^3.10.8
@@ -49,7 +45,6 @@ dependencies:
   path_provider: ^2.1.1
   qr_flutter: ^4.1.0
   audioplayers: ^5.2.1
-  firebase_messaging: ^15.0.0
   notification_listener_service: ^0.3.4
   confetti: ^0.7.0
   cached_network_image: ^3.3.0
@@ -60,6 +55,11 @@ dependencies:
   flutter_launcher_icons: ^0.13.1
   xml: ^6.6.1
   webview_flutter: ^4.13.1
+  file_picker: ^8.0.0
+  excel: ^4.0.0
+  croppy: ^1.0.1
+  flutter_image_compress: ^2.3.0
+  google_generative_ai: ^0.4.5
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -68,6 +68,9 @@ dependencies:
   get: ^4.7.3
   dio: ^5.4.0
   speech_to_text: ^7.3.0
+  connectivity_plus: ^6.1.0
+  app_settings: ^5.1.1
+  flutter_svg: ^2.0.10
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -93,7 +96,11 @@ flutter:
   assets:
     - lib/assets/images/logo_eb.png
     - lib/assets/images/logo_momo.png
+    - lib/assets/images/gg-logo.png
+    - lib/assets/images/no_internet_connection.svg
     - lib/assets/sounds/beep.mp3
+    - lib/assets/sounds/success.mp3
+    - lib/assets/images/no-img.png
     - .env
 
 flutter_launcher_icons:

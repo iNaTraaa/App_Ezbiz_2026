@@ -1,75 +1,62 @@
 import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
+import 'package:ezbiz/modules/checkout/services/order_service.dart';
+import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
+import 'package:ezbiz/modules/analysis/services/analysis_service.dart';
 
 class OrderHistoryController extends GetxController {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  // Lấy danh sách đơn hàng và trạng thái tải từ OrderController dùng chung
+  RxList<OrderModel> get orders => Get.find<OrderController>().orders;
+  RxBool get isLoading => Get.find<OrderController>().isLoading;
 
-  // Lưu subscription để hủy khi logout
-  StreamSubscription<QuerySnapshot>? _ordersSubscription;
+  final RxDouble _todaySale = 0.0.obs;
+  late final Function(Map<String, dynamic>) _wsListener;
 
-  // Danh sách đơn hàng gốc từ Firebase
-  var orders = <OrderModel>[].obs;
-
-  // Trạng thái tải dữ liệu (Sửa lỗi: isLoading undefined)
-  var isLoading = true.obs;
-
-  // Bộ lọc hiện tại (Sửa lỗi: selectedFilter undefined)
+  // Bộ lọc hiện tại
   var selectedFilter = 'Tất cả'.obs;
   var searchQuery = ''.obs;
+
   @override
   void onInit() {
     super.onInit();
-    listenToOrders();
+    // Đảm bảo OrderController được khởi tạo
+    if (!Get.isRegistered<OrderController>()) {
+      Get.put(OrderController(), permanent: permanentRegisteredValue());
+    }
+    fetchPerformance();
+    _initWebSocketListener();
   }
+
+  bool permanentRegisteredValue() => true;
 
   @override
   void onClose() {
-    // Hủy listener khi controller bị xóa
-    _ordersSubscription?.cancel();
+    OrderController.wsListeners.remove(_wsListener);
     super.onClose();
+  }
+
+  void _initWebSocketListener() {
+    _wsListener = (Map<String, dynamic> message) {
+      final type = message['type'];
+      final status = message['status'];
+
+      // Nhận sự kiện đơn hàng chung cập nhật để đồng bộ ngay lập tức
+      if (type == 'order_completed' || 
+          status == 'completed' || 
+          status == 'cancelled') {
+        print(">>> [OrderHistoryController] WebSocket nhận tin nhắn cập nhật, tải lại...");
+        fetchPerformance();
+      }
+    };
+    OrderController.wsListeners.add(_wsListener);
   }
 
   /// Gọi hàm này sau khi đăng nhập thành công để reload dữ liệu
   void reloadAfterLogin() {
-    // Hủy listener cũ nếu có
-    _ordersSubscription?.cancel();
-    // Xóa dữ liệu cũ
-    orders.clear();
-    // Lắng nghe lại với user mới
-    listenToOrders();
-  }
-
-  // Lắng nghe dữ liệu Realtime từ Firestore
-  void listenToOrders() {
-    String? currentUid = _auth.currentUser?.uid;
-    if (currentUid == null) {
-      isLoading.value = false;
-      return;
-    }
-
-    isLoading.value = true;
-
-    // Lưu subscription để hủy sau
-    _ordersSubscription = _firestore
-        .collection('orders')
-        .where('sellerId', isEqualTo: currentUid)
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .listen((snapshot) {
-      orders.value = snapshot.docs.map((doc) {
-        return OrderModel.fromJson(
-          doc.data(),
-          docId: doc.id,
-        );
-      }).toList();
-      isLoading.value = false;
-    }, onError: (error) {
-      isLoading.value = false;
-    });
+    Get.find<OrderController>().fetchOrders();
+    fetchPerformance();
   }
 
   //  Getter lọc danh sách đơn hàng
@@ -77,21 +64,34 @@ class OrderHistoryController extends GetxController {
     DateTime now = DateTime.now();
     DateTime todayStart = DateTime(now.year, now.month, now.day);
 
-    // Lọc theo thời gian
     Iterable<OrderModel> tempOrders = orders;
 
-    if (selectedFilter.value == 'Hôm nay') {
-      tempOrders = orders.where((o) => o.createdAt.isAfter(todayStart));
-    } else if (selectedFilter.value == '7 ngày qua') {
-      DateTime weekAgo = now.subtract(const Duration(days: 7));
-      tempOrders = orders.where((o) => o.createdAt.isAfter(weekAgo));
-    } else if (selectedFilter.value == 'Tháng này' ||
-        selectedFilter.value == '30 ngày qua') {
-      DateTime monthAgo = now.subtract(const Duration(days: 30));
-      tempOrders = orders.where((o) => o.createdAt.isAfter(monthAgo));
+    // Đưa tất cả về chữ thường và xóa khoảng trắng 2 đầu để dễ kiểm tra
+    String currentFilter = selectedFilter.value.toLowerCase().trim();
+
+    if (currentFilter.contains('hôm nay')) {
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(todayStart) ||
+          o.createdAt.isAtSameMomentAs(todayStart));
+    } else if (currentFilter.contains('7')) {
+      DateTime limitDate = todayStart.subtract(const Duration(days: 6));
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(limitDate) ||
+          o.createdAt.isAtSameMomentAs(limitDate));
+    } else if (currentFilter.contains('30') ||
+        currentFilter.contains('tháng')) {
+      DateTime limitDate = todayStart.subtract(const Duration(days: 29));
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(limitDate) ||
+          o.createdAt.isAtSameMomentAs(limitDate));
+    } else if (currentFilter.contains('năm')) {
+      DateTime yearStart = DateTime(now.year, 1, 1); 
+      tempOrders = orders.where((o) =>
+          o.createdAt.isAfter(yearStart) ||
+          o.createdAt.isAtSameMomentAs(yearStart));
     }
 
-    //  Lọc tiếp theo từ khóa tìm kiếm (Mã đơn hàng hoặc Tên khách hàng)
+    // Lọc theo từ khóa tìm kiếm
     if (searchQuery.value.isNotEmpty) {
       String query = searchQuery.value.toLowerCase();
       tempOrders = tempOrders.where((o) =>
@@ -109,8 +109,26 @@ class OrderHistoryController extends GetxController {
         .fold(0.0, (currentSum, item) => currentSum + item.totalAmount);
   }
 
-  // Getter hỗ trợ màn hình chính (BodyMainPage)
-  double get todaySale {
+  // Getter hỗ trợ màn hình chính (BodyMainPage) - Lấy từ API hiệu suất để giảm tải server
+  double get todaySale => _todaySale.value;
+
+  // Lấy dữ liệu hiệu suất cửa hàng từ API
+  Future<void> fetchPerformance() async {
+    try {
+      final perfData = await AnalysisService.getShopPerformance();
+      if (perfData != null) {
+        _todaySale.value = (perfData['doanh_thu_hom_nay'] as num?)?.toDouble() ?? 0.0;
+      } else {
+        _todaySale.value = _calculateTodaySaleOffline();
+      }
+    } catch (e) {
+      print("Lỗi lấy hiệu suất cửa hàng: $e");
+      _todaySale.value = _calculateTodaySaleOffline();
+    }
+  }
+
+  // Tính toán doanh thu hôm nay offline (fallback)
+  double _calculateTodaySaleOffline() {
     DateTime now = DateTime.now();
     return orders.where((order) {
       return order.status == 'completed' &&
@@ -118,5 +136,81 @@ class OrderHistoryController extends GetxController {
           order.createdAt.month == now.month &&
           order.createdAt.year == now.year;
     }).fold(0.0, (currentSum, item) => currentSum + item.totalAmount);
+  }
+
+  // Cập nhật trạng thái đơn hàng sang 'completed' (Đã thanh toán)
+  Future<void> markOrderAsPaid(String docId) async {
+    try {
+      final success = await Get.find<OrderController>().updateOrderStatus(docId, 'completed');
+      if (success) {
+        fetchPerformance();
+        Get.snackbar(
+          "Thành công",
+          "Đã cập nhật trạng thái đơn hàng thành Đã thanh toán.",
+          backgroundColor: Colors.green,
+          colorText: Colors.white,
+        );
+      } else {
+        throw Exception("API trả về lỗi");
+      }
+    } catch (e) {
+      Get.snackbar(
+        "Lỗi",
+        "Không thể cập nhật trạng thái: $e",
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+    }
+  }
+
+  // Cập nhật trạng thái đơn hàng sang cancelled
+  Future<void> cancelOrder(String docId) async {
+    try {
+      final success = await Get.find<OrderController>().updateOrderStatus(docId, 'cancelled');
+      if (success) {
+        fetchPerformance();
+        Get.snackbar(
+          "Thành công",
+          "Đã cập nhật trạng thái đơn hàng thành Đã hủy.",
+          backgroundColor: Colors.orange,
+          colorText: Colors.white,
+        );
+      } else {
+        throw Exception("API trả về lỗi");
+      }
+    } catch (e) {
+      Get.snackbar(
+        "Lỗi",
+        "Không thể cập nhật trạng thái: $e",
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+    }
+  }
+
+  // Xóa đơn hàng vĩnh viễn khỏi FastAPI
+  Future<void> deleteOrder(String docId) async {
+    try {
+      final success = await OrderService.deleteOrder(docId);
+      if (success) {
+        await Get.find<OrderController>().fetchOrders();
+        fetchPerformance();
+        Get.snackbar(
+          "Thành công",
+          "Đã xóa đơn hàng vĩnh viễn khỏi hệ thống.",
+          backgroundColor: Colors.blue,
+          colorText: Colors.white,
+        );
+      } else {
+        throw Exception("API trả về lỗi");
+      }
+    } catch (e) {
+      Get.snackbar(
+        "Lỗi",
+        "Không thể xóa đơn hàng: $e",
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+    }
   }
 }

@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:io';
+import 'package:ezbiz/core/services/upload_service.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/category/views/add_category_page.dart';
 import 'package:ezbiz/modules/supplier/views/add_supplier_page.dart';
@@ -8,8 +8,8 @@ import 'package:ezbiz/modules/supplier/controllers/supplier_controller.dart';
 import 'package:ezbiz/modules/category/controllers/category_controller.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'; // Cần import để dùng InputFormatter
-import 'package:intl/intl.dart'; // Cần import để format số lúc init
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -29,7 +29,7 @@ class _EditProductPageState extends State<EditProductPage> {
   late TextEditingController _stockController;
   late TextEditingController _descController;
 
-  final ProductController _productController = ProductController();
+  final ProductController _productController = Get.find<ProductController>();
   final SupplierController _supplierController = SupplierController();
   final CategoryController _categoryController = CategoryController();
   final MobileScannerController scannerController = MobileScannerController();
@@ -42,7 +42,6 @@ class _EditProductPageState extends State<EditProductPage> {
   String? _selectedSupplierName;
   String? _selectedCategoryName;
 
-  // Helper để format số lúc init (VD: 1000 -> 1.000)
   String _formatNumber(dynamic number) {
     if (number == null) return "";
     final formatter = NumberFormat("#,###", "vi_VN");
@@ -54,14 +53,10 @@ class _EditProductPageState extends State<EditProductPage> {
     super.initState();
     _nameController = TextEditingController(text: widget.product.name);
     _skuController = TextEditingController(text: widget.product.sku);
-
-    // --- CẬP NHẬT: Format giá và tồn kho khi load lên ---
     _priceController =
         TextEditingController(text: _formatNumber(widget.product.price));
     _stockController =
         TextEditingController(text: _formatNumber(widget.product.stock));
-    // ----------------------------------------------------
-
     _descController = TextEditingController(text: widget.product.description);
 
     _selectedSupplierName = widget.product.provider == "Chưa có nhà cung cấp"
@@ -103,12 +98,12 @@ class _EditProductPageState extends State<EditProductPage> {
   void _showPickerSheet(String title, List<String> items,
       Function(String?) onSelect, IconData icon, VoidCallback onAddNew) {
     Get.bottomSheet(
-      Container(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
-        child: Column(
+      Material(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
@@ -148,6 +143,7 @@ class _EditProductPageState extends State<EditProductPage> {
           ],
         ),
       ),
+      ),
       isScrollControlled: true,
     );
   }
@@ -171,12 +167,51 @@ class _EditProductPageState extends State<EditProductPage> {
     );
   }
 
-  // --- LOGIC XỬ LÝ DỮ LIỆU ---
-  Future<void> _pickImage() async {
+  // --- LOGIC XỬ LÝ HÌNH ẢNH (MỚI) ---
+  Future<void> _getImage(ImageSource source) async {
     final XFile? pickedFile = await _picker.pickImage(
-        source: ImageSource.gallery, maxWidth: 800, imageQuality: 50);
-    if (pickedFile != null)
+        source: source, maxWidth: 800, imageQuality: 50);
+    if (pickedFile != null) {
       setState(() => _newImageFile = File(pickedFile.path));
+    }
+  }
+
+  void _showImageSourceSheet() {
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(10))),
+            const SizedBox(height: 15),
+            const Text("Chọn hình ảnh sản phẩm",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Divider(),
+            _buildPickerTile(
+                "Chụp ảnh mới", Icons.camera_alt_outlined, primaryColor, () {
+              Get.back();
+              _getImage(ImageSource.camera);
+            }),
+            _buildPickerTile(
+                "Chọn từ thư viện", Icons.photo_library_outlined, primaryColor,
+                () {
+              Get.back();
+              _getImage(ImageSource.gallery);
+            }),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
   }
 
   void _handleDeleteProduct() {
@@ -192,15 +227,15 @@ class _EditProductPageState extends State<EditProductPage> {
       onConfirm: () async {
         Get.back();
         setState(() => _isLoading = true);
-        try {
-          await _productController.deleteProduct(widget.product.id);
-          Get.close(2); // Đóng cả dialog và trang edit
+        final success = await _productController.deleteProduct(widget.product.id);
+        setState(() => _isLoading = false);
+        if (success) {
+          Get.close(2);
           Get.snackbar("Thành công", "Đã xóa sản phẩm khỏi kho",
               backgroundColor: Colors.green, colorText: Colors.white);
-        } catch (e) {
-          Get.snackbar("Lỗi", "Không thể xóa: $e");
-        } finally {
-          setState(() => _isLoading = false);
+        } else {
+          Get.snackbar("Thất bại", "Không thể xóa sản phẩm. Vui lòng thử lại.",
+              backgroundColor: Colors.redAccent, colorText: Colors.white);
         }
       },
     );
@@ -213,7 +248,6 @@ class _EditProductPageState extends State<EditProductPage> {
       return;
     }
 
-    // Kiểm tra SKU duy nhất (trừ chính sản phẩm đang sửa)
     final sku = _skuController.text.trim();
     if (sku.isNotEmpty) {
       final isUnique = await _productController.isSkuUnique(sku,
@@ -229,21 +263,25 @@ class _EditProductPageState extends State<EditProductPage> {
     String? finalImageUrl = widget.product.imageUrl;
 
     if (_newImageFile != null) {
-      finalImageUrl = base64Encode(_newImageFile!.readAsBytesSync());
+      finalImageUrl = await UploadService.uploadImage(_newImageFile!);
+      if (finalImageUrl == null) {
+        Get.snackbar("Lỗi", "Không thể tải ảnh mới lên server",
+            backgroundColor: Colors.red, colorText: Colors.white);
+        setState(() => _isLoading = false);
+        return;
+      }
     }
 
-    // --- CẬP NHẬT: Xử lý xóa dấu chấm trước khi lưu ---
     double price =
         double.tryParse(_priceController.text.replaceAll('.', '')) ?? 0;
     int stock = int.tryParse(_stockController.text.replaceAll('.', '')) ?? 0;
-    // -------------------------------------------------
 
     Product updatedProduct = Product(
       id: widget.product.id,
       name: _nameController.text.trim(),
       sku: sku,
-      price: price, // Sử dụng biến đã xử lý
-      stock: stock, // Sử dụng biến đã xử lý
+      price: price,
+      stock: stock,
       provider: _selectedSupplierName ?? "Chưa có nhà cung cấp",
       category: _selectedCategoryName ?? "Chưa phân loại",
       description: _descController.text.trim(),
@@ -252,7 +290,7 @@ class _EditProductPageState extends State<EditProductPage> {
 
     try {
       await _productController.updateProduct(updatedProduct);
-      Get.back(result: updatedProduct); // Trả kết quả mới về trang detail
+      Get.back(result: updatedProduct);
       Get.snackbar("Thành công", "Đã cập nhật thông tin sản phẩm",
           backgroundColor: Colors.green, colorText: Colors.white);
     } catch (e) {
@@ -286,10 +324,10 @@ class _EditProductPageState extends State<EditProductPage> {
                   padding: const EdgeInsets.fromLTRB(24, 10, 24, 150),
                   child: Column(
                     children: [
-                      // Image Picker Section
                       Center(
                         child: GestureDetector(
-                          onTap: _pickImage,
+                          onTap:
+                              _showImageSourceSheet, // CẬP NHẬT: Gọi menu chọn nguồn ảnh
                           child: Stack(
                             children: [
                               Container(
@@ -331,7 +369,6 @@ class _EditProductPageState extends State<EditProductPage> {
                         ),
                       ),
                       const SizedBox(height: 30),
-
                       _buildField(_nameController, "Tên sản phẩm",
                           Icons.shopping_bag_outlined),
                       _buildField(_skuController, "Mã SKU / Barcode",
@@ -342,8 +379,6 @@ class _EditProductPageState extends State<EditProductPage> {
                       _buildField(_stockController, "Số lượng tồn kho",
                           Icons.inventory_2_outlined,
                           isNumber: true),
-
-                      // Dropdowns
                       _buildDropdownSelector(
                         label: "Danh mục sản phẩm",
                         value: _selectedCategoryName ?? "Chưa phân loại",
@@ -356,15 +391,12 @@ class _EditProductPageState extends State<EditProductPage> {
                         icon: Icons.storefront_outlined,
                         onTap: _showSupplierPicker,
                       ),
-
                       _buildField(_descController, "Mô tả chi tiết",
                           Icons.description_outlined,
                           maxLines: 3),
                     ],
                   ),
                 ),
-
-          // Action Buttons Fixed at Bottom
           if (!_isLoading)
             Positioned(
               bottom: 0,
@@ -428,7 +460,6 @@ class _EditProductPageState extends State<EditProductPage> {
     );
   }
 
-  // Widget hỗ trợ
   Widget _buildField(
       TextEditingController controller, String label, IconData icon,
       {bool isNumber = false, int maxLines = 1}) {
@@ -438,16 +469,12 @@ class _EditProductPageState extends State<EditProductPage> {
         controller: controller,
         keyboardType: isNumber ? TextInputType.number : TextInputType.text,
         maxLines: maxLines,
-
-
         inputFormatters: isNumber
             ? [
-                FilteringTextInputFormatter.digitsOnly, // Chỉ cho nhập số
-                Formatter(), // Tự động thêm dấu chấm
+                FilteringTextInputFormatter.digitsOnly,
+                Formatter(),
               ]
             : [],
-
-
         style: const TextStyle(fontWeight: FontWeight.w500),
         decoration: InputDecoration(
           labelText: label,
@@ -463,7 +490,6 @@ class _EditProductPageState extends State<EditProductPage> {
               borderSide: BorderSide(color: primaryColor.withOpacity(0.5))),
           contentPadding:
               const EdgeInsets.symmetric(vertical: 15, horizontal: 20),
-          // Thêm suffix text 
           suffixText: isNumber ? (label.contains("Giá") ? "VNĐ" : null) : null,
         ),
       ),
@@ -509,7 +535,6 @@ class _EditProductPageState extends State<EditProductPage> {
   }
 }
 
-// Formatter
 class Formatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
@@ -517,18 +542,12 @@ class Formatter extends TextInputFormatter {
     if (newValue.text.isEmpty) {
       return newValue.copyWith(text: '');
     }
-
-    // Xóa tất cả ký tự không phải số
     String valueToFormat = newValue.text.replaceAll(RegExp(r'\D'), '');
-
     if (valueToFormat.isEmpty) {
       return newValue.copyWith(text: '');
     }
-
-    // Dùng Regex để thêm dấu chấm phân cách hàng nghìn
     String newString = valueToFormat.replaceAllMapped(
         RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.');
-
     return TextEditingValue(
       text: newString,
       selection: TextSelection.collapsed(offset: newString.length),

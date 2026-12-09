@@ -1,190 +1,153 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ezbiz/modules/auth/models/user_model.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ezbiz/modules/auth/models/user_model.dart';
+import 'package:ezbiz/core/constants/app_config.dart';
 
-// Lớp này chứa các hàm xác thực với Firebase
-// Bao gồm: đăng ký, đăng nhập, đăng nhập Google, lấy profile, đăng xuất
 class AuthService {
-  // Đối tượng Firebase Auth để xác thực
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-
-  // Đối tượng Firestore để lưu trữ dữ liệu người dùng
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
-
-  // Đối tượng Google Sign In để đăng nhập bằng Google
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
-
-  // Lưu thông tin người dùng vào Firestore
-  // Sử dụng merge để không ghi đè dữ liệu cũ
-  Future<void> _saveUserToFirestore(
-    User user, {
-    String? fullName,
-    String? mst,
-  }) async {
-    await _db.collection('users').doc(user.uid).set({
-      'fullName': fullName ?? user.displayName ?? '',
-      'email': user.email ?? '',
-      'mst': mst ?? '',
-      'lastLogin': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-  }
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    serverClientId: AppConfig.googleServerClientId,
+    scopes: ['email', 'profile'],
+  );
 
   // Đăng ký tài khoản mới bằng email và mật khẩu
-  // Trả về thông báo kết quả
   Future<String> register(UserModel user, String password) async {
     if (password.length < 6) {
       return "Mật khẩu phải có ít nhất 6 ký tự!";
     }
 
     try {
-      // Tạo tài khoản mới trên Firebase Auth
-      UserCredential result = await _auth.createUserWithEmailAndPassword(
-        email: user.email!,
-        password: password,
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/api/auth/register"),
+        headers: AppConfig.headers,
+        body: jsonEncode({
+          "fullName": user.fullName,
+          "email": user.email,
+          "password": password,
+          "mst": user.mst,
+          "activeBusinessType": user.businessType ?? 'grocery',
+        }),
       );
 
-      // Lưu thông tin người dùng vào Firestore
-      if (result.user != null) {
-        await _saveUserToFirestore(
-          result.user!,
-          fullName: user.fullName,
-          mst: user.mst,
-        );
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200) {
+        return "Đăng ký thành công!";
+      } else {
+        return data['detail'] ?? "Đăng ký không thành công.";
       }
-
-      return "Đăng ký thành công!";
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'email-already-in-use') {
-        return "Email này đã được đăng ký bởi người khác.";
-      } else if (e.code == 'weak-password') {
-        return "Mật khẩu quá yếu.";
-      }
-      return e.message ?? "Lỗi xác thực từ Firebase.";
     } catch (e) {
-      return "Đã xảy ra lỗi không xác định: ${e.toString()}";
+      return "Lỗi kết nối tới máy chủ: ${e.toString()}";
     }
   }
 
-  // Kiểm tra email đã tồn tại trong hệ thống chưa
+  // Kiểm tra email đã tồn tại 
   Future<bool> checkEmailExists(String email) async {
     try {
-      final list = await _auth.fetchSignInMethodsForEmail(email);
-      return list.isNotEmpty;
+      final response = await http.get(
+        Uri.parse(
+          "${AppConfig.baseUrl}/api/auth/check-email?email=${Uri.encodeComponent(email.trim())}",
+        ),
+        headers: AppConfig.headers,
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return data['exists'] ?? false;
+      }
+      return false;
     } catch (e) {
       print("Lỗi kiểm tra email: $e");
       return false;
     }
   }
 
-  // Đăng nhập bằng tài khoản Google
-  // Trả về UserCredential nếu thành công, null nếu thất bại
-  Future<UserCredential?> signInWithGoogle() async {
+  // Đăng nhập bằng Google
+  Future<bool> signInWithGoogle() async {
     try {
-      // Hiển thị màn hình chọn tài khoản Google
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) return null;
+      if (googleUser == null) return false;
 
-      // Lấy thông tin xác thực từ Google
       final GoogleSignInAuthentication googleAuth =
           await googleUser.authentication;
+      final String? idToken = googleAuth.idToken;
 
-      // Tạo chứng chỉ xác thực cho Firebase
-      final OAuthCredential credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
-
-      // Đăng nhập vào Firebase bằng chứng chỉ Google
-      UserCredential userCredential = await _auth.signInWithCredential(
-        credential,
-      );
-
-      // Nếu là người dùng mới thì lưu thông tin vào Firestore
-      if (userCredential.additionalUserInfo?.isNewUser ?? false) {
-        await _saveUserToFirestore(userCredential.user!);
+      if (idToken == null) {
+        return false;
       }
-      return userCredential;
-    } on FirebaseAuthException catch (e) {
-      print("Lỗi xác thực Google: ${e.message}");
-      return null;
+
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/api/auth/google"),
+        headers: AppConfig.headers,
+        body: jsonEncode({"idToken": idToken}),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final String jwtToken = data['token'];
+        final String userId = data['user']['id'];
+
+        SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.setString('user_token', jwtToken);
+        await prefs.setString('user_id', userId);
+        await prefs.setBool('is_logged_in', true);
+        await prefs.setBool('is_google_login', true);
+        return true;
+      } else {
+        return false;
+      }
     } catch (e) {
-      print("Lỗi hệ thống Google Sign-In: $e");
-      return null;
+      return false;
     }
   }
 
   // Đăng nhập bằng email và mật khẩu
-  // Trả về "success" nếu thành công, thông báo lỗi nếu thất bại
   Future<String> login(String email, String password) async {
     try {
-      await _auth.signInWithEmailAndPassword(
-        email: email.trim(),
-        password: password.trim(),
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/api/auth/login"),
+        headers: AppConfig.headers,
+        body: jsonEncode({"email": email.trim(), "password": password.trim()}),
       );
-      return "success";
+
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200) {
+        final String jwtToken = data['token'];
+        final String userId = data['user']['id'];
+
+        SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.setString('user_token', jwtToken);
+        await prefs.setString('user_id', userId);
+        await prefs.setBool('is_logged_in', true);
+        await prefs.setBool('is_google_login', false);
+
+        return "success";
+      } else {
+        return data['detail'] ?? "Đăng nhập thất bại.";
+      }
     } catch (e) {
-      // Chuyển lỗi thành chuỗi để phân tích
-      String errorStr = e.toString().toLowerCase();
-
-      // User không tồn tại
-      if (errorStr.contains('user-not-found') ||
-          errorStr.contains('error_user_not_found') ||
-          errorStr.contains('no user record')) {
-        return "Tài khoản không tồn tại. Vui lòng kiểm tra lại email.";
-      }
-      // Sai mật khẩu
-      else if (errorStr.contains('wrong-password') ||
-          errorStr.contains('error_wrong_password') ||
-          errorStr.contains('password is invalid')) {
-        return "Mật khẩu không chính xác.";
-      }
-      // Thông tin đăng nhập không hợp lệ
-      else if (errorStr.contains('invalid-credential') ||
-          errorStr.contains('invalid_login_credentials') ||
-          errorStr.contains('invalid credential')) {
-        return "Email hoặc mật khẩu không chính xác.";
-      }
-      // Email không hợp lệ
-      else if (errorStr.contains('invalid-email') ||
-          errorStr.contains('error_invalid_email') ||
-          errorStr.contains('badly formatted')) {
-        return "Email không hợp lệ.";
-      }
-      // Tài khoản bị vô hiệu hóa
-      else if (errorStr.contains('user-disabled')) {
-        return "Tài khoản đã bị vô hiệu hóa.";
-      }
-      // Quá nhiều lần thử
-      else if (errorStr.contains('too-many-requests')) {
-        return "Quá nhiều lần thử. Vui lòng thử lại sau.";
-      }
-      // Lỗi mạng
-      else if (errorStr.contains('network')) {
-        return "Lỗi kết nối mạng. Vui lòng kiểm tra internet.";
-      }
-
-      print("Lỗi đăng nhập không xác định: $e");
-      return "Đăng nhập thất bại. Vui lòng thử lại.";
+      return "Lỗi kết nối mạng. Vui lòng kiểm tra internet.";
     }
   }
 
-  // Lấy thông tin profile của người dùng hiện tại từ Firestore
+  // Lấy thông tin profile của người dùng hiện tại
   Future<UserModel?> getProfile() async {
     try {
-      User? currentUser = _auth.currentUser;
-      if (currentUser != null) {
-        DocumentSnapshot doc =
-            await _db.collection('users').doc(currentUser.uid).get();
+      SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? jwtToken = prefs.getString('user_token');
 
-        if (doc.exists) {
-          Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
-          return UserModel(
-            fullName: data['fullName'] ?? '',
-            email: data['email'] ?? '',
-            mst: data['mst'] ?? '',
-          );
-        }
+      if (jwtToken == null || jwtToken.isEmpty) {
+        return null;
+      }
+
+      final response = await http.get(
+        Uri.parse("${AppConfig.baseUrl}/api/auth/profile"),
+        headers: {...AppConfig.headers, "Authorization": "Bearer $jwtToken"},
+      );
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> data = jsonDecode(response.body);
+        return UserModel.fromJson(data);
       }
     } catch (e) {
       print("Lỗi GetProfile: $e");
@@ -192,10 +155,54 @@ class AuthService {
     return null;
   }
 
-  // Đăng xuất khỏi Firebase và Google
+  // Chuyển mô hình kinh doanh sang FnB hoặc Grocery/Tạp hóa
+  Future<bool> switchBusinessType(String type) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? jwtToken = prefs.getString('user_token');
+
+      if (jwtToken == null || jwtToken.isEmpty) {
+        return false;
+      }
+
+      final headers = {
+        ...AppConfig.headers,
+        "Authorization": "Bearer $jwtToken",
+      };
+
+      final String modelValue = type.toLowerCase() == 'fnb' ? 'fnb' : 'grocery';
+
+      final response = await http.put(
+        Uri.parse("${AppConfig.baseUrl}/api/auth/business-type"),
+        headers: headers,
+        body: jsonEncode({
+          "activeBusinessType": modelValue,
+        }),
+      );
+
+      return response.statusCode == 200 ||
+          response.statusCode == 201 ||
+          response.statusCode == 204;
+    } catch (e) {
+      print("Lỗi chuyển mô hình kinh doanh: $e");
+      return false;
+    }
+  }
+
+  // Chuyển mô hình kinh doanh từ Tạp hóa sang FnB
+  Future<bool> switchBusinessTypeToFnb() async {
+    return switchBusinessType('FnB');
+  }
+
+  // Đăng xuất xóa session lưu trữ
   Future<void> signOut() async {
     try {
-      await _auth.signOut();
+      SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.remove('user_token');
+      await prefs.remove('user_id');
+      await prefs.remove('is_google_login');
+      await prefs.setBool('is_logged_in', false);
+
       await _googleSignIn.signOut();
     } catch (e) {
       print("Lỗi khi đăng xuất: $e");

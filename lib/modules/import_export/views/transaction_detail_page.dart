@@ -1,18 +1,31 @@
 import 'package:ezbiz/core/widgets/pdf_invoice_service.dart';
 import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
 import 'package:ezbiz/modules/import_export/controllers/transaction_controller.dart';
+import 'package:ezbiz/modules/checkout/services/order_service.dart';
+import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 
 class TransactionDetailPage extends StatelessWidget {
-  final InventoryTransaction transaction;
+  // Đổi từ 1 giao dịch sang 1 danh sách (1 Phiếu Hóa Đơn)
+  final List<InventoryTransaction> invoiceGroup;
 
-  const TransactionDetailPage({super.key, required this.transaction});
+  const TransactionDetailPage({super.key, required this.invoiceGroup});
 
   @override
   Widget build(BuildContext context) {
-    bool isImport = transaction.type == 'import';
+    if (invoiceGroup.isEmpty) return const Scaffold();
+
+    // Lấy thông tin chung từ sản phẩm đầu tiên trong phiếu
+    InventoryTransaction firstItem = invoiceGroup.first;
+    bool isImport = firstItem.type == 'import';
+
+    // Tính tổng tiền và tổng số lượng của cả hóa đơn
+    double totalInvoiceValue =
+        invoiceGroup.fold(0, (sum, item) => sum + item.totalValue);
+    int totalQuantity =
+        invoiceGroup.fold(0, (sum, item) => sum + item.quantity);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -21,22 +34,22 @@ class TransactionDetailPage extends StatelessWidget {
           icon: const Icon(Icons.arrow_back, color: Colors.black),
           onPressed: () => Get.back(),
         ),
-        title: const Text("Chi tiết giao dịch",
+        title: const Text("Chi tiết hóa đơn",
             style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
         actions: [
-          // Nút xóa giao dịch nếu nhập nhầm
-          IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-            onPressed: () => _confirmDeleteTransaction(context),
-          ),
-          // const SizedBox(width: 10),
+          // Nút xóa TOÀN BỘ hóa đơn
+          // IconButton(
+          //   icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+          //   onPressed: () => _confirmDeleteTransaction(context),
+          // ),
           IconButton(
             icon: const Icon(Icons.share_rounded, color: Color(0xFF2211C2)),
             onPressed: () {
-              PdfInvoiceService.createAndShareInvoice(transaction);
+              // Tạm thời truyền firstItem để không báo lỗi.
+              PdfInvoiceService.createAndShareInvoice(invoiceGroup);
             },
           ),
         ],
@@ -45,7 +58,7 @@ class TransactionDetailPage extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            // Thẻ Tóm tắt 
+            // Thẻ Tóm tắt Hóa đơn
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(25),
@@ -64,7 +77,7 @@ class TransactionDetailPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 15),
                   Text(
-                    isImport ? "NHẬP KHO (+)" : "XUẤT KHO (-)",
+                    isImport ? "PHIẾU NHẬP KHO (+)" : "PHIẾU XUẤT KHO (-)",
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -73,7 +86,7 @@ class TransactionDetailPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    "${NumberFormat('#,###').format(transaction.totalValue)} VNĐ",
+                    "${NumberFormat('#,###').format(totalInvoiceValue)} VNĐ",
                     style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
@@ -85,7 +98,7 @@ class TransactionDetailPage extends StatelessWidget {
             ),
             const SizedBox(height: 30),
 
-            //Danh sách thông tin chi tiết
+            // Thông tin chung
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
@@ -93,30 +106,58 @@ class TransactionDetailPage extends StatelessWidget {
                 borderRadius: BorderRadius.circular(25),
               ),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildDetailRow("Sản phẩm", transaction.productName,
-                      isBold: true),
-                  _buildDivider(),
                   _buildDetailRow(
                       "Thời gian",
                       DateFormat('HH:mm - dd/MM/yyyy')
-                          .format(transaction.timestamp)),
+                          .format(firstItem.timestamp)),
                   _buildDivider(),
-                  _buildDetailRow(
-                      "Số lượng", "${transaction.quantity} sản phẩm"),
+                  _buildDetailRow("Tổng số lượng", "$totalQuantity sản phẩm"),
                   _buildDivider(),
-                  _buildDetailRow("Đơn giá lúc thực hiện",
-                      "${NumberFormat('#,###').format(transaction.priceAtTime)} đ"),
-                  _buildDivider(),
-                  _buildDetailRow("Mã giao dịch", transaction.id.toUpperCase(),
+                  _buildDetailRow("Mã giao dịch (Ref)",
+                      firstItem.id.substring(0, 8).toUpperCase(),
                       isSmall: true),
+
+                  const SizedBox(height: 15),
+                  const Text("Danh sách sản phẩm:",
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: Colors.black87)),
+                  const SizedBox(height: 10),
+
+                  // In ra danh sách các món trong hóa đơn này
+                  ...invoiceGroup
+                      .map((item) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                      "• ${item.productName} (x${item.quantity})",
+                                      style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500)),
+                                ),
+                                Text(
+                                    "${NumberFormat('#,###').format(item.totalValue)} đ",
+                                    style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          ))
+                      .toList(),
                 ],
               ),
             ),
             const SizedBox(height: 25),
 
             // Phần Ghi chú
-            if (transaction.note.isNotEmpty)
+            if (firstItem.note.isNotEmpty)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
@@ -133,12 +174,109 @@ class TransactionDetailPage extends StatelessWidget {
                             fontWeight: FontWeight.bold, color: Colors.grey)),
                     const SizedBox(height: 10),
                     Text(
-                      transaction.note,
+                      firstItem.note,
                       style: const TextStyle(fontSize: 16, height: 1.5),
                     ),
                   ],
                 ),
               ),
+            if (firstItem.orderId != null && firstItem.orderId!.isNotEmpty) ...[
+              const SizedBox(height: 25),
+              FutureBuilder<OrderModel?>(
+                future: OrderService.getOrderById(firstItem.orderId!),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(25),
+                      ),
+                      child: const Center(
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
+                  }
+                  if (snapshot.hasError ||
+                      !snapshot.hasData ||
+                      snapshot.data == null) {
+                    return const SizedBox.shrink();
+                  }
+
+                  final order = snapshot.data!;
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F8FF),
+                      borderRadius: BorderRadius.circular(25),
+                      border: Border.all(color: Colors.blue.shade100),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              "Đơn hàng: ${order.orderCode}",
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                color: Colors.blue.shade900,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: order.status == 'completed'
+                                    ? Colors.green.shade100
+                                    : (order.status == 'cancelled'
+                                        ? Colors.red.shade100
+                                        : Colors.orange.shade100),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                order.status == 'completed'
+                                    ? "Thành công"
+                                    : (order.status == 'cancelled'
+                                        ? "Đã hủy"
+                                        : "Chờ thanh toán"),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: order.status == 'completed'
+                                      ? Colors.green.shade800
+                                      : (order.status == 'cancelled'
+                                          ? Colors.red.shade800
+                                          : Colors.orange.shade800),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          "Khách hàng: ${order.customerId ?? 'Khách lẻ'}",
+                          style: const TextStyle(
+                              fontSize: 14, color: Colors.black87),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          "Tổng tiền: ${NumberFormat('#,###').format(order.totalAmount)} VNĐ",
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
           ],
         ),
       ),
@@ -171,7 +309,7 @@ class TransactionDetailPage extends StatelessWidget {
 
   Widget _buildDivider() => Divider(color: Colors.grey.shade200, height: 1);
 
-  // xóa giao dịch 
+  // Logic xóa TOÀN BỘ hóa đơn
   void _confirmDeleteTransaction(BuildContext context) {
     Get.dialog(
       Dialog(
@@ -184,11 +322,12 @@ class TransactionDetailPage extends StatelessWidget {
               const Icon(Icons.warning_amber_rounded,
                   color: Colors.redAccent, size: 50),
               const SizedBox(height: 20),
-              const Text("Xóa lịch sử này?",
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              Text("Xóa hóa đơn (${invoiceGroup.length} món)?",
+                  style: const TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
               const Text(
-                "Lưu ý: Việc xóa lịch sử này chỉ xóa thông tin ghi chép, không tự động hoàn trả số lượng vào kho. Bạn có chắc chắn muốn xóa?",
+                "Lưu ý: Việc xóa hóa đơn này sẽ xóa toàn bộ các sản phẩm bên trong nhưng không tự động hoàn trả số lượng vào kho.",
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.grey),
               ),
@@ -210,11 +349,14 @@ class TransactionDetailPage extends StatelessWidget {
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () {
-                        TransactionController()
-                            .deleteTransaction(transaction.id);
-                        Get.back(); 
+                        // Chạy vòng lặp xóa tất cả ID trong nhóm
+                        for (var item in invoiceGroup) {
+                          TransactionController().deleteTransaction(item.id);
+                        }
                         Get.back();
-                        Get.snackbar("Thành công", "Đã xóa bản ghi giao dịch",
+                        Get.back();
+                        Get.snackbar(
+                            "Thành công", "Đã xóa toàn bộ phiếu giao dịch",
                             backgroundColor: Colors.green,
                             colorText: Colors.white);
                       },

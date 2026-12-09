@@ -1,5 +1,4 @@
 import 'package:ezbiz/modules/category/models/category_model.dart';
-import 'package:ezbiz/modules/checkout/controllers/order_controller.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/warehouse/controllers/product_controller.dart';
@@ -9,6 +8,7 @@ import 'package:ezbiz/modules/warehouse/views/all_product.dart';
 import 'package:ezbiz/modules/warehouse/views/best_selling_page.dart';
 import 'package:ezbiz/modules/warehouse/views/product_detail.dart';
 import 'package:ezbiz/modules/warehouse/widgets/display_image.dart';
+import 'package:ezbiz/modules/history_order/controller/order_history_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -24,11 +24,11 @@ class _ProductBodyState extends State<ProductBody> {
 
   final ProductController productController = Get.put(ProductController());
 
-  OrderController get orderController {
-    if (Get.isRegistered<OrderController>()) {
-      return Get.find<OrderController>();
+  OrderHistoryController get orderHistoryController {
+    if (Get.isRegistered<OrderHistoryController>()) {
+      return Get.find<OrderHistoryController>();
     } else {
-      return Get.put(OrderController());
+      return Get.put(OrderHistoryController());
     }
   }
 
@@ -45,7 +45,7 @@ class _ProductBodyState extends State<ProductBody> {
           _buildSectionHeader(
             title: "Bán chạy nhất",
             onTap: () {
-              List<OrderModel> currentOrders = orderController.orders;
+              List<OrderModel> currentOrders = orderHistoryController.orders;
               Get.to(() => BestSellingPage(
                     orders: currentOrders,
                     allProducts: productController.productList,
@@ -77,9 +77,9 @@ class _ProductBodyState extends State<ProductBody> {
     return SizedBox(
       height: 280,
       child: Obx(() {
-        final orders = orderController.orders;
+        final orders = orderHistoryController.orders;
         final products = productController.productList;
-        if (products.isEmpty) {
+        if (orderHistoryController.isLoading.value || productController.isLoading.value) {
           return const Center(child: CircularProgressIndicator());
         }
         // Gom nhóm và tính toán theo productId

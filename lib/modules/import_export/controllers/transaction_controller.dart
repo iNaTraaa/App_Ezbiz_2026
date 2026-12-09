@@ -1,39 +1,50 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:async';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/import_export/models/transaction_model.dart';
+import 'package:ezbiz/modules/import_export/services/transaction_service.dart';
+import 'package:get/get.dart';
 
-
-class TransactionController {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-
-  // Lấy collection "transactions"
-  CollectionReference get _transactionCollection {
-    final User? user = _auth.currentUser;
-    if (user == null) throw "User not logged in";
-    return _db.collection('users').doc(user.uid).collection('transactions');
+class TransactionController extends GetxController {
+  static TransactionController get to {
+    if (!Get.isRegistered<TransactionController>()) {
+      return Get.put(TransactionController(), permanent: true);
+    }
+    return Get.find<TransactionController>();
   }
 
-  // Xóa giao dịch
-  Future<void> deleteTransaction(String id) async {
-    await _transactionCollection.doc(id).delete();
+  // State quản lý phản hồi nhanh cho Phân tích / Kho hàng
+  final RxList<InventoryTransaction> transactions = <InventoryTransaction>[].obs;
+  final RxBool isLoading = false.obs;
+  Timer? _timer;
+
+  @override
+  void onInit() {
+    super.onInit();
+    fetchTransactions();
+    // Tự động làm mới dữ liệu sau mỗi 10 giây
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) => fetchTransactions(isSilent: true));
   }
 
-  // Lấy lịch sử giao dịch 
-  Stream<List<InventoryTransaction>> get transactionHistory {
-    return _transactionCollection
-        .orderBy('timestamp', descending: true)
-        .snapshots()
-        .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        return InventoryTransaction.fromMap(
-            doc.data() as Map<String, dynamic>, doc.id);
-      }).toList();
-    });
+  @override
+  void onClose() {
+    _timer?.cancel();
+    super.onClose();
   }
 
-  // Xử lý nhập/xuất kho
+  Future<void> fetchTransactions({bool isSilent = false}) async {
+    if (isLoading.value && !isSilent) return;
+    if (!isSilent) isLoading.value = true;
+    try {
+      final list = await TransactionService.getTransactions();
+      transactions.assignAll(list);
+    } catch (e) {
+      print("Lỗi getTransactions: $e");
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  // Xử lý nhập/xuất kho 
   Future<void> processStockChange({
     required Product product,
     required int quantity,
@@ -41,41 +52,29 @@ class TransactionController {
     String note = '',
   }) async {
     try {
-      final String uid = _auth.currentUser!.uid;
-      int changeAmount = (type == 'import') ? quantity : -quantity;
-      WriteBatch batch = _db.batch();
-
-      // Tạo bản ghi giao dịch
-      DocumentReference transDoc = _transactionCollection.doc();
-      batch.set(transDoc, {
-        'productId': product.id,
-        'productName': product.name,
-        'type': type,
-        'quantity': quantity,
-        'stockAfter': product.stock + changeAmount,
-        'priceAtTime': product.price,
-        'totalValue': quantity * product.price,
-        'timestamp': FieldValue.serverTimestamp(),
-        'note': note,
-      });
-
-      //  Cập nhật tồn kho bằng FieldValue.increment 
-      DocumentReference productDoc = _db
-          .collection('users')
-          .doc(uid)
-          .collection('inventory') 
-          .doc(product.id);
-
-      batch.update(productDoc, {
-        'stock': FieldValue.increment(changeAmount),
-        'lastUpdated': FieldValue.serverTimestamp(),
-      });
-      await batch.commit();
-     
-      
+      final success = await TransactionService.createTransaction(
+        productId: product.id,
+        type: type,
+        quantity: quantity,
+        note: note,
+      );
+      if (!success) {
+        throw Exception("API trả về lỗi khi xử lý giao dịch kho");
+      }
+      // Cập nhật lại danh sách nhanh
+      fetchTransactions(isSilent: true);
     } catch (e) {
-    
-      rethrow; 
+      print("Lỗi processStockChange: $e");
+      rethrow;
     }
+  }
+
+  // Xóa giao dịch kho
+  Future<bool> deleteTransaction(String id) async {
+    final success = await TransactionService.deleteTransaction(id);
+    if (success) {
+      fetchTransactions(isSilent: true);
+    }
+    return success;
   }
 }

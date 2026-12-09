@@ -1,6 +1,9 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ezbiz/core/constants/app_config.dart';
 
 class ChangePasswordPage extends StatefulWidget {
   const ChangePasswordPage({super.key});
@@ -48,43 +51,38 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     }
     setState(() => _isLoading = true);
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) {
-        Get.snackbar('Lỗi', 'Không tìm thấy người dùng',
+      SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? jwtToken = prefs.getString('user_token');
+      if (jwtToken == null || jwtToken.isEmpty) {
+        Get.snackbar('Lỗi', 'Phiên làm việc hết hạn, vui lòng đăng nhập lại.',
             backgroundColor: Colors.red, colorText: Colors.white);
         setState(() => _isLoading = false);
         return;
       }
-      // Kiểm tra provider, chỉ cho đổi nếu là email/password
-      final providers = user.providerData;
-      final isEmailUser = providers.any((p) => p.providerId == 'password');
-      if (!isEmailUser) {
-        Get.snackbar(
-            'Không hỗ trợ', 'Tài khoản Google không thể đổi mật khẩu tại đây',
-            backgroundColor: Colors.orange, colorText: Colors.white);
-        setState(() => _isLoading = false);
-        return;
+
+      final response = await http.post(
+        Uri.parse("${AppConfig.baseUrl}/api/auth/change-password"),
+        headers: {
+          ...AppConfig.headers,
+          "Authorization": "Bearer $jwtToken",
+        },
+        body: jsonEncode({
+          "oldPassword": oldPass,
+          "newPassword": newPass,
+        }),
+      );
+
+      final data = jsonDecode(response.body);
+
+      if (response.statusCode == 200) {
+        Get.snackbar('Thành công', 'Đổi mật khẩu thành công',
+            backgroundColor: Colors.green, colorText: Colors.white);
+        Navigator.of(context).pop();
+      } else {
+        final errorMsg = data['detail'] ?? 'Lỗi thay đổi mật khẩu';
+        Get.snackbar('Lỗi', errorMsg,
+            backgroundColor: Colors.red, colorText: Colors.white);
       }
-      // Xác thực mật khẩu lại
-      final cred =
-          EmailAuthProvider.credential(email: user.email!, password: oldPass);
-      await user.reauthenticateWithCredential(cred);
-      await user.updatePassword(newPass);
-      Get.snackbar('Thành công', 'Đổi mật khẩu thành công',
-          backgroundColor: Colors.green, colorText: Colors.white);
-      Navigator.of(context).pop();
-    } on FirebaseAuthException catch (e) {
-      String msg = 'Lỗi không xác định';
-      if (e.code == 'wrong-password')
-        msg = 'Mật khẩu cũ không đúng';
-      else if (e.code == 'weak-password')
-        msg = 'Mật khẩu mới quá yếu';
-      else if (e.code == 'requires-recent-login')
-        msg = 'Vui lòng đăng nhập lại để đổi mật khẩu';
-      else
-        msg = e.message ?? msg;
-      Get.snackbar('Lỗi', msg,
-          backgroundColor: Colors.red, colorText: Colors.white);
     } catch (e) {
       Get.snackbar('Lỗi', e.toString(),
           backgroundColor: Colors.red, colorText: Colors.white);

@@ -1,24 +1,33 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ezbiz/modules/checkout/models/order_model.dart';
 import 'package:ezbiz/modules/checkout/views/success_page.dart';
 import 'package:notification_listener_service/notification_listener_service.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // Lớp này dùng để lắng nghe thông báo thanh toán
-// Khi nhận thông báo có mã EZxxxx sẽ tự động xác nhận đơn hàng
 class NotificationService {
-  // Biến kiểm tra xem đã đang lắng nghe hay chưa
   static bool _isListening = false;
 
-  // Kiểm tra quyền và bắt đầu lắng nghe thông báo
-  // Nếu chưa có quyền sẽ mở cài đặt hệ thống
-  static Future<void> checkAndInitNotification() async {
+  // Lưu danh sách mã đã bắt được để không gửi POST trùng lên Backend
+  static final Set<String> _processedCodes = {};
+  // Biến khóa để chặn việc chuyển trang (offAll) nhiều lần gây chớp màn hình
+  static bool _isNavigating = false;
+
+  static Future<bool> isPermissionGranted() async {
     try {
-      // Kiểm tra xem app đã có quyền đọc thông báo chưa
+      return await NotificationListenerService.isPermissionGranted() ?? false;
+    } catch (e) {
+      print("isPermissionGranted error: $e");
+      return false;
+    }
+  }
+
+  static Future<void> checkAndInitNotification(
+      {bool requestIfNotGranted = true}) async {
+    try {
       final bool? isGranted =
           await NotificationListenerService.isPermissionGranted();
 
@@ -28,66 +37,74 @@ class NotificationService {
         return;
       }
 
-      // Nếu chưa có quyền thì mở trang cài đặt
-      // Không dùng await để tránh app bị treo
-      print(" Đang mở trang cài đặt hệ thống");
-      NotificationListenerService.requestPermission();
+      if (requestIfNotGranted) {
+        print(" Đang mở trang cài đặt hệ thống");
+        NotificationListenerService.requestPermission();
+      } else {
+        print(
+            "Quyền lắng nghe thông báo chưa được cấp, bỏ qua yêu cầu tự động khi khởi chạy app.");
+      }
     } catch (e) {
       print("checkAndInitNotification: $e");
     }
   }
 
-  // Bắt đầu lắng nghe stream thông báo
-  // Tìm thông báo có chứa mã đơn hàng dạng EZxxxx
   static void _startListening() {
-    print("Lắng nghe thông báo có mã đơn hàng EZxxxx");
+    print("Lắng nghe thông báo có mã đơn hàng EZxxxxxxxxxxxxxx");
     _isListening = true;
 
-    // Lắng nghe stream thông báo từ hệ thống
     NotificationListenerService.notificationsStream.listen((event) {
       String? content = event.content;
 
-      // Kiểm tra thông báo có chứa "EZ" không
       if (content != null && content.contains("EZ")) {
-        // Dùng Regex tìm mã có dạng EZ + 4 số
-        RegExp regExp = RegExp(r"EZ\d{4}");
+        // Đồng bộ với mã EZ
+        RegExp regExp = RegExp(r"EZ\d+");
         String? orderCode = regExp.stringMatch(content);
 
         if (orderCode != null) {
-          print("Đã bắt được mã: $orderCode");
+          // KIỂM TRA: Nếu mã này đang xử lý rồi thì bỏ qua luôn, không gọi Backend
+          if (_processedCodes.contains(orderCode)) {
+            print(
+                "Mã $orderCode đã được xử lý hoặc đang trong tiến trình, bỏ qua.");
+            return;
+          }
+
+          print("Đã bắt được mã mới: $orderCode");
           _handleOrderPayment(orderCode);
-        } else {
-          print("Tìm thấy từ khóa 'EZ' nhưng không đúng định dạng EZxxxx");
         }
       }
     });
   }
 
-  // Gửi mã đơn hàng lên Backend để xác nhận thanh toán
   static void _handleOrderPayment(String orderCode) async {
-    print("Mã oder: $orderCode");
+    // Đánh dấu mã này đang được xử lý ngay lập tức
+    _processedCodes.add(orderCode);
 
-    // Lấy ID người bán từ tài khoản đăng nhập
-    final User? user = FirebaseAuth.instance.currentUser;
-    final String? sellerId = user?.uid;
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? sellerId = prefs.getString('user_id');
 
     if (sellerId == null) {
       print("Không tìm thấy sellerId.");
+      _processedCodes.remove(orderCode); // Giải phóng mã nếu lỗi logic
       return;
     }
-
-    print("SellerId: $sellerId. Chuẩn bị gửi http");
 
     try {
       final String baseUrl = dotenv.env['baseUrl'] ?? '';
       final String url = '$baseUrl/confirm-payment';
-      print("Đang gửi POST tới: $url");
 
-      // Gửi request POST với mã đơn hàng và ID người bán
+      // Lấy JWT Token đã lưu từ SharedPreferences
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? jwtToken = prefs.getString('user_token');
+
       final response = await http
           .post(
             Uri.parse(url),
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              if (jwtToken != null && jwtToken.isNotEmpty)
+                'Authorization': 'Bearer $jwtToken',
+            },
             body: jsonEncode({
               'order_code': orderCode.trim(),
               'seller_id': sellerId,
@@ -95,44 +112,25 @@ class NotificationService {
           )
           .timeout(const Duration(seconds: 10));
 
-      print("Server phản hồi! Status: \\${response.statusCode}");
-      print("Body: \\${response.body}");
+      print("Server phản hồi! Status: ${response.statusCode}");
 
-      // Nếu thành công thì lấy thông tin đơn hàng và chuyển sang trang Success
-      if (response.statusCode == 200) {
-        print("Backend xác nhận đơn hàng thành công");
+      // Phân tích kết quả từ Backend
+      final Map<String, dynamic> result = jsonDecode(response.body);
+      final String status = result['status'] ?? '';
 
-        // Lấy thông tin đơn hàng từ Firestore để truyền sang SuccessPage
-        OrderModel? completedOrder = await _getOrderByCode(orderCode, sellerId);
-
-        // Chuyển sang trang Success với order data
-        Get.offAll(() => SuccessPage(order: completedOrder));
+      // Chấp nhận cả trường hợp 'success' (mới) và 'already_confirmed' (đã xong trước đó)
+      if (response.statusCode == 200 &&
+          (status == 'success' || status == 'already_confirmed')) {
+        print(
+            "Backend xác nhận đơn hàng $orderCode thành công. Luồng cập nhật UI hoặc xử lý nền sẽ tự động kích hoạt bởi Firestore listener.");
       } else {
-        print("Backend nhận được nhưng từ chối xử lý.");
+        print("Backend từ chối hoặc lỗi: ${response.body}");
+        // Nếu Backend báo lỗi (không phải do trùng), cho phép thử lại mã này nếu thông báo bắn lại
+        _processedCodes.remove(orderCode);
       }
     } catch (e) {
       print("Lỗi kết nối Backend: $e");
+      _processedCodes.remove(orderCode); // Cho phép thử lại khi có mạng
     }
-  }
-
-  // Lấy thông tin đơn hàng từ Firestore theo orderCode
-  static Future<OrderModel?> _getOrderByCode(
-      String orderCode, String sellerId) async {
-    try {
-      final querySnapshot = await FirebaseFirestore.instance
-          .collection('orders')
-          .where('orderCode', isEqualTo: orderCode)
-          .where('sellerId', isEqualTo: sellerId)
-          .limit(1)
-          .get();
-
-      if (querySnapshot.docs.isNotEmpty) {
-        final doc = querySnapshot.docs.first;
-        return OrderModel.fromJson(doc.data(), docId: doc.id);
-      }
-    } catch (e) {
-      print("Lỗi lấy thông tin đơn hàng: $e");
-    }
-    return null;
   }
 }

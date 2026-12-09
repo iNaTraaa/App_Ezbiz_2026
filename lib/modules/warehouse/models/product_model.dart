@@ -58,4 +58,17 @@ class Product {
       return "Sản phẩm chưa có tên";
     }
   }
+
+  String get displayImageUrl {
+    if (imageUrl == null || imageUrl!.trim().isEmpty) {
+      return 'lib/assets/images/no-img.png';
+    }
+    return imageUrl!;
+  }
+
+  bool get hasValidImage {
+    return imageUrl != null &&
+        imageUrl!.trim().isNotEmpty &&
+        (imageUrl!.startsWith('http://') || imageUrl!.startsWith('https://'));
+  }
 }

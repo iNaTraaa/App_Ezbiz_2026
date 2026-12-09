@@ -17,10 +17,19 @@ class InventoryHistoryPage extends StatefulWidget {
 }
 
 class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
-  TimeFilter _currentFilter = TimeFilter.today; // Mcawj định lọc theo hôm nay
+  TimeFilter _currentFilter = TimeFilter.today;
   DateTimeRange? _selectedDateRange;
   final Color primaryColor = const Color(0xFF2211C2);
   final currencyFormat = NumberFormat('#,###', 'vi_VN');
+
+  final TransactionController _controller = TransactionController.to;
+
+  @override
+  void initState() {
+    super.initState();
+    // Tải dữ liệu ngay khi vào trang lịch sử
+    _controller.fetchTransactions(isSilent: true);
+  }
 
   // Hàm tính toán khoảng thời gian dựa trên filter
   DateTimeRange _getEffectiveRange() {
@@ -48,7 +57,7 @@ class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
     }
   }
 
-  // Hàm chọn khoảng ngày tùy chỉnh 
+  // Hàm chọn khoảng ngày tùy chỉnh
   Future<void> _selectDateRange(BuildContext context) async {
     final DateTimeRange? picked = await showDateRangePicker(
       context: context,
@@ -117,71 +126,92 @@ class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
           if (_currentFilter == TimeFilter.custom) _buildFilterBar(),
 
           Expanded(
-            child: StreamBuilder<List<InventoryTransaction>>(
-              stream: TransactionController().transactionHistory,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
+            child: Obx(() {
+              if (_controller.isLoading.value && _controller.transactions.isEmpty) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (_controller.transactions.isEmpty) {
+                return const Center(
+                    child: Text("Chưa có lịch sử giao dịch nào."));
+              }
+
+              // 1. Lọc danh sách theo thời gian
+              final range = _getEffectiveRange();
+              final List<InventoryTransaction> allData = _controller.transactions;
+              List<InventoryTransaction> filteredTransactions =
+                  allData.where((trans) {
+                final date = trans.timestamp;
+                return date.isAfter(
+                        range.start.subtract(const Duration(seconds: 1))) &&
+                    date.isBefore(range.end.add(const Duration(seconds: 1)));
+              }).toList();
+
+              // Đảm bảo dữ liệu được sắp xếp mới nhất lên đầu
+              filteredTransactions
+                  .sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+              // Tính tổng tiền Nhập/Xuất
+              double totalIn = filteredTransactions
+                  .where((t) => t.type == 'import')
+                  .fold(0, (sum, item) => sum + item.totalValue);
+              double totalOut = filteredTransactions
+                  .where((t) => t.type == 'export')
+                  .fold(0, (sum, item) => sum + item.totalValue);
+
+              // 2. THUẬT TOÁN GOM NHÓM (GROUPING)
+              List<List<InventoryTransaction>> groupedTransactions = [];
+              for (var trans in filteredTransactions) {
+                if (groupedTransactions.isEmpty) {
+                  groupedTransactions.add([trans]);
+                } else {
+                  var lastGroup = groupedTransactions.last;
+                  var referenceTrans = lastGroup.first;
+
+                  // Điều kiện gom nhóm: Cùng loại, Cùng ghi chú, Cách nhau < 2 phút
+                  if (trans.type == referenceTrans.type &&
+                      trans.note == referenceTrans.note &&
+                      referenceTrans.timestamp
+                              .difference(trans.timestamp)
+                              .inSeconds
+                              .abs() <
+                          120) {
+                    lastGroup.add(trans);
+                  } else {
+                    groupedTransactions.add([trans]);
+                  }
                 }
-                if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                  return const Center(
-                      child: Text("Chưa có lịch sử giao dịch nào."));
-                }
+              }
 
-                // Lọc danh sách theo thời gian
-                final range = _getEffectiveRange();
-                final List<InventoryTransaction> allData = snapshot.data!;
-                final List<InventoryTransaction> filteredTransactions =
-                    allData.where((trans) {
-                  final date = trans.timestamp;
-                  return date.isAfter(
-                          range.start.subtract(const Duration(seconds: 1))) &&
-                      date.isBefore(range.end.add(const Duration(seconds: 1)));
-                }).toList();
+              return Column(
+                children: [
+                  // Thẻ tổng kết giá trị Nhập/Xuất
+                  _buildSummaryCard(totalIn, totalOut),
 
-                // Tính tổng tiền Nhập/Xuất
-                double totalIn = filteredTransactions
-                    .where((t) => t.type == 'import')
-                    .fold(0, (sum, item) => sum + item.totalValue);
-                double totalOut = filteredTransactions
-                    .where((t) => t.type == 'export')
-                    .fold(0, (sum, item) => sum + item.totalValue);
-
-                return Column(
-                  children: [
-                    // Thẻ tổng kết giá trị Nhập/Xuất
-                    _buildSummaryCard(totalIn, totalOut),
-
-                    Expanded(
-                      child: filteredTransactions.isEmpty
-                          ? const Center(
-                              child: Text(
-                                  "Không có giao dịch trong thời gian này."))
-                          : ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
-                              itemCount: filteredTransactions.length,
-                              itemBuilder: (context, index) {
-                                final trans = filteredTransactions[index];
-                                return GestureDetector(
-                                  onTap: () => Get.to(() =>
-                                      TransactionDetailPage(
-                                          transaction: trans)),
-                                  child: _buildHistoryCard(trans),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                );
-              },
-            ),
+                  Expanded(
+                    child: groupedTransactions.isEmpty
+                        ? const Center(
+                            child: Text(
+                                "Không có giao dịch trong thời gian này."))
+                        : ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+                            itemCount: groupedTransactions.length,
+                            itemBuilder: (context, index) {
+                              final group = groupedTransactions[index];
+                              return _buildGroupedHistoryCard(group);
+                            },
+                          ),
+                  ),
+                ],
+              );
+            }),
           ),
         ],
       ),
     );
   }
 
-  // Widget Thanh chọn nhanh thời gian
+  // --- CÁC WIDGET PHỤ TRỢ ---
+
   Widget _buildQuickFilterRow() {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -225,7 +255,6 @@ class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
     );
   }
 
-  // Widget Thẻ tổng kết Nhập/Xuất
   Widget _buildSummaryCard(double tin, double tout) {
     return Container(
       margin: const EdgeInsets.all(16),
@@ -260,15 +289,17 @@ class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
                   color: Colors.grey,
                   fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
-          Text("${currencyFormat.format(value)}đ",
-              style: TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.bold, color: color)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text("${currencyFormat.format(value)}đ",
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.bold, color: color)),
+          ),
         ],
       ),
     );
   }
 
-  // Thanh hiển thị ngày tùy chỉnh
   Widget _buildFilterBar() {
     String dateText = "Tất cả thời gian";
     if (_selectedDateRange != null) {
@@ -306,81 +337,210 @@ class _InventoryHistoryPageState extends State<InventoryHistoryPage> {
     );
   }
 
-  // Thẻ lịch sử giao dịch
-  Widget _buildHistoryCard(InventoryTransaction trans) {
-    bool isImport = trans.type == 'import';
-    bool isEZOrder = trans.id.startsWith("EZ") || trans.note.contains("EZ");
+  // --- CẬP NHẬT: GIAO DIỆN HIỂN THỊ PHIẾU GOM NHÓM ---
+  Widget _buildGroupedHistoryCard(List<InventoryTransaction> group) {
+    bool isImport = group.first.type == 'import';
+    DateTime timestamp = group.first.timestamp;
+    String note = group.first.note;
+
+    // Tính tổng cho cả phiếu
+    double totalGroupValue =
+        group.fold(0, (sum, item) => sum + item.totalValue);
+    int totalItems = group.length;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 15),
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9EFFF),
-        borderRadius: BorderRadius.circular(25),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
+        color: isImport ? Colors.green.shade50 : Colors.orange.shade50,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+            color: isImport ? Colors.green.shade200 : Colors.orange.shade200,
+            width: 1),
       ),
-      child: Column(
-        children: [
-          _buildInfoRow("Sản phẩm:", trans.productName, isBold: true),
-          const SizedBox(height: 8),
-          _buildInfoRow("Thời gian:",
-              DateFormat('HH:mm - dd/MM/yyyy').format(trans.timestamp)),
-          const SizedBox(height: 8),
-          _buildInfoRow(
-            "Giao dịch:",
-            isImport
-                ? "Nhập kho (+${trans.quantity})"
-                : "Xuất kho (-${trans.quantity})",
-            valueColor: isImport ? Colors.green : Colors.redAccent,
-            isBold: true,
-          ),
-          const SizedBox(height: 8),
-          _buildInfoRow(
-            "Tồn kho sau GD:",
-            "${trans.stockAfter} sản phẩm",
-            valueColor: isEZOrder ? primaryColor : Colors.blueGrey,
-          ),
-          const SizedBox(height: 8),
-          _buildInfoRow(
-            "Giá trị giao dịch:",
-            "${currencyFormat.format(trans.totalValue)} VNĐ",
-            isBold: true,
-            valueColor: primaryColor,
-          ),
-          if (trans.note.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            _buildInfoRow("Ghi chú:", trans.note),
-          ]
-        ],
-      ),
-    );
-  }
+      child: Theme(
+        // Xóa đường gạch dưới mặc định của ExpansionTile
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          // [QUAN TRỌNG] Gắn Key để ExpansionTile nhớ trạng thái khi cuộn hoặc khi dữ liệu mới tải về
+          key: PageStorageKey(group.first.id),
 
-  Widget _buildInfoRow(String label, String value,
-      {bool isBold = false, Color? valueColor}) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-            width: 130,
-            child: Text(label,
-                style: const TextStyle(color: Colors.black87, fontSize: 14))),
-        Expanded(
-          child: Text(
-            value,
-            style: TextStyle(
-              color: valueColor ?? Colors.black,
-              fontSize: 14,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-            ),
+          // [QUAN TRỌNG] Đổi thành false để mặc định là ĐÓNG (Thu gọn)
+          initiallyExpanded: false,
+
+          tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: isImport ? Colors.green : Colors.orange,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                    isImport ? Icons.arrow_downward : Icons.arrow_upward,
+                    color: Colors.white,
+                    size: 16),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isImport ? "Phiếu Nhập Kho" : "Phiếu Xuất Kho",
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: isImport
+                              ? Colors.green.shade800
+                              : Colors.orange.shade800),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      DateFormat('HH:mm - dd/MM/yyyy').format(timestamp),
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Divider(),
+                  const SizedBox(height: 10),
+
+                  // Danh sách các mặt hàng trong phiếu
+                  ...group
+                      .map((item) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8.0),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(isImport ? "+" : "-",
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: isImport
+                                            ? Colors.green
+                                            : Colors.red)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(item.productName,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 14)),
+                                      Text(
+                                          "SL: ${item.quantity}  |  Tồn kho mới: ${item.stockAfter}",
+                                          style: const TextStyle(
+                                              color: Colors.grey,
+                                              fontSize: 12)),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  "${currencyFormat.format(item.totalValue)} đ",
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13),
+                                ),
+                              ],
+                            ),
+                          ))
+                      .toList(),
+
+                  const SizedBox(height: 10),
+                  const Divider(),
+
+                  // Tổng giá trị và ghi chú
+                  if (note.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text("Ghi chú: ",
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: Colors.grey)),
+                        Expanded(
+                            child: Text(note,
+                                style: const TextStyle(
+                                    fontSize: 13,
+                                    fontStyle: FontStyle.italic))),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text("Tổng cộng ($totalItems món):",
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text(
+                        "${currencyFormat.format(totalGroupValue)} VNĐ",
+                        style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 16,
+                            color: primaryColor),
+                      ),
+                    ],
+                  ),
+                  // const SizedBox(height: 15),
+                  // SizedBox(
+                  //   width: double.infinity,
+                  //   child: OutlinedButton.icon(
+                  //     onPressed: () => Get.to(
+                  //         () => TransactionDetailPage(invoiceGroup: group)),
+                  //     icon: Icon(Icons.receipt_long,
+                  //         color: primaryColor, size: 18),
+                  //     label: Text("Xem chi tiết hóa đơn",
+                  //         style: TextStyle(
+                  //             color: primaryColor,
+                  //             fontWeight: FontWeight.bold)),
+                  //     style: OutlinedButton.styleFrom(
+                  //       padding: const EdgeInsets.symmetric(vertical: 12),
+                  //       side: BorderSide(color: primaryColor.withOpacity(0.5)),
+                  //       shape: RoundedRectangleBorder(
+                  //           borderRadius: BorderRadius.circular(10)),
+                  //     ),
+                  //   ),
+                  // ),
+                  const SizedBox(height: 15),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => Get.to(
+                          () => TransactionDetailPage(invoiceGroup: group)),
+                      icon: Icon(Icons.receipt_long,
+                          color: primaryColor, size: 18),
+                      label: Text("Xem chi tiết hóa đơn",
+                          style: TextStyle(
+                              color: primaryColor,
+                              fontWeight: FontWeight.bold)),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        side: BorderSide(color: primaryColor.withOpacity(0.5)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  )
+                ],
+              ),
+            )
+          ],
         ),
-      ],
+      ),
     );
   }
 }

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart'; // Import thư viện
+import 'package:webview_flutter/webview_flutter.dart';
 import '../models/news_model.dart';
 
 class NewsDetailPage extends StatefulWidget {
@@ -74,7 +74,7 @@ class _NewsDetailPageState extends State<NewsDetailPage> {
           // Hiển thị vòng xoay khi đang tải
           if (isLoading)
             const Center(
-              child: CircularProgressIndicator(color: Colors.orange),
+              child: CircularProgressIndicator(color: Colors.blueAccent),
             ),
         ],
       ),

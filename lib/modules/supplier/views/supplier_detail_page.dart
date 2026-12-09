@@ -1,3 +1,4 @@
+import 'package:ezbiz/modules/supplier/services/supplier_service.dart';
 import 'package:ezbiz/modules/warehouse/models/product_model.dart';
 import 'package:ezbiz/modules/supplier/models/supplier_model.dart';
 import 'package:ezbiz/modules/supplier/views/edit_supplier_page.dart';
@@ -25,9 +26,20 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
   void initState() {
     super.initState();
     _currentSupplier = widget.supplier;
+    _refreshSupplierDetails();
   }
 
-  // --- LOGIC XỬ LÝ SỰ KIỆN ---
+  Future<void> _refreshSupplierDetails() async {
+    final freshSupplier =
+        await SupplierService.getSupplierById(_currentSupplier.id);
+    if (freshSupplier != null && mounted) {
+      setState(() {
+        _currentSupplier = freshSupplier;
+      });
+    }
+  }
+
+  // Logic xử lý event
   void _onEditSupplier() async {
     final result =
         await Get.to(() => EditSupplierPage(supplier: _currentSupplier));
@@ -56,16 +68,15 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
         actions: [
           IconButton(
             onPressed: _onEditSupplier,
-            // Bạn có thể chọn Icons.edit_square hoặc Icons.edit tùy sở thích
             icon: Icon(Icons.edit, color: Colors.black, size: 24),
-            tooltip: "Chỉnh sửa", // Hiển thị chữ khi nhấn giữ (tốt cho UX)
+            tooltip: "Chỉnh sửa",
           ),
-          const SizedBox(width: 8), // Khoảng cách nhỏ với mép màn hình
+          const SizedBox(width: 8), // Khoảng cách giữa mép màn hình
         ],
       ),
       body: Column(
         children: [
-          // --- PHẦN 1: THÔNG TIN CƠ BẢN ---
+          // Thông tin cơ bản
           Container(
             color: Colors.white,
             width: double.infinity,
@@ -113,7 +124,7 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
                 ),
                 const SizedBox(height: 25),
 
-                // Thay thế Quick Action Icons bằng khối thông tin liên hệ trực tiếp
+                // Thay thế Quick Action Icons == thông tin liên hệ trực tiếp
                 _buildInfoRow("Số điện thoại", _currentSupplier.phone,
                     isActionable: true,
                     onTap: () => launchUrl(
@@ -129,7 +140,7 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
 
           const SizedBox(height: 10),
 
-          // --- PHẦN 2: ĐỊA CHỈ & TÀI CHÍNH ---
+          // Địa chỉ và tài chính 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Container(
@@ -155,7 +166,7 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
             ),
           ),
 
-          // --- PHẦN 3: DANH SÁCH SẢN PHẨM ---
+          // Danh sách sản phẩm
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 25, 20, 15),
             child: Row(
@@ -211,7 +222,7 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
     );
   }
 
-  // --- CÁC WIDGET PHỤ TRỢ (ĐÃ LOẠI BỎ ICON) ---
+  // Các widget phụ
 
   // Hiển thị một hàng thông tin Nhãn: Giá trị
   Widget _buildInfoRow(String label, String value,
